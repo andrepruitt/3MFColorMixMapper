@@ -1,6 +1,9 @@
 name: Build and publish 3MFColorMixMapper
 
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Test packages' || 'Release' }} • ${{ github.ref_name }}
+
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -8,21 +11,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   version:
-    if: github.event.created && !github.event.deleted
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-24.04
     permissions: {}
     outputs:
       number: ${{ steps.tag.outputs.number }}
     steps:
-      - name: Validate version tag
+      - name: Select test version or validate release tag
         id: tag
         shell: bash
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "number=0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
             echo "::error::Use a numeric tag such as v1.2 or v1.2.3"
             exit 1
@@ -152,6 +159,8 @@ jobs:
           overwrite: true
 
   publish:
+    # A manual run may target an existing tag. Only a new tag push can publish.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.event.created && !github.event.deleted
     name: Publish GitHub release
     needs: [version, build]
     runs-on: ubuntu-24.04

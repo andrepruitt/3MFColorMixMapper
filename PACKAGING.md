@@ -8,6 +8,16 @@ Build on each target OS with CMake 3.24 or later, a C++ compiler, shared Qt 5 or
 | Windows | 3MFColorMixMapper-1.2-Windows-*.zip | Run 3MFColorMixMapper.exe |
 | Linux | 3MFColorMixMapper-1.2-Linux-*.tar.gz | Run ./3MFColorMixMapper from the extracted folder |
 
+## Test all three packages without publishing
+
+Once this workflow is on the default branch, open **Actions → Build and publish 3MFColorMixMapper → Run workflow**. Choose the branch to test and click **Run workflow**. From a local checkout you can also run
+
+```sh
+gh workflow run release.yml --ref main
+```
+
+Open the **Test packages** run and download **package-macOS**, **package-Windows** and **package-Linux** from **Artifacts**. Each download contains the corresponding distribution package. The artifacts are retained for seven days. The test version is `0.0.<workflow run number>` so it is easy to distinguish from a release. Manual runs use the same build, tests and package checks as tag builds. They never create a tag or publish a release, even when the selected ref is a tag.
+
 ## Publish a GitHub release
 
 Commit the workflow and push it to GitHub before tagging. Check that GitHub Actions is enabled and that repository policy allows the workflow to use its built-in token to publish releases. No personal access token is needed.
