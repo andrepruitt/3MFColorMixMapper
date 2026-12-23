@@ -1,0 +1,40 @@
+<RCC>
+  <qresource prefix="/">
+    <file>targets/4MaxPro.png</file>
+    <file>targets/C1INDX_4T_thumbnail.png</file>
+    <file>targets/C1INDX_8T_thumbnail.png</file>
+    <file>targets/C1LINDX_4T_thumbnail.png</file>
+    <file>targets/C1LINDX_8T_thumbnail.png</file>
+    <file>targets/COREONELMMU3_thumbnail.png</file>
+    <file>targets/COREONEL_thumbnail.png</file>
+    <file>targets/COREONEMMU3_thumbnail.png</file>
+    <file>targets/COREONE_thumbnail.png</file>
+    <file>targets/ENDER3S1_thumbnail.png</file>
+    <file>targets/ENDER3V2_thumbnail.png</file>
+    <file>targets/MEGA0_thumbnail.png</file>
+    <file>targets/MINIIS_thumbnail.png</file>
+    <file>targets/MK3.5MMU3_thumbnail.png</file>
+    <file>targets/MK3.9MMU3_thumbnail.png</file>
+    <file>targets/MK3SMMU2S_thumbnail.png</file>
+    <file>targets/MK3SMMU3_thumbnail.png</file>
+    <file>targets/MK3S_thumbnail.png</file>
+    <file>targets/MK4ISMMU3_thumbnail.png</file>
+    <file>targets/MK4SMMU3_thumbnail.png</file>
+    <file>targets/MK4S_thumbnail.png</file>
+    <file>targets/NEPTUNE2D_thumbnail.png</file>
+    <file>targets/NEPTUNE3PRO_thumbnail.png</file>
+    <file>targets/Q1_Pro_thumbnail.png</file>
+    <file>targets/Snapmaker_Artisan_cover.png</file>
+    <file>targets/Snapmaker_J1_cover.png</file>
+    <file>targets/UltimakerS3.png</file>
+    <file>targets/UltimakerS5.png</file>
+    <file>targets/X-Plus_4___BOX_thumbnail.png</file>
+    <file>targets/XL2IS_thumbnail.png</file>
+    <file>targets/XL5IS_thumbnail.png</file>
+    <file>targets/XLIS_thumbnail.png</file>
+    <file>targets/XLP1T_thumbnail.png</file>
+    <file>targets/XLP2T_thumbnail.png</file>
+    <file>targets/XLP5T_thumbnail.png</file>
+    <file>targets/profiles.json</file>
+  </qresource>
+</RCC>

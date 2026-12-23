@@ -1,0 +1,26 @@
+# CMake build directories
+/build*/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Packaging
+dist/
+_CPack_Packages/
+*.dmg
+*.app/
+
+# macOS
+.DS_Store
+
+# Compiled files
+*.o
+*.a
+*.dylib
+*.so
+*.exe
+
+# Qt Creator
+*.user
