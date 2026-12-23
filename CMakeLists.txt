@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
-project(3MFColorMixMapper VERSION 1.2 LANGUAGES CXX)
+# Tagged builds use the same version for About, bundle metadata and CPack.
+set(MAPPER_VERSION_DEFAULT "1.2")
+if(DEFINED MAPPER_RELEASE_VERSION)
+  if(NOT MAPPER_RELEASE_VERSION MATCHES "^[0-9]+[.][0-9]+([.][0-9]+)?$")
+    message(FATAL_ERROR "Expected a numeric release version such as 1.2 or 1.2.3")
+  endif()
+  set(MAPPER_VERSION_DEFAULT "${MAPPER_RELEASE_VERSION}")
+endif()
+project(3MFColorMixMapper VERSION ${MAPPER_VERSION_DEFAULT} LANGUAGES CXX)
 # CPU rasterization needs optimization. Respect explicit build types and Xcode.
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)

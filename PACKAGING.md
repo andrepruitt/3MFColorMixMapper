@@ -8,6 +8,23 @@ Build on each target OS with CMake 3.24 or later, a C++ compiler, shared Qt 5 or
 | Windows | 3MFColorMixMapper-1.2-Windows-*.zip | Run 3MFColorMixMapper.exe |
 | Linux | 3MFColorMixMapper-1.2-Linux-*.tar.gz | Run ./3MFColorMixMapper from the extracted folder |
 
+## Publish a GitHub release
+
+Commit the workflow and push it to GitHub before tagging. Check that GitHub Actions is enabled and that repository policy allows the workflow to use its built-in token to publish releases. No personal access token is needed.
+
+From the commit you want to release, choose an unused numeric tag. For example,
+
+```sh
+git tag -a v1.2.3 -m "3MFColorMixMapper 1.2.3"
+git push origin v1.2.3
+```
+
+The workflow runs on creation of a tag matching `vMAJOR.MINOR` or `vMAJOR.MINOR.PATCH`. Tag updates, deletions and ordinary branch pushes do not publish. Use only stable numeric versions. The tag supplies `MAPPER_RELEASE_VERSION` to CMake for About, bundle metadata and package names. Untagged local builds retain the default in CMakeLists.txt.
+
+Follow the run in **Actions → Build and publish 3MFColorMixMapper**. Each native runner packages the tagged source, runs the project round-trip test and checks the archive. The release job waits for all three. It publishes one **Releases** entry with generated notes, a macOS Apple silicon DMG (ad-hoc signed, not notarized), an unsigned Windows x64 ZIP, a Linux x86-64 tarball built on Ubuntu 24.04 and `SHA256SUMS.txt`.
+
+For a transient failure, rerun the failed jobs in Actions while the build artifacts are available (seven days). For a source change, push the fix and create a new version tag. Existing releases are never overwritten. To verify all downloaded files together, run `shasum -a 256 -c SHA256SUMS.txt` from the folder containing all four assets.
+
 ## Ordinary builds
 
 A Release build now creates the package automatically. With the dependencies already configured, run

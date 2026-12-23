@@ -1,0 +1,182 @@
+name: Build and publish 3MFColorMixMapper
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      number: ${{ steps.tag.outputs.number }}
+    steps:
+      - name: Validate version tag
+        id: tag
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Use a numeric tag such as v1.2 or v1.2.3"
+            exit 1
+          fi
+          echo "number=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            runner: macos-15
+            suffix: macOS-arm64.dmg
+          - platform: Windows
+            runner: windows-2022
+            suffix: Windows-x64.zip
+          - platform: Linux
+            runner: ubuntu-24.04
+            suffix: Linux-x86_64.tar.gz
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+      CL: ${{ matrix.platform == 'Windows' && '/utf-8' || '' }}
+      PACKAGE: 3MFColorMixMapper-${{ needs.version.outputs.number }}-${{ matrix.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Qt SDK
+        if: runner.os != 'Linux'
+        id: qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || 'clang_64' }}
+
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          QT_PREFIX: ${{ steps.qt.outputs.qt-root-dir }}
+        run: |
+          brew install libzip
+          cmake -S . -B build-dist -DCMAKE_BUILD_TYPE=Release \
+            -DMAPPER_RELEASE_VERSION="$VERSION" -DINDX_PORTABLE=ON -DBUILD_TESTING=ON \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
+            -DINDX_QT_DEPLOY_TOOL="$QT_PREFIX/bin/macdeployqt" -DLIBZIP_ROOT="$(brew --prefix libzip)"
+
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QT_PREFIX: ${{ steps.qt.outputs.qt-root-dir }}
+        run: |
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          & "$vcpkg/vcpkg.exe" install libzip:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S . -B build-dist -G "Visual Studio 17 2022" -A x64 `
+            "-DMAPPER_RELEASE_VERSION=$env:VERSION" -DINDX_PORTABLE=ON -DBUILD_TESTING=ON `
+            "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows "-DCMAKE_PREFIX_PATH=$env:QT_PREFIX" `
+            "-DINDX_QT_DEPLOY_TOOL:FILEPATH=$env:QT_PREFIX/bin/windeployqt.exe"
+
+      - name: Configure Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils pkg-config qt6-base-dev qt6-qpa-plugins \
+            libzip-dev libgl-dev libopengl-dev libegl-dev
+          cmake -S . -B build-dist -DCMAKE_BUILD_TYPE=Release \
+            -DMAPPER_RELEASE_VERSION="$VERSION" -DINDX_PORTABLE=ON -DBUILD_TESTING=ON
+
+      # The project's default Release target already runs CPack.
+      - name: Compile and package
+        run: cmake --build build-dist --config Release --parallel 3
+
+      - name: Test project round trips
+        run: ctest --test-dir build-dist -C Release --output-on-failure --no-tests=error -R "^ProjectRoundTrip$"
+
+      - name: Check package contents
+        shell: bash
+        run: |
+          cd build-dist/dist
+          test -s "$PACKAGE"
+          case "$RUNNER_OS" in
+            macOS)
+              hdiutil verify "$PACKAGE"
+              mount="$RUNNER_TEMP/mapper-dmg"
+              mkdir -p "$mount"
+              hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$PACKAGE"
+              trap 'hdiutil detach "$mount"' EXIT
+              test -x "$mount/3MFColorMixMapper.app/Contents/MacOS/3MFColorMixMapper"
+              test -L "$mount/Applications"
+              ;;
+            Windows)
+              python - "$PACKAGE" <<'PY'
+          import pathlib, sys, zipfile
+          path = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(path) as archive:
+              if archive.testzip() is not None:
+                  raise SystemExit("Invalid ZIP checksum")
+              for entry in ("3MFColorMixMapper.exe", "platforms/qwindows.dll"):
+                  if not archive.getinfo(f"{path.stem}/{entry}").file_size:
+                      raise SystemExit(f"Empty file: {entry}")
+          PY
+              ;;
+            Linux)
+              tar -tzf "$PACKAGE" > files.txt
+              grep -Fx "3MFColorMixMapper-$VERSION-Linux-x86_64/3MFColorMixMapper" files.txt
+              grep -Fx "3MFColorMixMapper-$VERSION-Linux-x86_64/bin/3MFColorMixMapper" files.txt
+              ;;
+          esac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.platform }}
+          path: build-dist/dist/${{ env.PACKAGE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    name: Publish GitHub release
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+          digest-mismatch: error
+
+      - name: Publish all packages and checksums together
+        working-directory: packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          base="3MFColorMixMapper-$VERSION"
+          files=("$base-macOS-arm64.dmg" "$base-Windows-x64.zip" "$base-Linux-x86_64.tar.gz")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "3MFColorMixMapper $VERSION" \
+            --notes "macOS (Apple silicon, ad-hoc signed, not notarized), Windows x64 (unsigned), and Linux x86-64. See SHA256SUMS.txt for download checksums."
