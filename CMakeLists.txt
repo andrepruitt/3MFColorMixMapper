@@ -66,15 +66,21 @@ else()
     message(STATUS "Using libzip library ${LIBZIP_LIBRARY} and headers ${LIBZIP_INCLUDE_DIR}")
   endif()
 endif()
-add_library(Mapper STATIC StudioImport.cpp StudioImport.h Project.cpp Project.h ColorMix.h ColorMix.cpp
-  third_party/prusa_fdm_mixer/prusa_fdm_mixer.cpp Scene.cpp Scene.h)
+add_library(Mapper STATIC
+  src/PrinterProfile.cpp src/PartIndex.cpp
+  src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/ProfileTransfer.cpp
+  src/StudioModel.cpp src/StudioExport.cpp src/Validation.cpp src/ColorMatch.cpp
+  src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
+  third_party/prusa_fdm_mixer/prusa_fdm_mixer.cpp)
+target_include_directories(Mapper PUBLIC inc PRIVATE third_party/prusa_fdm_mixer)
 target_link_libraries(Mapper PUBLIC Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Xml ${ZIP_TARGET})
 option(INDX_ENABLE_OPENGL "Use desktop OpenGL via EGL for Linux previews" ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND INDX_ENABLE_OPENGL)
   find_package(OpenGL QUIET COMPONENTS OpenGL EGL)
   find_path(INDX_GLCORE_INCLUDE_DIR GL/glcorearb.h)
   if(TARGET OpenGL::OpenGL AND TARGET OpenGL::EGL AND INDX_GLCORE_INCLUDE_DIR)
-    add_library(MapperOpenGL STATIC OpenGLPreview.cpp OpenGLPreview.h)
+    add_library(MapperOpenGL STATIC src/OpenGLPreview.cpp inc/OpenGLPreview.hpp)
+  target_include_directories(MapperOpenGL PRIVATE inc)
     set_target_properties(MapperOpenGL PROPERTIES AUTOMOC OFF)
     target_compile_definitions(MapperOpenGL PUBLIC INDX_OPENGL=1)
     target_include_directories(MapperOpenGL PRIVATE "${INDX_GLCORE_INCLUDE_DIR}")
@@ -88,7 +94,8 @@ endif()
 
 option(INDX_ENABLE_D3D11 "Use Direct3D 11 for Windows previews" ON)
 if(WIN32 AND INDX_ENABLE_D3D11)
-  add_library(MapperD3D11 STATIC D3D11Preview.cpp D3D11Preview.h)
+  add_library(MapperD3D11 STATIC src/D3D11Preview.cpp inc/D3D11Preview.hpp)
+  target_include_directories(MapperD3D11 PRIVATE inc)
   set_target_properties(MapperD3D11 PROPERTIES AUTOMOC OFF)
   target_compile_definitions(MapperD3D11 PUBLIC INDX_D3D11=1)
   target_link_libraries(MapperD3D11 PUBLIC Qt${QT_VERSION_MAJOR}::Gui PRIVATE d3d11 d3dcompiler)
@@ -104,7 +111,8 @@ if(APPLE AND INDX_ENABLE_METAL)
   if(NOT INDX_METAL_FRAMEWORK OR NOT INDX_FOUNDATION_FRAMEWORK)
     message(FATAL_ERROR "Metal and Foundation required. For CPU only use -DINDX_ENABLE_METAL=OFF")
   endif()
-  add_library(MapperMetal STATIC MetalPreview.mm MetalPreview.h)
+  add_library(MapperMetal STATIC src/MetalPreview.mm inc/MetalPreview.hpp)
+  target_include_directories(MapperMetal PRIVATE inc)
   set_target_properties(MapperMetal PROPERTIES AUTOMOC OFF)
   target_compile_options(MapperMetal PRIVATE -fobjc-arc)
   target_compile_definitions(MapperMetal PUBLIC INDX_METAL=1)
@@ -112,21 +120,33 @@ if(APPLE AND INDX_ENABLE_METAL)
                         PRIVATE "${INDX_METAL_FRAMEWORK}" "${INDX_FOUNDATION_FRAMEWORK}")
 endif()
 
-add_executable(${PROJECT_NAME} WIN32 MACOSX_BUNDLE main.cpp PlatePicker.cpp PlatePicker.h Comparison.cpp Comparison.h Studio.h MixDialog.h ColorSetup.h PrinterProfiles.h PrinterIcons.h Studio.qrc Targets.qrc PrinterTarget.h TargetPicker.h)
+# Compile the production widgets once for the desktop app and the test drivers.
+add_library(MapperWidgets STATIC
+  src/SpoolButton.cpp src/SourceButton.cpp src/Destination.cpp src/ColorRow.cpp
+  src/ComparisonHistory.cpp src/Comparison.cpp inc/Comparison.hpp src/PlatePicker.cpp
+  src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
+  src/Preferences.cpp src/ToolSlot.cpp src/ColorSetup.cpp src/MixDialog.cpp src/PrinterButton.cpp
+  src/PrinterIcons.cpp src/Studio.cpp src/TargetPicker.cpp
+  src/MainWindowProfiles.cpp src/MainWindowPrinter.cpp src/MainWindowControls.cpp
+  src/MainWindowMapping.cpp src/MainWindowFiles.cpp src/MainWindowLoading.cpp)
+target_compile_definitions(MapperWidgets PUBLIC
+  MAPPER_APP_NAME="${PROJECT_NAME}" MAPPER_VERSION="${PROJECT_VERSION}")
+target_link_libraries(MapperWidgets PUBLIC Mapper Qt${QT_VERSION_MAJOR}::Widgets)
+foreach(backend MapperMetal MapperD3D11 MapperOpenGL)
+  if(TARGET ${backend})
+    target_link_libraries(MapperWidgets PUBLIC ${backend})
+  endif()
+endforeach()
+
+set(MAPPER_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/resources/Studio.qrc"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/resources/Targets.qrc")
+add_executable(${PROJECT_NAME} WIN32 MACOSX_BUNDLE src/Main.cpp ${MAPPER_RESOURCES})
 set_target_properties(${PROJECT_NAME} PROPERTIES AUTORCC ON
   MACOSX_BUNDLE_BUNDLE_NAME "${PROJECT_NAME}"
   MACOSX_BUNDLE_GUI_IDENTIFIER "com.saltcitysoftware.3MFColorMixMapper"
   MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
-target_compile_definitions(${PROJECT_NAME} PRIVATE MAPPER_APP_NAME="${PROJECT_NAME}" MAPPER_VERSION="${PROJECT_VERSION}")
-target_link_libraries(${PROJECT_NAME} PRIVATE Mapper Qt${QT_VERSION_MAJOR}::Widgets)
-if(TARGET MapperMetal)
-  target_link_libraries(${PROJECT_NAME} PRIVATE MapperMetal)
-elseif(TARGET MapperD3D11)
-  target_link_libraries(${PROJECT_NAME} PRIVATE MapperD3D11)
-elseif(TARGET MapperOpenGL)
-  target_link_libraries(${PROJECT_NAME} PRIVATE MapperOpenGL)
-endif()
+target_link_libraries(${PROJECT_NAME} PRIVATE MapperWidgets)
 # Keep development builds available on toolchains without portable deployment.
 get_target_property(_qt_type Qt${QT_VERSION_MAJOR}::Core TYPE)
 set(_portable_default OFF)
@@ -143,29 +163,5 @@ else()
 endif()
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(MapperTests Tests.cpp Targets.qrc)
-  set_target_properties(MapperTests PROPERTIES AUTORCC ON)
-  target_link_libraries(MapperTests PRIVATE Mapper)
-  add_test(NAME ProjectRoundTrip COMMAND MapperTests)
-  add_executable(PreviewTests PreviewTests.cpp Comparison.cpp Comparison.h Targets.qrc)
-  set_target_properties(PreviewTests PROPERTIES AUTORCC ON)
-  target_link_libraries(PreviewTests PRIVATE Mapper Qt${QT_VERSION_MAJOR}::Widgets)
-  if(TARGET MapperMetal)
-    target_link_libraries(PreviewTests PRIVATE MapperMetal)
-    add_test(NAME MetalPreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/ColorBars.3mf")
-    set_tests_properties(MetalPreviewRoundTrip PROPERTIES ENVIRONMENT
-      "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_METAL=1;INDX_FORCE_CPU=0")
-  elseif(TARGET MapperD3D11)
-    target_link_libraries(PreviewTests PRIVATE MapperD3D11)
-    add_test(NAME D3D11PreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/ColorBars.3mf")
-    set_tests_properties(D3D11PreviewRoundTrip PROPERTIES ENVIRONMENT
-      "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_D3D11=1;INDX_FORCE_CPU=0")
-  elseif(TARGET MapperOpenGL)
-    target_link_libraries(PreviewTests PRIVATE MapperOpenGL)
-    add_test(NAME OpenGLPreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/ColorBars.3mf")
-    set_tests_properties(OpenGLPreviewRoundTrip PROPERTIES ENVIRONMENT
-      "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_OPENGL=1;INDX_FORCE_CPU=0")
-  endif()
-  add_test(NAME PreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/ColorBars.3mf")
-  set_tests_properties(PreviewRoundTrip PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_FORCE_CPU=1")
+  add_subdirectory(test)
 endif()

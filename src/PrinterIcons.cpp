@@ -1,0 +1,94 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file PrinterIcons.cpp */
+
+#include "PrinterIcons.hpp"
+
+namespace ColorMapper
+{
+QIcon printerIcon(const PrinterPreset &aModel)
+{
+   QPixmap tImage(126, 68);
+   tImage.fill(Qt::transparent);
+   QPainter tP(&tImage);
+   tP.scale(2, 2);
+   tP.setRenderHint(QPainter::Antialiasing);
+   const QColor tAccent(aModel.mShape == PrinterPreset::Cabinet                                          ? "#62c4fe"
+                        : aModel.mShape == PrinterPreset::Lite || aModel.mShape == PrinterPreset::Feeder ? "#55d594"
+                                                                                                         : "#ff812a");
+   tP.setPen(QPen(QColor("#eceff4"), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+   if (aModel.mShape == PrinterPreset::Custom)
+   {
+      for (int tI = 0; tI < 3; ++tI)
+      {
+         tP.drawLine(5, 8 + tI * 9, 30, 8 + tI * 9);
+         tP.setBrush(tAccent);
+         tP.drawEllipse(QPoint(tI == 1 ? 23 : 11, 8 + tI * 9), 3, 3);
+      }
+   }
+   else if (aModel.mShape == PrinterPreset::Lite)
+   {
+      tP.drawLine(17, 7, 17, 30);
+      tP.drawLine(6, 31, 28, 31);
+      tP.setBrush(tAccent);
+      for (int tX : {10, 24})
+      {
+         for (int tY : {8, 21})
+         {
+            tP.drawEllipse(QPoint(tX, tY), 5, 5);
+         }
+      }
+   }
+   else
+   {
+      const bool tFeed = aModel.mShape == PrinterPreset::Feeder || aModel.mShape == PrinterPreset::Cabinet;
+      const int tTop = tFeed ? 13 : 4;
+      tP.drawRoundedRect(3, tTop, 28, 29 - tTop, tFeed ? 4 : 1, tFeed ? 4 : 1);
+      tP.drawLine(6, 25, 28, 25);
+      tP.setPen(Qt::NoPen);
+      tP.setBrush(tAccent);
+      if (tFeed)
+      {
+         for (int tI = 0; tI < 4; ++tI)
+         {
+            tP.drawRoundedRect(6 + 6 * tI, 16, 4, 8, 1, 1);
+         }
+         const int tMarks = qMin(4, (aModel.mCount + 3) / 4);
+         for (int tI = 0; tI < tMarks; ++tI)
+         {
+            tP.drawRoundedRect(5 + 6 * tI, 7, 5, 3, 1, 1);
+         }
+      }
+      else if (aModel.mShape == PrinterPreset::OpenFrame)
+      {
+         tP.drawRect(4, 12, 26, 2);
+         tP.drawRect(14, 11, 7, 7);
+         for (int tI = 0; tI < aModel.mCount; ++tI)
+         {
+            tP.drawRect(6 + tI * 5, 2, 3, 5);
+         }
+      }
+      else
+      {
+         for (int tI = 0; tI < aModel.mCount; ++tI)
+         {
+            tP.drawRect(QRectF(6 + tI * 23.0 / aModel.mCount, 7, 21.0 / aModel.mCount - 1, 6));
+         }
+         tP.drawRect(12, 19, 10, 5);
+      }
+   }
+   tP.setPen(Qt::NoPen);
+   tP.setBrush(tAccent);
+   tP.drawRoundedRect(38, 6, 24, 22, 6, 6);
+   QFont tFont = tP.font();
+   tFont.setPixelSize(13);
+   tFont.setBold(true);
+   tP.setFont(tFont);
+   tP.setPen(QColor("#131519"));
+   tP.drawText(QRect(38, 6, 24, 22), Qt::AlignCenter, aModel.mCount ? QString::number(aModel.mCount) : QString("±"));
+   tP.end();
+   return QIcon(tImage);
+}
+} // namespace ColorMapper
+
+// UNCLASSIFIED
