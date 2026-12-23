@@ -1,4 +1,4 @@
-# INDX Mapper
+# 3MFColorMixMapper
 
 Open a PrusaSlicer, Bambu Studio, OrcaSlicer, UltiMaker Cura or standard 3MF file, match its colors to 1–36 filament slots, and save a separate project. Tool numbering starts at 1.
 
@@ -66,7 +66,7 @@ Use the **Profile** dropdown below the printer photo to switch saved profiles be
 
 New and duplicated profiles become active immediately. Changes are saved automatically. Undo and redo also restore the previous selection, mappings and any affected ColorMix recipes.
 
-For the software version and developer, choose **About INDX Mapper** in the application menu on macOS or the **Help** menu on Windows and Linux.
+For the software version and developer, choose **About 3MFColorMixMapper** in the application menu on macOS or the **Help** menu on Windows and Linux.
 
 Open **Colors & tools** before or after opening a project. The first launch uses your previous tool count and spool colors as **My printer**. If there are no saved settings, it starts with eight slots. Use **Rename** to identify the printer.
 
@@ -82,7 +82,7 @@ The app remembers the active profile locally across restarts. The pencil on a sp
 ### Transfer profiles between computers
 
 1. On the source computer, choose **Manage → Export all profiles** or **Export current profile**. Save the JSON file. You can do this without opening a 3MF.
-2. Copy the file to the other computer. Use a version of INDX Mapper with the same printer presets available.
+2. Copy the file to the other computer. Use a version of 3MFColorMixMapper with the same printer presets available.
 3. Choose **Manage → Import profiles**, open the JSON file and review the summary. Select **Switch to** to activate the profile that was active at export. Leave it unchecked to keep your local selection.
 4. Click **Import**. The app saves the merged profiles automatically. Undo reverses the entire import while the current undo history is available.
 
@@ -252,24 +252,24 @@ ctest --test-dir build -R '^MetalPreviewRoundTrip$' --output-on-failure
 The Metal test requires a working GPU. The regular preview test forces the CPU
 path. The app falls back to CPU if initialization, allocation or rendering fails.
 To run once with GPU rendering disabled, launch from the project directory with
-`INDX_FORCE_CPU=1 ./build/IndxMapper.app/Contents/MacOS/IndxMapper`.
+`INDX_FORCE_CPU=1 ./build/3MFColorMixMapper.app/Contents/MacOS/3MFColorMixMapper`.
 To exclude Metal from the build entirely, configure with `-DINDX_ENABLE_METAL=OFF`.
 
 ## Build on macOS
 
-With Xcode Command Line Tools and Homebrew installed, run these commands in the extracted IndxMapper3D directory. The Qt 5 build uses C++11.
+With Xcode Command Line Tools and Homebrew installed, run these commands in the extracted 3MFColorMixMapper directory. The Qt 5 build uses C++11.
 
 ```sh
 brew install qt@5 libzip cmake pkg-config
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5);$(brew --prefix libzip)"
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-open build/IndxMapper.app
+open build/3MFColorMixMapper.app
 ```
 
 If CMake cannot find libzip, run `brew install libzip` and pass `-DLIBZIP_ROOT="$(brew --prefix libzip)"` to the configuration command. CMake also searches Homebrew and MacPorts prefixes directly when package metadata is missing.
 
-If Qt 5 is unavailable, install Homebrew's qt package and replace qt@5 with qt in the configure command. Qt 6 requires C++17. Distribute the .dmg from the build’s `dist` directory. Open it and drag IndxMapper.app onto Applications.
+If Qt 5 is unavailable, install Homebrew's qt package and replace qt@5 with qt in the configure command. Qt 6 requires C++17. Distribute the .dmg from the build’s `dist` directory. Open it and drag 3MFColorMixMapper.app onto Applications.
 
 ## Build on Linux
 
@@ -296,7 +296,7 @@ Configure and build from the project directory. Look for the CMake message
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-./build/IndxMapper ColorBars.3mf
+./build/3MFColorMixMapper ColorBars.3mf
 ```
 
 After opening a project, hover over the preview for **Renderer: OpenGL** or
@@ -305,7 +305,7 @@ Missing development files trigger a CPU-only build. If the driver cannot create
 the context, compile the shaders, allocate resources or read back a frame,
 the application uses the multicore CPU renderer. Known software drivers such as
 llvmpipe also default to CPU rendering. Force CPU mode with
-`INDX_FORCE_CPU=1 ./build/IndxMapper` or configure with `-DINDX_ENABLE_OPENGL=OFF`.
+`INDX_FORCE_CPU=1 ./build/3MFColorMixMapper` or configure with `-DINDX_ENABLE_OPENGL=OFF`.
 
 **OpenGLPreviewRoundTrip** requires the OpenGL path and will fail on CPU
 fallback. Run it in a graphical session with working EGL. **PreviewRoundTrip**
@@ -348,7 +348,7 @@ C:\src\vcpkg\vcpkg.exe install qt5-base:x64-windows libzip:x64-windows
 cmake -S . -B build -A x64 -DCMAKE_TOOLCHAIN_FILE=C:/src/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-.\build\Release\IndxMapper.exe
+.\build\Release\3MFColorMixMapper.exe
 ```
 
 If the platform plugin is missing, use the matching Qt installation's windeployqt.exe on the built executable.

@@ -218,7 +218,7 @@ bool MetalPreview::draw(const QVector<Face> &aFaces, const QSize &aSize, const Q
         !s.resize(aSize.width(), aSize.height()) ||
         !s.render(tCamera, NSUInteger(aFaces.size()) * 3, aPixels))
     {
-      qWarning() << "INDX preview: Metal unavailable, switching to CPU";
+      qWarning() << "3MFColorMixMapper preview: Metal unavailable, switching to CPU";
       mState.reset(new State);
       mState->failed = true;
       return false;

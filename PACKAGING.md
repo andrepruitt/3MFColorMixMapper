@@ -1,12 +1,12 @@
-# INDX Mapper portable distributions
+# 3MFColorMixMapper portable distributions
 
 Build on each target OS with CMake 3.24 or later, a C++ compiler, shared Qt 5 or Qt 6 with Widgets and XML, and libzip. Use the same architecture for all dependencies. Use a clean build directory when changing Qt installations or architectures. Find the package in `build-dist/dist`. On Windows and Linux, extract the complete archive before launching the application.
 
 | Platform | Archive | Installation or launch |
 | --- | --- | --- |
-| macOS | IndxMapper-1.1-macOS-*.dmg | Drag IndxMapper.app to Applications |
-| Windows | IndxMapper-1.1-Windows-*.zip | Run IndxMapper.exe |
-| Linux | IndxMapper-1.1-Linux-*.tar.gz | Run ./IndxMapper from the extracted folder |
+| macOS | 3MFColorMixMapper-1.2-macOS-*.dmg | Drag 3MFColorMixMapper.app to Applications |
+| Windows | 3MFColorMixMapper-1.2-Windows-*.zip | Run 3MFColorMixMapper.exe |
+| Linux | 3MFColorMixMapper-1.2-Linux-*.tar.gz | Run ./3MFColorMixMapper from the extracted folder |
 
 ## Ordinary builds
 
@@ -32,7 +32,7 @@ cmake -S . -B build-dist -UINDX_QT_DEPLOY_TOOL -DBUILD_TESTING=OFF \
 cmake --build build-dist --config Release --parallel
 ```
 
-Open the disk image with `open build-dist/dist/IndxMapper-*-macOS-*.dmg` if there is only one matching file. Drag **IndxMapper.app** onto **Applications** in the mounted volume, eject the volume and launch the installed copy from Applications. CPack creates the shortcut automatically. Old tarballs from earlier builds can be ignored.
+Open the disk image with `open build-dist/dist/3MFColorMixMapper-*-macOS-*.dmg` if there is only one matching file. Drag **3MFColorMixMapper.app** onto **Applications** in the mounted volume, eject the volume and launch the installed copy from Applications. CPack creates the shortcut automatically. Old tarballs from earlier builds can be ignored.
 
 Check the configure output for **Using macdeployqt** before building. The command clears the previous deployment-tool override without deleting the build directory. CMake searches the active Qt kit, Homebrew and PATH. For Homebrew Qt 6, check the installed tools with `brew list qtbase qttools | grep macdeployqt`. To choose a specific Qt kit, replace `-UINDX_QT_DEPLOY_TOOL` with `-DINDX_QT_DEPLOY_TOOL=/absolute/path/to/macdeployqt`. Use the same Qt major version as the application.
 
@@ -66,7 +66,7 @@ Install the matching Qt Wayland plugins on the build machine to include native W
 
 ## Packaging options and release checks
 
-- Portable packaging defaults to ON for native builds with shared Qt and CMake 3.24+ on these three platforms. Configure with `-DINDX_PORTABLE=OFF` to skip deployment tool discovery and use plain installs. For a one-off app build use `cmake --build build-dist --config Release --target IndxMapper`.
+- Portable packaging defaults to ON for native builds with shared Qt and CMake 3.24+ on these three platforms. Configure with `-DINDX_PORTABLE=OFF` to skip deployment tool discovery and use plain installs. For a one-off app build use `cmake --build build-dist --config Release --target 3MFColorMixMapper`.
 - INDX_RUNTIME_DIRS accepts a semicolon-separated list of additional library directories, for example `-DINDX_RUNTIME_DIRS=C:/deps/bin`. Use the appropriate Qt deploy tool for your Qt version. INDX_QT_PLUGINS can override the Linux Qt plugins directory.
-- To include redistribution notices, pass `-DINDX_NOTICES_DIR=/path/to/notices`. Notices go into `IndxMapper.app/Contents/Resources/licenses` on macOS and `licenses` on Windows and Linux. Review the licenses and redistribution requirements of the actual Qt, compiler and third-party libraries shipped with your build. No license files are generated automatically.
+- To include redistribution notices, pass `-DINDX_NOTICES_DIR=/path/to/notices`. Notices go into `3MFColorMixMapper.app/Contents/Resources/licenses` on macOS and `licenses` on Windows and Linux. Review the licenses and redistribution requirements of the actual Qt, compiler and third-party libraries shipped with your build. No license files are generated automatically.
 - Before publishing, install or extract on a clean target machine without the SDK. Open a multicolor 3MF, rotate both previews, remap one part, save and reopen the result. Check the CPU fallback as well. A successful dependency scan cannot verify optional drivers or every dynamically loaded component.

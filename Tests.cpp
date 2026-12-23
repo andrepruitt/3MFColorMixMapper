@@ -384,12 +384,24 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
   const QString tOne = aDir + "/single.json";
   ProfileTransfer::write(tAll,aSource,true);
   ProfileTransfer::write(tOne,aSource,false);
+  QFile tExport(tAll);
+  check(tExport.open(QIODevice::ReadOnly),"open profile export");
+  QJsonObject tLegacy = QJsonDocument::fromJson(tExport.readAll()).object();
+  tExport.close();
+  check(tLegacy.value("format").toString()=="3MFColorMixMapper.PrinterProfiles","profile export identity");
+  tLegacy["format"] = "IndxMapper.PrinterProfiles";
+  QFile tOldFile(aDir + "/legacy.json");
+  check(tOldFile.open(QIODevice::WriteOnly),"create old export");
+  tOldFile.write(QJsonDocument(tLegacy).toJson());
+  tOldFile.close();
   PrinterProfiles tLocal;
   tLocal.printers.append(PrinterProfile{"FAST","custom",2,aDefaults,QString()});
   const ProfileTransfer::Import tOneImport = ProfileTransfer::read(tOne,tLocal);
   check(tOneImport.added == QStringList{"Fast (2)"} && tOneImport.renamed == 1 &&
         tOneImport.profiles.printers.at(1).targetId == aSource.outputTarget(),"single profile conflict");
   ProfileTransfer::Import tBatch = ProfileTransfer::read(tAll,tLocal);
+  check(ProfileTransfer::read(tOldFile.fileName(),tLocal).profiles==tBatch.profiles,
+        "import profiles from previous versions");
   check(tBatch.added.size()==aSource.printers.size() && tBatch.profiles.active==0 &&
         tBatch.profiles.printers.first()==tLocal.printers.first(),"keep receiving profiles");
   check(tBatch.profiles.printers.at(1)==aSource.printers.first() &&
@@ -410,7 +422,7 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
         tRepeat.profiles==tRestored,"idempotent import");
 
   QJsonObject tRoot = QJsonObject::fromVariantMap(aSource.toVariantMap());
-  tRoot.insert("format","IndxMapper.PrinterProfiles");
+  tRoot.insert("format","3MFColorMixMapper.PrinterProfiles");
   tRoot.insert("version",1);
   for (int i=0; i<6; ++i)
   {

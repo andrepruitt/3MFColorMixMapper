@@ -73,7 +73,7 @@ bool attachShader(GLuint aProgram, GLenum aType, const char *aSource)
   {
     char tLog[1024] = {};
     glGetShaderInfoLog(tShader, sizeof(tLog), nullptr, tLog);
-    qWarning() << "INDX OpenGL shader:" << tLog;
+    qWarning() << "3MFColorMixMapper OpenGL shader:" << tLog;
   }
   glDeleteShader(tShader);
   return tOk != 0;
@@ -135,7 +135,7 @@ struct OpenGLPreview::State
     if (!tName)
       return false;
     const QByteArray tRenderer(reinterpret_cast<const char *>(tName));
-    qInfo() << "INDX OpenGL renderer:" << tRenderer;
+    qInfo() << "3MFColorMixMapper OpenGL renderer:" << tRenderer;
     const QByteArray tLower = tRenderer.toLower();
     if (!qEnvironmentVariableIntValue("INDX_ALLOW_SOFTWARE_GL") &&
         (tLower.contains("llvmpipe") || tLower.contains("softpipe") ||
@@ -154,7 +154,7 @@ struct OpenGLPreview::State
     {
       char tLog[1024] = {};
       glGetProgramInfoLog(program, sizeof(tLog), nullptr, tLog);
-      qWarning() << "INDX OpenGL link:" << tLog;
+      qWarning() << "3MFColorMixMapper OpenGL link:" << tLog;
       return false;
     }
     glUseProgram(program);
@@ -265,7 +265,7 @@ bool OpenGLPreview::draw(const QVector<Face> &aFaces, const QSize &aSize, const 
   }
   if (!tOk)
   {
-    qWarning() << "INDX preview: OpenGL unavailable, switching to CPU";
+    qWarning() << "3MFColorMixMapper preview: OpenGL unavailable, switching to CPU";
     mState.reset();
   }
   return tOk;

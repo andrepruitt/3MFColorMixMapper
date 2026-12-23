@@ -78,7 +78,7 @@ uint visibleFace(VertexOut input) : SV_Target0
 bool compileShader(const char *aEntry, const char *aProfile, ComPtr<ID3DBlob> &aCode)
 {
   ComPtr<ID3DBlob> tErrors;
-  const HRESULT tResult = D3DCompile(Shader, sizeof(Shader) - 1, "IndxPreview", nullptr,
+  const HRESULT tResult = D3DCompile(Shader, sizeof(Shader) - 1, "3MFColorMixMapper preview", nullptr,
                                      nullptr, aEntry, aProfile, D3DCOMPILE_ENABLE_STRICTNESS,
                                      0, aCode.GetAddressOf(), tErrors.GetAddressOf());
   if (FAILED(tResult) && tErrors)
@@ -265,7 +265,7 @@ bool D3D11Preview::draw(const QVector<Face> &aFaces, const QSize &aSize, const Q
   if ((!s.device && !s.initialize()) || (!s.mesh && !s.upload(aFaces)) ||
       !s.resize(aSize) || !s.render(tCamera, UINT(aFaces.size()) * 3, aPixels))
   {
-    qWarning() << "INDX preview: Direct3D 11 unavailable, switching to CPU";
+    qWarning() << "3MFColorMixMapper preview: Direct3D 11 unavailable, switching to CPU";
     mState.reset();
     return false;
   }

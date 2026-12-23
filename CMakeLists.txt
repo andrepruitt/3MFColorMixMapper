@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(IndxMapper VERSION 1.2 LANGUAGES CXX)
+project(3MFColorMixMapper VERSION 1.2 LANGUAGES CXX)
 # CPU rasterization needs optimization. Respect explicit build types and Xcode.
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -104,18 +104,20 @@ if(APPLE AND INDX_ENABLE_METAL)
                         PRIVATE "${INDX_METAL_FRAMEWORK}" "${INDX_FOUNDATION_FRAMEWORK}")
 endif()
 
-add_executable(IndxMapper WIN32 MACOSX_BUNDLE main.cpp PlatePicker.cpp PlatePicker.h Comparison.cpp Comparison.h Studio.h MixDialog.h ColorSetup.h PrinterProfiles.h PrinterIcons.h Studio.qrc Targets.qrc PrinterTarget.h TargetPicker.h)
-set_target_properties(IndxMapper PROPERTIES AUTORCC ON
+add_executable(${PROJECT_NAME} WIN32 MACOSX_BUNDLE main.cpp PlatePicker.cpp PlatePicker.h Comparison.cpp Comparison.h Studio.h MixDialog.h ColorSetup.h PrinterProfiles.h PrinterIcons.h Studio.qrc Targets.qrc PrinterTarget.h TargetPicker.h)
+set_target_properties(${PROJECT_NAME} PROPERTIES AUTORCC ON
+  MACOSX_BUNDLE_BUNDLE_NAME "${PROJECT_NAME}"
+  MACOSX_BUNDLE_GUI_IDENTIFIER "com.saltcitysoftware.3MFColorMixMapper"
   MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
-target_compile_definitions(IndxMapper PRIVATE INDX_VERSION="${PROJECT_VERSION}")
-target_link_libraries(IndxMapper PRIVATE Mapper Qt${QT_VERSION_MAJOR}::Widgets)
+target_compile_definitions(${PROJECT_NAME} PRIVATE MAPPER_APP_NAME="${PROJECT_NAME}" MAPPER_VERSION="${PROJECT_VERSION}")
+target_link_libraries(${PROJECT_NAME} PRIVATE Mapper Qt${QT_VERSION_MAJOR}::Widgets)
 if(TARGET MapperMetal)
-  target_link_libraries(IndxMapper PRIVATE MapperMetal)
+  target_link_libraries(${PROJECT_NAME} PRIVATE MapperMetal)
 elseif(TARGET MapperD3D11)
-  target_link_libraries(IndxMapper PRIVATE MapperD3D11)
+  target_link_libraries(${PROJECT_NAME} PRIVATE MapperD3D11)
 elseif(TARGET MapperOpenGL)
-  target_link_libraries(IndxMapper PRIVATE MapperOpenGL)
+  target_link_libraries(${PROJECT_NAME} PRIVATE MapperOpenGL)
 endif()
 # Keep development builds available on toolchains without portable deployment.
 get_target_property(_qt_type Qt${QT_VERSION_MAJOR}::Core TYPE)
@@ -129,7 +131,7 @@ option(INDX_PORTABLE "Bundle dependencies and package Release builds" ${_portabl
 if(INDX_PORTABLE)
   include(cmake/Portable.cmake)
 else()
-  install(TARGETS IndxMapper BUNDLE DESTINATION . RUNTIME DESTINATION bin)
+  install(TARGETS ${PROJECT_NAME} BUNDLE DESTINATION . RUNTIME DESTINATION bin)
 endif()
 include(CTest)
 if(BUILD_TESTING)

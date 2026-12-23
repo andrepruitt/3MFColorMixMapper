@@ -201,7 +201,7 @@ class MainWindow : public QWidget
 public:
   explicit MainWindow(QWidget *parent = nullptr) : QWidget(parent)
   {
-    setWindowTitle("INDX Mapper - 3MF Color Mapper");
+    setWindowTitle(QApplication::applicationDisplayName());
     resize(1360, 880);
     setMinimumWidth(790);
     populatePrusamentCustomColors();
@@ -225,7 +225,7 @@ public:
                                       : QColor::fromRgb(QColor::fromHsv((i*137)%360,175,225).rgb())));
     for (const ToolSlot &tTool : printerTools)
       mDefaultColors[tTool.number] = tTool.color;
-    QSettings tSettings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings tSettings("Salt City Software", MAPPER_APP_NAME);
     PrinterProfiles tProfiles;
     tProfiles.load(tSettings, mDefaultColors);
     const PrinterProfile &tActive = tProfiles.printers.at(tProfiles.active);
@@ -239,7 +239,7 @@ public:
       tMenuBar->setStyleSheet("QMenuBar,QMenu {color:#fafafa;background:#191a1d;}"
           "QMenuBar::item:selected,QMenu::item:selected {background:#b94d06;}");
     QMenu *tHelp = tMenuBar->addMenu("&Help");
-    QAction *tAbout = new QAction("About INDX Mapper",tHelp);
+    QAction *tAbout = new QAction("About 3MFColorMixMapper",tHelp);
     tAbout->setMenuRole(QAction::AboutRole);
     tHelp->addAction(tAbout);
     connect(tAbout,&QAction::triggered,this,&MainWindow::showAbout);
@@ -262,7 +262,7 @@ public:
     QLabel *logo = new QLabel;
     logo->setPixmap(Studio::icon(Studio::Logo).pixmap(32,32));
     header->addWidget(logo);
-    header->addWidget(new QLabel("<span style='font-size:23px'><b>INDX</b> Mapper</span>"));
+    header->addWidget(new QLabel("<span style='font-size:19px'><b>3MFColorMixMapper</b></span>"));
     header->addSpacing(16);
     QPushButton *browseBtn = Studio::action(header, Studio::Folder, "Open a 3MF project", "Open");
     browseBtn->setShortcut(QKeySequence::Open);
@@ -615,7 +615,7 @@ private:
    * for the available screens and scales the pane sizes to fit. */
   void restoreWindowLayout()
   {
-    QSettings tSettings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings tSettings("Salt City Software", MAPPER_APP_NAME);
     const QByteArray tGeometry = tSettings.value("window/geometry").toByteArray();
     if (!tGeometry.isEmpty())
       restoreGeometry(tGeometry);
@@ -629,7 +629,7 @@ private:
   /** Save the last two-pane layout even when closing in enlarged mode. */
   void saveWindowLayout()
   {
-    QSettings tSettings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings tSettings("Salt City Software", MAPPER_APP_NAME);
     tSettings.setValue("window/geometry", saveGeometry());
     const QList<int> tSizes = mTools->isHidden() ? mNormalSizes : mSplitter->sizes();
     if (tSizes.size() == 2 && tSizes.at(0) > 0 && tSizes.at(1) > 0)
@@ -693,8 +693,8 @@ private:
 
   void showAbout()
   {
-    QMessageBox::about(this,"About INDX Mapper",
-        QString("<b>INDX Mapper</b> &nbsp; Version %1<p>"
+    QMessageBox::about(this,"About 3MFColorMixMapper",
+        QString("<b>3MFColorMixMapper</b> &nbsp; Version %1<p>"
                 "Preview and remap 3MF colors to your printer’s loaded filaments.</p>"
                 "<p>Developed by Salt City Software</p>").arg(QApplication::applicationVersion()));
   }
@@ -730,10 +730,10 @@ private:
     tDialog.setAcceptMode(tImport ? QFileDialog::AcceptOpen : QFileDialog::AcceptSave);
     tDialog.setFileMode(tImport ? QFileDialog::ExistingFile : QFileDialog::AnyFile);
     tDialog.setDirectory(dialogDirectory(tDirectory));
-    tDialog.setNameFilter("INDX Mapper profiles (*.json *.JSON)");
+    tDialog.setNameFilter("3MFColorMixMapper profiles (*.json *.JSON)");
     tDialog.setDefaultSuffix("json");
     if (!tImport)
-      tDialog.selectFile(tAll ? "IndxMapper-Profiles.json" : "IndxMapper-Profile.json");
+      tDialog.selectFile(tAll ? "3MFColorMixMapper-Profiles.json" : "3MFColorMixMapper-Profile.json");
     if (tDialog.exec() != QDialog::Accepted || tDialog.selectedFiles().isEmpty())
       return;
     const QString tPath = tDialog.selectedFiles().first();
@@ -1409,7 +1409,7 @@ private:
 
   void savePrinterRack()
   {
-    QSettings settings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings settings("Salt City Software", MAPPER_APP_NAME);
     if (!mComparison->profiles().save(settings))
       QMessageBox::warning(this, "Printer profiles",
                            "Could not save printer profiles. Changes are in memory only.");
@@ -1858,7 +1858,7 @@ private:
   /** A saved folder may have been moved or its drive disconnected. */
   QString dialogDirectory(const QString &aKey) const
   {
-    QSettings tSettings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings tSettings("Salt City Software", MAPPER_APP_NAME);
     const QString tSaved = tSettings.value(aKey).toString();
     const QString tProject =
         mProject.path.isEmpty() ? QString() : QFileInfo(mProject.path).absolutePath();
@@ -1878,7 +1878,7 @@ private:
   /** Update only the dialog whose operation completed successfully. */
   static void rememberDirectory(const QString &aKey, const QString &aFile)
   {
-    QSettings tSettings("PrusaTools", "CoreOneIndx8ColorMapper");
+    QSettings tSettings("Salt City Software", MAPPER_APP_NAME);
     tSettings.setValue(aKey, QFileInfo(aFile).absolutePath());
   }
 
@@ -2346,10 +2346,31 @@ private:
   QSet<int> activeSourceTools;
 };
 
+/** Copy preferences once without overwriting newer settings or deleting old ones. */
+static void migrateSettings()
+{
+  QSettings tCurrent("Salt City Software", MAPPER_APP_NAME);
+  tCurrent.setFallbacksEnabled(false);
+  if (tCurrent.contains("migration/settingsV1"))
+    return;
+  QSettings tPrevious("PrusaTools", "CoreOneIndx8ColorMapper");
+  tPrevious.setFallbacksEnabled(false);
+  for (const QString &tKey : tPrevious.allKeys())
+    if (!tCurrent.contains(tKey))
+      tCurrent.setValue(tKey,tPrevious.value(tKey));
+  tCurrent.sync();
+  if (tCurrent.status()==QSettings::NoError)
+    tCurrent.setValue("migration/settingsV1",true);
+}
+
 int main(int argc, char *argv[])
 {
   QApplication app(argc, argv);
-  QApplication::setApplicationVersion(QStringLiteral(INDX_VERSION));
+  QApplication::setApplicationName(QStringLiteral(MAPPER_APP_NAME));
+  QApplication::setApplicationDisplayName(QStringLiteral(MAPPER_APP_NAME));
+  QApplication::setOrganizationName("Salt City Software");
+  migrateSettings();
+  QApplication::setApplicationVersion(QStringLiteral(MAPPER_VERSION));
   MainWindow window;
   window.show();
   if (app.arguments().size() > 1)

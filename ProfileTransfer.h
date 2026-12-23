@@ -32,7 +32,7 @@ inline void write(const QString &aPath, const PrinterProfiles &aSource, bool aAl
   else
     tExport.printers.append(aSource.printers.at(aSource.active));
   QJsonObject tRoot = QJsonObject::fromVariantMap(tExport.toVariantMap());
-  tRoot.insert("format","IndxMapper.PrinterProfiles");
+  tRoot.insert("format","3MFColorMixMapper.PrinterProfiles");
   tRoot.insert("version",1);
   const QByteArray tData = QJsonDocument(tRoot).toJson();
   require(tData.size() <= MaxBytes,"Export exceeds 8 MiB. Export individual profiles instead.");
@@ -108,8 +108,10 @@ inline Import read(const QString &aPath, const PrinterProfiles &aLocal)
   require(tFile.error()==QFile::NoError && tData.size()<=MaxBytes,
           "Cannot read profile file or file exceeds 8 MiB.");
   const QJsonObject tRoot = QJsonDocument::fromJson(tData).object();
-  require(tRoot.value("format").toString()=="IndxMapper.PrinterProfiles" &&
-          tRoot.value("version").toInt()==1,"Choose a supported INDX Mapper profile JSON file.");
+  const QString tFormat = tRoot.value("format").toString();
+  // Accept version 1 files exported before the application rename.
+  require((tFormat=="3MFColorMixMapper.PrinterProfiles" || tFormat=="IndxMapper.PrinterProfiles") &&
+          tRoot.value("version").toInt()==1,"Choose a supported 3MFColorMixMapper profile JSON file.");
   const QJsonArray tList = tRoot.value("printers").toArray();
   const int tActive = tRoot.value("active").toInt(-1);
   require(tActive>=0 && tActive<tList.size(),"Missing profiles or invalid active profile.");

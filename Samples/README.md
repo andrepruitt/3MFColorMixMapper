@@ -1,4 +1,4 @@
-# INDX Mapper • 3MF color tests
+# 3MFColorMixMapper • 3MF color tests
 
 Open the files in the updated mapper. These files are for import tests, not printing. In particular, the Cura platform is a representation of a printer bed. Do not run the calibration files as print jobs. Use a separate output path and review any converted file with your actual printer and nozzle settings before slicing.
 
