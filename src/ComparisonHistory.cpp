@@ -1,0 +1,453 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file ComparisonHistory.cpp */
+
+#include "Comparison.hpp"
+#include <algorithm>
+
+namespace ColorMapper
+{
+/** Keep palette changes and any displaced assignments together in history.
+ * Qt containers share the old data until an actual change is needed. */
+class Comparison::ConfigurationCommand : public QUndoCommand
+{
+   struct State
+   {
+      Palette mSource, mRack;
+      Mapping mMap;
+      PartEdits mEdits;
+      PrinterProfiles mProfiles;
+      QJsonArray mMixes;
+      ColorMix::Mode mMode;
+   };
+   Comparison &mView;
+   State mBefore, mAfter;
+
+   void apply(const State &aState)
+   {
+      mView.selectTool(0, false);
+      mView.mSource = aState.mSource;
+      mView.mRack = aState.mRack;
+      mView.mMixes = aState.mMixes;
+      mView.mMatchMode = aState.mMode;
+      mView.mProfiles = aState.mProfiles;
+      mView.mMap = aState.mMap;
+      mView.mEdits = aState.mEdits;
+      mView.refreshTargets();
+      emit mView.configurationChanged();
+      emit mView.mappingChanged();
+   }
+
+public:
+   ConfigurationCommand(Comparison &aView, const Palette &aSource, const Palette &aRack,
+                        const PrinterProfiles &aProfiles, const QJsonArray &aMixes)
+       : QUndoCommand("colors and printer tools"), mView(aView),
+         mBefore{aView.mSource, aView.mRack, aView.mMap, aView.mEdits, aView.mProfiles, aView.mMixes, aView.mMatchMode},
+         mAfter{aSource, aRack, aView.mMap, aView.mEdits, aProfiles, aMixes, aView.mMatchMode}
+   {
+      if (aRack.size() != mBefore.mRack.size() || aMixes.size() != mBefore.mMixes.size())
+      {
+         for (int &tTarget : mAfter.mMap)
+         {
+            tTarget = translate(tTarget);
+         }
+         PartEdits::iterator tIt = mAfter.mEdits.begin();
+         while (tIt != mAfter.mEdits.end())
+         {
+            tIt.value() = translate(tIt.value());
+            if (!tIt.value())
+            {
+               tIt = mAfter.mEdits.erase(tIt);
+            }
+            else
+            {
+               ++tIt;
+            }
+         }
+      }
+   }
+
+   void setMode(ColorMix::Mode aMode)
+   {
+      mAfter.mMode = aMode;
+   }
+
+   void setPlan(const ColorMix::Plan &aPlan)
+   {
+      mAfter.mMap = aPlan.mMap;
+      mAfter.mEdits = aPlan.mEdits;
+   }
+
+   /** Keep V1 on V1 when the number of physical slots changes. */
+   int translate(int aTool) const
+   {
+      const int tVirtual = aTool - mBefore.mRack.size();
+      if (tVirtual > 0)
+      {
+         return tVirtual <= mAfter.mMixes.size() ? mAfter.mRack.size() + tVirtual : 0;
+      }
+      return aTool <= mAfter.mRack.size() ? aTool : 0;
+   }
+   void undo() override
+   {
+      apply(mBefore);
+   }
+   void redo() override
+   {
+      apply(mAfter);
+   }
+};
+
+/** Use the same initial assignments when opening a plate and resetting it. */
+Mapping Comparison::initialMapping(const Project &aProject, const Palette &aSources, const Palette &aRack,
+                                   const QJsonArray &aMixes)
+{
+   const Palette tChoices = ColorMix::destinations(aRack, aMixes);
+   Mapping tMap;
+   if (aProject.needsConversion())
+   {
+      Palette tKnown;
+      for (int tId : aSources.keys())
+      {
+         if (aSources.value(tId).isValid())
+         {
+            tKnown[tId] = aSources.value(tId);
+         }
+      }
+      if (!tKnown.isEmpty())
+      {
+         tMap = Project::match(tKnown, tChoices);
+      }
+      for (int tId : aSources.keys())
+      {
+         if (!tMap.contains(tId))
+         {
+            tMap.insert(tId, 0);
+         }
+      }
+      return tMap;
+   }
+   for (int tId : aSources.keys())
+   {
+      const int tMix = ColorMix::indexOf(aProject.mMixes, tId);
+      if (tMix >= 0)
+      {
+         tMap[tId] = tMix < aMixes.size() ? aRack.size() + tMix + 1 : 0;
+      }
+      else
+      {
+         tMap[tId] = tId <= aRack.size() ? tId : Project::nearestTool(aSources.value(tId), tChoices);
+      }
+   }
+   return tMap;
+}
+
+Palette Comparison::openingColors(const Project &aProject) const
+{
+   const Palette tPreview = aProject.previewColors();
+   Palette tSources;
+   for (int tId : mSource.keys())
+   {
+      tSources[tId] = tPreview.value(tId);
+   }
+   return tSources;
+}
+
+/** Restore the active plate using the current spool colors and tool count. */
+bool Comparison::resetMapping(const Project &aProject)
+{
+   const Palette tSources = openingColors(aProject);
+   ColorMix::Plan tPlan;
+   tPlan.mMixes = ColorMix::fit(aProject, aProject.mColors, mRack, aProject.mMixes);
+   if (!ColorMix::valid(tPlan.mMixes, mRack.size()))
+   {
+      tPlan.mMixes = QJsonArray();
+   }
+   tPlan.mMap = initialMapping(aProject, tSources, mRack, tPlan.mMixes);
+   if (tSources == mSource && tPlan.mMap == mMap && tPlan.mMixes == mMixes && mEdits.isEmpty())
+   {
+      return false;
+   }
+   ConfigurationCommand *tCommand = new ConfigurationCommand(*this, tSources, mRack, mProfiles, tPlan.mMixes);
+   tCommand->setPlan(tPlan);
+   tCommand->setText("Reset mapping");
+   mHistory.push(tCommand);
+   return true;
+}
+
+/** Build the final result before changing the view. ColorMix::match reads
+ * imported recipes from the project. Empty overrides discard prior edits. */
+void Comparison::resetAndMatch(const Project &aProject, ColorMix::Mode aMode)
+{
+   const Palette tSources = openingColors(aProject);
+   const ColorMix::Plan tPlan = ColorMix::match(aProject, tSources, mRack, {}, {}, aMode);
+   ConfigurationCommand *tCommand = new ConfigurationCommand(*this, tSources, mRack, mProfiles, tPlan.mMixes);
+   tCommand->setMode(aMode);
+   tCommand->setPlan(tPlan);
+   tCommand->setText("Change mode and auto-match");
+   mHistory.push(tCommand);
+}
+
+/** The button reuses the current edits instead of resetting the plate. */
+void Comparison::autoMatch(const Project &aProject, const Palette &aSource, ColorMix::Mode aMode)
+{
+   const ColorMix::Plan tPlan = ColorMix::match(aProject, aSource, mRack, mMixes, mEdits, aMode);
+   if (tPlan.mMixes == mMixes && tPlan.mEdits == mEdits && tPlan.mMap == mMap)
+   {
+      return;
+   }
+   ConfigurationCommand *tCommand = new ConfigurationCommand(*this, mSource, mRack, mProfiles, tPlan.mMixes);
+   tCommand->setMode(aMode);
+   tCommand->setPlan(tPlan);
+   tCommand->setText("Auto-match colors and ColorMix recipes");
+   mHistory.push(tCommand);
+}
+
+void Comparison::changeMixes(const QJsonArray &aMixes)
+{
+   if (aMixes != mMixes && ColorMix::valid(aMixes, mRack.size()))
+   {
+      ConfigurationCommand *tCommand = new ConfigurationCommand(*this, mSource, mRack, mProfiles, aMixes);
+      tCommand->setText("ColorMix recipes");
+      mHistory.push(tCommand);
+   }
+}
+
+void Comparison::configureProfiles(const Palette &aSource, const PrinterProfiles &aProfiles)
+{
+   const Palette tRack = aProfiles.mPrinters.at(aProfiles.mActive).rack();
+   if (!(aProfiles == mProfiles) || aSource != mSource || tRack != mRack)
+   {
+      mHistory.push(new ConfigurationCommand(*this, aSource, tRack, aProfiles,
+                                             ColorMix::valid(mMixes, tRack.size()) ? mMixes : QJsonArray()));
+   }
+}
+
+void Comparison::configure(const Palette &aSource, const Palette &aRack)
+{
+   if (!aRack.isEmpty() && aRack.size() <= Project::MaxTools && (aSource != mSource || aRack != mRack))
+   {
+      mHistory.push(new ConfigurationCommand(*this, aSource, aRack, mProfiles,
+                                             ColorMix::valid(mMixes, aRack.size()) ? mMixes : QJsonArray()));
+   }
+}
+
+/** Capture the previous color, including the invalid "Set color" state.
+ * A command changes only one swatch. Auto-match remains a separate action. */
+class Comparison::ColorCommand : public QUndoCommand
+{
+   Comparison &mView;
+   const int mTool;
+   const bool mPrinter;
+   const QColor mBefore, mAfter;
+
+   void apply(const QColor &aColor)
+   {
+      Palette &tPalette = mPrinter ? mView.mRack : mView.mSource;
+      tPalette[mTool] = aColor;
+      if (mPrinter && !mView.mProfiles.mPrinters.isEmpty())
+      {
+         mView.mProfiles.mPrinters[mView.mProfiles.mActive].mColors[mTool] = aColor;
+      }
+      mView.mColorsDirty = true;
+      mView.update();
+      emit mView.swatchChanged(mTool, mPrinter, aColor);
+   }
+
+public:
+   ColorCommand(Comparison &aView, int aTool, bool aPrinter, const QColor &aOld, const QColor &aNew)
+       : QUndoCommand(QString(aPrinter ? "printer tool %1 color change" : "source tool %1 color change").arg(aTool)),
+         mView(aView), mTool(aTool), mPrinter(aPrinter), mBefore(aOld), mAfter(aNew)
+   {
+   }
+   void undo() override
+   {
+      apply(mBefore);
+   }
+   void redo() override
+   {
+      apply(mAfter);
+   }
+};
+
+void Comparison::changeColor(int aTool, bool aPrinter, const QColor &aColor)
+{
+   const Palette &tPalette = aPrinter ? mRack : mSource;
+   const QColor tOld = tPalette.value(aTool);
+   // Canceling or confirming an unchanged RGB value must preserve redo.
+   if (aColor.isValid() && tPalette.contains(aTool) && (!tOld.isValid() || tOld.rgb() != aColor.rgb()))
+   {
+      mHistory.push(new ColorCommand(*this, aTool, aPrinter, tOld, QColor::fromRgb(aColor.rgb())));
+   }
+}
+
+/** Restore only known file colors on this plate. Start the macro lazily
+ * so pressing the button on an unchanged palette preserves redo history. */
+int Comparison::restoreAuthorColors(const Palette &aFileColors)
+{
+   int tChanged = 0;
+   const QList<int> tIds = mSource.keys();
+   for (int tId : tIds)
+   {
+      const QColor tFile = aFileColors.value(tId);
+      const QColor tCurrent = mSource.value(tId);
+      if (tFile.isValid() && (!tCurrent.isValid() || tCurrent.rgb() != tFile.rgb()))
+      {
+         if (!tChanged)
+         {
+            mHistory.beginMacro("Restore author colors");
+         }
+         changeColor(tId, false, tFile);
+         ++tChanged;
+      }
+   }
+   if (tChanged)
+   {
+      mHistory.endMacro();
+   }
+   return tChanged;
+}
+
+/** Store both mapping snapshots so
+ * Auto-match is a single action and redo never recomputes color distances.
+ * Local paint overrides and the current spool colors remain independent. */
+class Comparison::MappingCommand : public QUndoCommand
+{
+   Comparison &mView;
+   const Mapping mBefore;
+   const Mapping mAfter;
+
+   void apply(const Mapping &aMap)
+   {
+      mView.mMap = aMap;
+      mView.mColorsDirty = true;
+      mView.update();
+      emit mView.mappingChanged();
+   }
+
+public:
+   MappingCommand(Comparison &aView, const Mapping &aNew, const QString &aDescription)
+       : QUndoCommand(aDescription), mView(aView), mBefore(aView.mMap), mAfter(aNew)
+   {
+   }
+
+   void undo() override
+   {
+      apply(mBefore);
+   }
+   void redo() override
+   {
+      apply(mAfter);
+   }
+};
+
+void Comparison::changeMapping(const Mapping &aNew, const QString &aDescription)
+{
+   // A no-op must preserve the redo branch.
+   if (aNew != mMap)
+   {
+      mHistory.push(new MappingCommand(*this, aNew, aDescription));
+   }
+}
+
+/** One user action, stored as ranges of changed paint leaves. Zero means
+ * follow the current source dropdown, even if it changed after the edit. */
+class Comparison::PartCommand : public QUndoCommand
+{
+   struct Range
+   {
+      int mFirst, mLast, mBefore, mAfter;
+   };
+   Comparison &mView;
+   QVector<Range> mRanges;
+
+   void apply(bool aForward)
+   {
+      for (const Range &tRange : mRanges)
+      {
+         const int tTool = aForward ? tRange.mAfter : tRange.mBefore;
+         for (int tI = tRange.mFirst; tI <= tRange.mLast; ++tI)
+         {
+            if (tTool)
+            {
+               mView.mEdits.insert(tI, tTool);
+            }
+            else
+            {
+               mView.mEdits.remove(tI);
+            }
+         }
+      }
+      mView.refreshTargets();
+   }
+
+public:
+   explicit PartCommand(Comparison &aView, int aTarget) : mView(aView)
+   {
+      setText(aTarget ? QString("part assignment to T%1").arg(aTarget) : QString("reset of all part assignments"));
+      for (int tI = 0; tI < aView.mScene.mFaces.size(); ++tI)
+      {
+         if (aTarget && !aView.mPart.testBit(tI))
+         {
+            continue;
+         }
+         const Face &tF = aView.mScene.mFaces.at(tI);
+         const int tOld = aView.mEdits.value(tF.mLeaf);
+         const int tNew = aTarget == aView.mMap.value(tF.mTool) ? 0 : aTarget;
+         if (tOld == tNew)
+         {
+            continue;
+         }
+         if (!mRanges.isEmpty() && mRanges.last().mLast + 1 == tF.mLeaf && mRanges.last().mBefore == tOld &&
+             mRanges.last().mAfter == tNew)
+         {
+            mRanges.last().mLast = tF.mLeaf;
+         }
+         else
+         {
+            mRanges.append(Range{tF.mLeaf, tF.mLeaf, tOld, tNew});
+         }
+      }
+   }
+
+   bool empty() const
+   {
+      return mRanges.isEmpty();
+   }
+   void undo() override
+   {
+      apply(false);
+   }
+   void redo() override
+   {
+      apply(true);
+   }
+};
+
+void Comparison::assignPart(int aTarget)
+{
+   if (hasPart() && aTarget >= 1 && aTarget <= mRack.size() + mMixes.size())
+   {
+      PartCommand *tChange = new PartCommand(*this, aTarget);
+      // Pushing even an empty command would discard a valid redo branch.
+      if (tChange->empty())
+      {
+         delete tChange;
+      }
+      else
+      {
+         mHistory.push(tChange);
+      }
+   }
+}
+void Comparison::clearParts()
+{
+   if (!mEdits.isEmpty())
+   {
+      mHistory.push(new PartCommand(*this, 0));
+   }
+   selectTool(0, false);
+}
+} // namespace ColorMapper
+
+// UNCLASSIFIED

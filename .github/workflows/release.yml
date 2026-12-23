@@ -112,8 +112,8 @@ jobs:
       - name: Compile and package
         run: cmake --build build-dist --config Release --parallel 3
 
-      - name: Test project round trips
-        run: ctest --test-dir build-dist -C Release --output-on-failure --no-tests=error -R "^ProjectRoundTrip$"
+      - name: Test project, CPU previews and window controls
+        run: ctest --test-dir build-dist -C Release --output-on-failure --no-tests=error -L "^(unit|integration)$"
 
       - name: Check package contents
         shell: bash

@@ -1,0 +1,513 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file ColorMix.cpp */
+
+#include "ColorMix.hpp"
+#include <prusa_fdm_mixer.hpp>
+#include <algorithm>
+#include <limits>
+
+namespace ColorMapper
+{
+namespace ColorMix
+{
+namespace Mixer = prusa_fdm_mixer;
+
+QColor preview(const QJsonObject &aMix, const Palette &aRack)
+{
+   const QJsonArray tParts = aMix.value("components").toArray();
+   std::vector<Mixer::Part> tInput;
+   double tTotal = 0;
+   for (int tI = 0; tI < tParts.size(); ++tI)
+   {
+      const QJsonObject tPart = tParts.at(tI).toObject();
+      const QColor tColor = aRack.value(tPart.value("extruder").toInt());
+      if (!tColor.isValid())
+      {
+         return QColor();
+      }
+      double tWeight = tPart.value("ratio").toDouble();
+      if (gradient(aMix))
+      {
+         const double tAt = tPart.value("position").toDouble();
+         const double tLeft = tI ? (tAt + tParts.at(tI - 1).toObject().value("position").toDouble()) / 2 : 0;
+         const double tRight =
+             tI + 1 < tParts.size() ? (tAt + tParts.at(tI + 1).toObject().value("position").toDouble()) / 2 : 1;
+         tWeight = tRight - tLeft;
+      }
+      tInput.push_back({tColor.name().toStdString(), tWeight});
+      tTotal += tWeight;
+   }
+   if (tTotal <= 0)
+   {
+      return QColor();
+   }
+   for (Mixer::Part &tPart : tInput)
+   {
+      tPart.ratio /= tTotal;
+   }
+   const Mixer::RGB tRgb = Mixer::mix_rgb(tInput);
+   return QColor(tRgb.r, tRgb.g, tRgb.b);
+}
+
+namespace
+{
+/** One candidate serves all target colors. Prefer a simpler recipe on a tie. */
+struct Candidate
+{
+   Mixer::LAB mLab;
+   int mFirst, mSecond, mThird, mA, mB;
+   QJsonArray components() const
+   {
+      QJsonArray tParts;
+      tParts.append(QJsonObject{{"extruder", mFirst}, {"ratio", mA / 20.0}});
+      tParts.append(QJsonObject{{"extruder", mSecond}, {"ratio", mB / 20.0}});
+      if (mThird)
+      {
+         tParts.append(QJsonObject{{"extruder", mThird}, {"ratio", (20 - mA - mB) / 20.0}});
+      }
+      return tParts;
+   }
+};
+
+QVector<Candidate> candidates(const Palette &aRack)
+{
+   QSet<QRgb> tSeen;
+   QVector<int> tIds;
+   QVector<std::string> tHex(aRack.size() + 1);
+   for (int tI = 1; tI <= aRack.size(); ++tI)
+   {
+      const QColor tColor = aRack.value(tI);
+      if (!tColor.isValid() || tSeen.contains(tColor.rgb()))
+      {
+         continue;
+      }
+      tIds.append(tI);
+      tSeen.insert(tColor.rgb());
+      tHex[tI] = tColor.name().toStdString();
+   }
+   QVector<Candidate> tOptions;
+   for (int tI : tIds)
+   {
+      for (int tJ : tIds)
+      {
+         if (tJ > tI)
+         {
+            for (int tA = 1; tA < 20; ++tA)
+            {
+               const Mixer::RGB tRgb = Mixer::mix_rgb({{tHex[tI], tA / 20.0}, {tHex[tJ], (20 - tA) / 20.0}});
+               tOptions.append(Candidate{Mixer::rgb_to_lab(tRgb), tI, tJ, 0, tA, 20 - tA});
+            }
+         }
+      }
+   }
+   // Bound work on large feeder banks. Eight-spool racks use 5% increments.
+   const int tStep = tIds.size() <= 10 ? 1 : tIds.size() <= 18 ? 2 : 4;
+   for (int tI : tIds)
+   {
+      for (int tJ : tIds)
+      {
+         if (tJ > tI)
+         {
+            for (int tK : tIds)
+            {
+               if (tK > tJ)
+               {
+                  for (int tA = tStep; tA < 20; tA += tStep)
+                  {
+                     for (int tB = tStep; tA + tB < 20; tB += tStep)
+                     {
+                        const Mixer::RGB tRgb = Mixer::mix_rgb(
+                            {{tHex[tI], tA / 20.0}, {tHex[tJ], tB / 20.0}, {tHex[tK], (20 - tA - tB) / 20.0}});
+                        tOptions.append(Candidate{Mixer::rgb_to_lab(tRgb), tI, tJ, tK, tA, tB});
+                     }
+                  }
+               }
+            }
+         }
+      }
+   }
+   return tOptions;
+}
+
+Mixer::LAB lab(const QColor &aColor)
+{
+   return Mixer::rgb_to_lab(Mixer::hex_to_rgb(aColor.name().toStdString()));
+}
+
+/** Calculate candidate colors just once per Auto-match. */
+class BlendSearch
+{
+   QVector<Candidate> mTOptions;
+   bool mTSearched = false;
+
+public:
+   double improve(QJsonObject &aTMix, const Mixer::LAB &aTLab, const Palette &aRack)
+   {
+
+      const QColor tPrior = preview(aTMix, aRack);
+      double tBest = tPrior.isValid() ? Mixer::delta_e_2000(aTLab, lab(tPrior)) : std::numeric_limits<double>::max();
+      if (tBest < 0.00001)
+      {
+         return tBest;
+      }
+      if (!mTSearched)
+      {
+         mTOptions = candidates(aRack);
+         mTSearched = true;
+      }
+      const Candidate *tWinner = nullptr;
+      for (const Candidate &tOption : mTOptions)
+      {
+         const double tError = Mixer::delta_e_2000(aTLab, tOption.mLab);
+         if (tError + 1e-8 < tBest)
+         {
+            tBest = tError;
+            tWinner = &tOption;
+         }
+      }
+      if (tWinner)
+      {
+         aTMix["components"] = tWinner->components();
+         aTMix["color"] = preview(aTMix, aRack).name();
+      }
+      return tBest;
+   }
+};
+} // namespace
+
+QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent)
+{
+   if (aProject.mMixes.isEmpty() || aRack.size() < 2 || aCurrent.size() + aRack.size() > Project::MaxDestinations)
+   {
+      return aCurrent;
+   }
+   QJsonArray tResult = aCurrent;
+   BlendSearch tSearch;
+   for (int tI = 0; tI < tResult.size(); ++tI)
+   {
+      QJsonObject tMix = tResult.at(tI).toObject();
+      const int tId = tMix.value("id").toInt();
+      const int tSourceIndex = indexOf(aProject.mMixes, tId);
+      // Recipes created or edited manually have no imported ID.
+      if (tSourceIndex < 0 || gradient(tMix))
+      {
+         continue;
+      }
+      const QColor tGoal = aSource.value(tId, aProject.mColors.value(tId));
+      if (!tGoal.isValid())
+      {
+         continue;
+      }
+      tSearch.improve(tMix, lab(tGoal), aRack);
+      tResult[tI] = tMix;
+   }
+   return tResult;
+}
+
+Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
+           const PartEdits &aEdits, Mode aMode)
+{
+   Plan tPlan;
+   BlendSearch tSearch;
+   const int tCount = aRack.size();
+   const bool tPhysical = aMode == Mode::Physical;
+   if (tCount < 1 || (aMode == Mode::All && tCount < 2))
+   {
+      throw std::runtime_error("All virtual colors requires at least two loaded spools.");
+   }
+
+   // Keep manual recipes and part-specific references across changes of mode.
+   // Source IDs identify generated recipes even after their slot number changes.
+   QMap<int, int> tSlots;
+   if (!tPhysical)
+   {
+      QSet<int> tPinned;
+      for (int tTool : aEdits)
+      {
+         tPinned.insert(tTool);
+      }
+      for (int tI = 0; tI < aCurrent.size(); ++tI)
+      {
+         const QJsonObject tOld = aCurrent.at(tI).toObject();
+         const int tSlot = tCount + tI + 1;
+         if (!tOld.contains("id") || tPinned.contains(tSlot))
+         {
+            tPlan.mMixes.append(tOld);
+            tSlots[tSlot] = tCount + tPlan.mMixes.size();
+         }
+      }
+   }
+   for (PartEdits::const_iterator tIt = aEdits.begin(); tIt != aEdits.end(); ++tIt)
+   {
+      const int tOld = tIt.value();
+      if (tOld <= tCount)
+      {
+         tPlan.mEdits.insert(tIt.key(), tOld);
+      }
+      else if (!tPhysical)
+      {
+         tPlan.mEdits.insert(tIt.key(), tSlots.value(tOld));
+      }
+   }
+
+   // Visit imported blends before physical tools so V1..Vn stay in file order.
+   QList<int> tOrder;
+   for (const QJsonValue &tValue : aProject.mMixes)
+   {
+      const int tId = tValue.toObject().value("id").toInt();
+      if (aSource.contains(tId))
+      {
+         tOrder.append(tId);
+      }
+   }
+   for (int tId : aSource.keys())
+   {
+      if (!tOrder.contains(tId))
+      {
+         tOrder.append(tId);
+      }
+   }
+
+   for (int tId : tOrder)
+   {
+      const QColor tGoal = aSource.value(tId);
+      if (!tGoal.isValid())
+      {
+         throw std::runtime_error("Set each source color before matching.");
+      }
+      const Mixer::LAB tLab = lab(tGoal);
+      double tError = std::numeric_limits<double>::max();
+      int tTarget = 0;
+      for (int tI = 1; tI <= tCount; ++tI)
+      {
+         const QColor tSpool = aRack.value(tI);
+         if (!tSpool.isValid())
+         {
+            continue;
+         }
+         const double tDistance = Mixer::delta_e_2000(tLab, lab(tSpool));
+         if (tDistance < tError)
+         {
+            tError = tDistance;
+            tTarget = tI;
+         }
+      }
+      if (!tTarget)
+      {
+         throw std::runtime_error("Set your printer spool colors first.");
+      }
+      tPlan.mMap[tId] = tTarget;
+      if (tPhysical || (aMode == Mode::Needed && (tError <= 2.0 || tCount < 2)))
+      {
+         continue;
+      }
+
+      const int tOriginal = indexOf(aProject.mMixes, tId);
+      QJsonObject tMix = tOriginal >= 0 ? aProject.mMixes.at(tOriginal).toObject()
+                                        : QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
+      if (!valid(QJsonArray{tMix}, tCount))
+      {
+         tMix = QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
+      }
+      const double tBlendError =
+          gradient(tMix) ? Mixer::delta_e_2000(tLab, lab(preview(tMix, aRack))) : tSearch.improve(tMix, tLab, aRack);
+      int tBestSlot = 0;
+      double tBest = aMode == Mode::All ? std::numeric_limits<double>::max() : tError;
+      for (int tI = 0; tI < tPlan.mMixes.size(); ++tI)
+      {
+         const QJsonObject tExisting = tPlan.mMixes.at(tI).toObject();
+         if (gradient(tExisting) && tExisting != tMix)
+         {
+            continue;
+         }
+         const double tDistance = Mixer::delta_e_2000(tLab, lab(preview(tExisting, aRack)));
+         if (tDistance + 1e-8 < tBest)
+         {
+            tBest = tDistance;
+            tBestSlot = tCount + tI + 1;
+         }
+      }
+      if (tBlendError + 1e-8 < tBest)
+      {
+         if (tCount + tPlan.mMixes.size() >= Project::MaxDestinations)
+         {
+            throw std::runtime_error("Too many virtual tools. Try physical colors only.");
+         }
+         tPlan.mMixes.append(tMix);
+         tBestSlot = tCount + tPlan.mMixes.size();
+      }
+      if (tBestSlot)
+      {
+         tPlan.mMap[tId] = tBestSlot;
+      }
+      else if (aMode == Mode::All)
+      {
+         throw std::runtime_error("Load at least two distinct spool colors to create blends.");
+      }
+   }
+   if (!valid(tPlan.mMixes, tCount))
+   {
+      throw std::runtime_error("Invalid ColorMix recipe. Check your loaded spools.");
+   }
+   return tPlan;
+}
+} // namespace ColorMix
+} // namespace ColorMapper
+
+namespace ColorMapper
+{
+namespace ColorMix
+{
+bool gradient(const QJsonObject &aMix)
+{
+   return aMix.value("kind") == "gradient";
+}
+
+int indexOf(const QJsonArray &aMixes, int aSource)
+{
+   int tIndex = -1;
+   for (int tI = 0; tI < aMixes.size() && tIndex < 0; ++tI)
+   {
+      if (aMixes.at(tI).toObject().value("id").toInt() == aSource)
+      {
+         tIndex = tI;
+      }
+   }
+   return tIndex;
+}
+
+bool valid(const QJsonArray &aMixes, int aCount)
+{
+   if (aCount + aMixes.size() > Project::MaxDestinations)
+   {
+      return false;
+   }
+   for (const QJsonValue &tValue : aMixes)
+   {
+      const QJsonObject tMix = tValue.toObject();
+      const bool tGradient = gradient(tMix);
+      const QJsonArray tParts = tMix.value("components").toArray();
+      if (tParts.size() < 2 ||
+          (!tGradient && (tParts.size() > 3 || tMix.value("kind").toString("fullspectrum") != "fullspectrum")))
+      {
+         return false;
+      }
+      if ((tMix.contains("minz") && !tMix.value("minz").isDouble()) ||
+          (tMix.contains("maxz") && !tMix.value("maxz").isDouble()))
+      {
+         return false;
+      }
+      if (tMix.contains("minz") && tMix.contains("maxz") &&
+          tMix.value("minz").toDouble() >= tMix.value("maxz").toDouble())
+      {
+         return false;
+      }
+      double tLast = -1;
+      QSet<int> tSeen;
+      for (const QJsonValue &tPart : tParts)
+      {
+         const QJsonObject tComponent = tPart.toObject();
+         const int tId = tComponent.value("extruder").toInt();
+         const double tWeight = tComponent.value(tGradient ? "position" : "ratio").toDouble(-1);
+         if (tId < 1 || tId > aCount || tComponent.contains(tGradient ? "ratio" : "position") ||
+             (tGradient ? (tWeight < 0 || tWeight > 1 || tWeight <= tLast)
+                        : (tWeight <= 0 || tWeight > 100 || tSeen.contains(tId))))
+         {
+            return false;
+         }
+         tSeen.insert(tId);
+         tLast = tWeight;
+      }
+      if (tSeen.size() < 2)
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+Palette destinations(Palette aRack, const QJsonArray &aMixes)
+{
+   for (const QJsonValue &tValue : aMixes)
+   {
+      const QColor tColor = preview(tValue.toObject(), aRack);
+      aRack.insert(aRack.size() + 1, tColor);
+   }
+   return aRack;
+}
+
+QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes)
+{
+   QJsonArray tPhysical, tVirtual;
+   for (int tI = 1; tI <= aRack.size(); ++tI)
+   {
+      tPhysical.append(QJsonObject{{"id", tI}, {"color", aRack.value(tI).name().toUpper()}});
+   }
+   for (const QJsonValue &tValue : aMixes)
+   {
+      QJsonObject tMix = tValue.toObject();
+      tMix["id"] = int(aRack.size() + tVirtual.size() + 1);
+      QString tColor = preview(tMix, aRack).name().toUpper();
+      if (gradient(tMix))
+      {
+         tColor = "g";
+         for (const QJsonValue &tPart : tMix.value("components").toArray())
+         {
+            const QJsonObject tStop = tPart.toObject();
+            tColor += ":" + aRack.value(tStop.value("extruder").toInt()).name().toUpper() + "," +
+                      QString::number(tStop.value("position").toDouble(), 'g', 15);
+         }
+      }
+      tMix["color"] = tColor;
+      tVirtual.append(tMix);
+   }
+   return QJsonObject{{"version", 1}, {"physical_extruders", tPhysical}, {"virtual_extruders", tVirtual}};
+}
+
+void decode(Project &aProject, const QByteArray &aBytes)
+{
+   const QJsonObject tRoot = QJsonDocument::fromJson(aBytes).object();
+   const QJsonArray tPhysical = tRoot.value("physical_extruders").toArray();
+   const QJsonArray tVirtual = tRoot.value("virtual_extruders").toArray();
+   if (tRoot.value("version").toInt() != 1 || tPhysical.isEmpty() || !tRoot.value("virtual_extruders").isArray() ||
+       !valid(tVirtual, tPhysical.size()))
+   {
+      throw std::runtime_error("Unsupported or invalid Prusa ColorMix recipes.");
+   }
+   Palette tRack;
+   for (const QJsonValue &tValue : tPhysical)
+   {
+      const int tId = tValue.toObject().value("id").toInt();
+      if (tId < 1 || tId > tPhysical.size() || tRack.contains(tId))
+      {
+         throw std::runtime_error("Invalid ColorMix physical tool ID.");
+      }
+      QColor tColor(tValue.toObject().value("color").toString());
+      tRack[tId] = tColor.isValid() ? tColor : aProject.mColors.value(tId);
+      if (!aProject.mColors.value(tId).isValid())
+      {
+         aProject.mColors[tId] = tRack.value(tId);
+      }
+   }
+   for (const QJsonValue &tValue : tVirtual)
+   {
+      const QJsonObject tMix = tValue.toObject();
+      const int tId = tMix.value("id").toInt();
+      if (tId <= tRack.size() || tId > Project::MaxDestinations || indexOf(aProject.mMixes, tId) >= 0)
+      {
+         throw std::runtime_error("Invalid or duplicate ColorMix virtual tool ID.");
+      }
+      QColor tColor(tMix.value("color").toString());
+      aProject.mColors[tId] = tColor.isValid() ? tColor : preview(tMix, tRack);
+      for (const QJsonValue &tPart : tMix.value("components").toArray())
+      {
+         aProject.mMixInputs.insert(tPart.toObject().value("extruder").toInt());
+      }
+      aProject.mMixes.append(tMix);
+   }
+}
+} // namespace ColorMix
+} // namespace ColorMapper
+
+// UNCLASSIFIED

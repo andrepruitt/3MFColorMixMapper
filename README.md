@@ -2,11 +2,23 @@
 
 Open a PrusaSlicer, Bambu Studio, OrcaSlicer, UltiMaker Cura or standard 3MF file, match its colors to 1–36 filament slots, and save a separate project. Tool numbering starts at 1.
 
+## Source layout
+
+Production implementations live in `src/` and headers in `inc/`. The application
+and tests share the Mapper and MapperWidgets libraries. Qt images, printer
+presets and resource collections live in `resources/`. The upstream color mixer
+stays under `third_party/` with its license. Packaging scripts remain in `cmake/`.
+
+Use [Samples](Samples/) for manual experiments, including TwelveTools.3mf.
+See the [test guide](test/README.md) for the automated fixtures, CTest suites
+and function coverage. Reconfigure existing builds from the repository root
+after applying the layout change.
+
 ## Portable releases
 
 On macOS, Windows and Linux, native Release builds with shared Qt and CMake 3.24+ automatically create a portable package (macOS DMG, Windows ZIP or Linux tar.gz) in the build's `dist` directory. See [PACKAGING.md](PACKAGING.md) for prerequisites and platform commands. Use `-DINDX_PORTABLE=OFF` for an application-only build.
 
-![Rocket preview with changed tool assignments](Preview.png)
+![Rocket preview with changed tool assignments](resources/Preview.png)
 
 ## Prusa ColorMix virtual extruders
 
@@ -49,7 +61,7 @@ Restoring colors updates Original and preserves loaded spools, tool assignments 
 2. Search for a printer such as **INDX**, choose its photo, check the nozzle variant and click **Use printer**. HF indicates high flow. If the physical slot count changes, confirm creation of a separate rack copied from the active colors. Check the loaded spools and remap any cleared assignments. Undo restores the previous rack and mappings.
 3. Save the mapped project. Open it as a project in PrusaSlicer. Check the machine, nozzle, print and material profiles, custom commands, bed placement and sliced preview before printing.
 
-The picker bundles 35 printer choices and 61 presets. [Image and profile sources](targets/Sources.md) are included. The larger Colors & tools list also includes feeders and capacity presets that have no matching machine profile here. **Use printer** saves the exact printer and nozzle variant with the active profile. The app restores them on startup, profile changes and subsequent project loads. To keep two nozzle sizes for one printer, use **Colors & tools → Save as** to copy the profile, apply it, then choose a different nozzle in **Change printer**. The original profile keeps its selection.
+The picker bundles 35 printer choices and 61 presets. [Image and profile sources](resources/targets/Sources.md) are included. The larger Colors & tools list also includes feeders and capacity presets that have no matching machine profile here. **Use printer** saves the exact printer and nozzle variant with the active profile. The app restores them on startup, profile changes and subsequent project loads. To keep two nozzle sizes for one printer, use **Colors & tools → Save as** to copy the profile, apply it, then choose a different nozzle in **Change printer**. The original profile keeps its selection.
 
 **Keep original** clears the saved target for the active profile. That profile follows each file’s embedded printer and keeps its filament colors. A missing or incompatible preset also falls back to this behavior. Undo and redo update the saved selection.
 
@@ -192,7 +204,7 @@ When there are enough eligible tools, **Auto-match** selects distinct tools. Oth
 
 ## Compare before saving
 
-Open Rocket.3mf to try a four-color painted mesh, or ColorBars.3mf to try all eight tools. Both are preview fixtures with minimal settings. The rocket uses overlapping shapes and is intended for display testing.
+Open test/data/Rocket.3mf to try a four-color painted mesh, or test/data/ColorBars.3mf to try all eight tools. Both are preview fixtures with minimal settings. The rocket uses overlapping shapes and is intended for display testing.
 
 The left view uses the source swatches, including any corrections you make. The right view uses your current dropdowns and printer colors. Both update immediately. Auto-match can make the views look identical when you have the same colors loaded in different positions.
 
@@ -212,7 +224,7 @@ A region includes same-source triangles sharing complete edges within one mesh v
 
 Local edits take priority over the dropdowns and Auto-match. Switching back to **Whole tool** leaves edits in place. To remove a single edit, select its region again in this mode and assign the current dropdown tool. **Reset parts** removes all local edits. Local assignments are saved as PrusaSlicer triangle paint. Reopening the mapped file treats that paint as part of its original colors.
 
-Try Rocket.3mf. Click the nose in **Original** with the option enabled and assign it to tool 6. The fins keep the default for source 3.
+Try test/data/Rocket.3mf. Click the nose in **Original** with the option enabled and assign it to tool 6. The fins keep the default for source 3.
 
 ## Undo and redo assignments
 
@@ -296,7 +308,7 @@ Configure and build from the project directory. Look for the CMake message
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-./build/3MFColorMixMapper ColorBars.3mf
+./build/3MFColorMixMapper test/data/ColorBars.3mf
 ```
 
 After opening a project, hover over the preview for **Renderer: OpenGL** or
@@ -356,7 +368,7 @@ If the platform plugin is missing, use the matching Qt installation's windeployq
 ## First run
 
 1. Click the pencils on the spool tiles to record what is physically loaded. The initial values are examples from the supplied program. The app remembers edits using the same QSettings keys as that program.
-2. Open ColorBars.3mf or your own project. The sample contains eight separate bars and minimal metadata for testing. It has no complete printer profile.
+2. Open test/data/ColorBars.3mf or your own project. The sample contains eight separate bars and minimal metadata for testing. It has no complete printer profile.
 3. Click a source color circle or pencil to correct the color used for matching. Set any unknown colors before automatic matching. Manual selection works without these colors.
 4. Click **Auto-match**. For this eight-tool sample the app minimizes total Oklab distance using distinct destinations. With the original example rack, the sample maps to tools 6, 8, 1, 3, 7, 5, 2 and 4 in order. Physical filament color can differ from its screen swatch.
 5. Override any dropdown. Repeated destinations combine colors after confirmation. Running Auto-match again replaces manual choices.

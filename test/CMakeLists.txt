@@ -1,0 +1,37 @@
+set(CMAKE_AUTORCC ON)
+add_executable(MapperTests ProjectTests.cpp ${MAPPER_RESOURCES})
+target_link_libraries(MapperTests PRIVATE Mapper)
+add_test(NAME ProjectRoundTrip COMMAND MapperTests)
+
+add_executable(PreviewTests PreviewTests.cpp ${MAPPER_RESOURCES})
+target_link_libraries(PreviewTests PRIVATE MapperWidgets)
+if(TARGET MapperMetal)
+  add_test(NAME MetalPreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/data/ColorBars.3mf")
+  set_tests_properties(MetalPreviewRoundTrip PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_METAL=1;INDX_FORCE_CPU=0")
+elseif(TARGET MapperD3D11)
+  add_test(NAME D3D11PreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/data/ColorBars.3mf")
+  set_tests_properties(D3D11PreviewRoundTrip PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_D3D11=1;INDX_FORCE_CPU=0")
+elseif(TARGET MapperOpenGL)
+  add_test(NAME OpenGLPreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/data/ColorBars.3mf")
+  set_tests_properties(OpenGLPreviewRoundTrip PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_REQUIRE_OPENGL=1;INDX_FORCE_CPU=0")
+endif()
+add_test(NAME PreviewRoundTrip COMMAND PreviewTests "${CMAKE_CURRENT_SOURCE_DIR}/data/ColorBars.3mf")
+set_tests_properties(PreviewRoundTrip PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;QT_AUTO_SCREEN_SCALE_FACTOR=0;INDX_FORCE_CPU=1")
+
+# Exercise application startup and asynchronous load through the real event loop.
+add_executable(WindowTests WindowTests.cpp ../src/Main.cpp ${MAPPER_RESOURCES})
+target_link_libraries(WindowTests PRIVATE MapperWidgets)
+add_test(NAME WindowControls COMMAND WindowTests "${CMAKE_CURRENT_SOURCE_DIR}/data/ColorBars.3mf")
+set_tests_properties(WindowControls PROPERTIES TIMEOUT 90 ENVIRONMENT
+  "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1;INDX_FORCE_CPU=1")
+
+add_executable(UnitTests UnitTests.cpp)
+target_link_libraries(UnitTests PRIVATE Mapper)
+foreach(case IN ITEMS PaintLeaves InvalidPaint PlateNames PhysicalTools VirtualTools ModelValues)
+  add_test(NAME Unit.${case} COMMAND UnitTests ${case})
+  set_tests_properties(Unit.${case} PROPERTIES LABELS "unit")
+endforeach()
+set_tests_properties(ProjectRoundTrip PreviewRoundTrip WindowControls PROPERTIES LABELS "integration")
