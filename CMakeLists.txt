@@ -18,6 +18,24 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 find_package(QT NAMES Qt5 Qt6 REQUIRED COMPONENTS Widgets)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Xml Network)
+
+# Qt 6.8.3's FindWrapOpenGL adds AGL even when the macOS SDK omits it.
+# Qt Gui propagates that entry to the application and every test executable.
+# Drop only the obsolete framework, keeping OpenGL and all other dependencies.
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND TARGET WrapOpenGL::WrapOpenGL)
+  get_target_property(_mapper_gl_links WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+  if(_mapper_gl_links)
+    set(_mapper_gl_filtered "${_mapper_gl_links}")
+    list(FILTER _mapper_gl_filtered EXCLUDE REGEX "^(-framework +AGL|.*/AGL[.]framework(/.*)?)$")
+    if(NOT "${_mapper_gl_filtered}" STREQUAL "${_mapper_gl_links}")
+      set_property(TARGET WrapOpenGL::WrapOpenGL PROPERTY INTERFACE_LINK_LIBRARIES "${_mapper_gl_filtered}")
+      message(STATUS "Removed obsolete AGL framework from Qt's macOS link dependencies")
+    endif()
+  endif()
+  unset(_mapper_gl_filtered)
+  unset(_mapper_gl_links)
+endif()
+
 if(QT_VERSION_MAJOR EQUAL 6)
   set(CMAKE_CXX_STANDARD 17)
 endif()
