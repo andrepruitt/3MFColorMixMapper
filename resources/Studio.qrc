@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/studio">
+    <file>Mapper.png</file>
     <file>Spool.png</file>
     <file alias="third_party/prusa_fdm_mixer/LICENSE">../third_party/prusa_fdm_mixer/LICENSE</file>
   </qresource>

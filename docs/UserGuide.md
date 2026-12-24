@@ -2,10 +2,18 @@
 
 [Overview and build instructions](../README.md) · [Sample projects](../Samples/) · [Packaging](../PACKAGING.md)
 
+## Moving between steps
+
+Start in **Printer** to select a profile, machine and nozzle. Click a spool to edit its color. Open a project to enter **Map colors** with that profile. If you open a file first, you can still select **Printer** and return with **Map colors**. The previews share the same camera across all three steps.
+
+In **Map colors**, the **•••** menu beside **Color mapping** contains **File colors**, **Use author colors**, **Clear selection**, **Reset parts** and **Reset mapping**. Choose **Review & save** to check the current defaults. If a source has no assignment, select a destination in the highlighted row and try again. The review lists whole-tool defaults. Local overrides take precedence, so check the mapped preview as well.
+
+Use **Edit mapping** to go back, or **Save mapped 3MF** to choose the output file. The Save As shortcut opens review first and opens the file dialog when already in review.
+
 ## Prusa ColorMix virtual extruders
 
 1. Open a project and select a printer with at least two physical spools. Set their actual colors in **Colors & tools**.
-2. Click **+ ColorMix** beside the printer name. Choose two or three spools. For a layer blend enter relative weights, such as 2 and 1 for a two-thirds blend. A height gradient places the selected colors at evenly spaced heights in the order shown.
+2. Click **+ ColorMix** beside **Loaded filament**. Choose two or three spools. For a layer blend enter relative weights, such as 2 and 1 for a two-thirds blend. A height gradient places the selected colors at evenly spaced heights in the order shown.
 3. Click **Apply**. Use the V buttons or mapping dropdowns for whole tools or select **Part only**, click the original model, then click a V button. Auto-match considers virtual colors alongside real spools. Each Apply is one undo step.
 4. Save a mapped 3MF. Open it as a project in a ColorMix-capable PrusaSlicer and check the profile, nozzle diameters and sliced layer preview. The mapper reuses existing nozzle diameters, repeating the first for extra slots, or uses 0.4 mm when missing. Studio conversions without a target use 0.4 mm placeholders.
 
@@ -39,11 +47,11 @@ Restoring colors updates Original and preserves loaded spools, tool assignments 
 
 ## Choose a target printer for the mapped 3MF
 
-1. Before or after opening a project, click the printer photo or **Change printer** at the top of the right-hand tool panel. The picker scrolls to the current printer and marks it with an orange border and a check. Unrecognized printers use a generic icon. If only the model is recognized, choose the nozzle before applying a replacement. Profiles created with older versions start with **Keep original**.
+1. Before or after opening a project, click the printer card at the top of the right-hand tool panel. The picker scrolls to the current printer and marks it with an orange border and a check. Unrecognized printers use a generic icon. If only the model is recognized, choose the nozzle before applying a replacement. Profiles created with older versions start with **Keep original**.
 2. Search for a printer such as **INDX**, choose its photo, check the nozzle variant and click **Use printer**. HF indicates high flow. If the physical slot count changes, confirm creation of a separate rack copied from the active colors. Check the loaded spools and remap any cleared assignments. Undo restores the previous rack and mappings.
 3. Save the mapped project. Open it as a project in PrusaSlicer. Check the machine, nozzle, print and material profiles, custom commands, bed placement and sliced preview before printing.
 
-The picker bundles 35 printer choices and 61 presets. [Image and profile sources](../resources/targets/Sources.md) are included. The larger Colors & tools list also includes feeders and capacity presets that have no matching machine profile here. **Use printer** saves the exact printer and nozzle variant with the active profile. The app restores them on startup, profile changes and subsequent project loads. To keep two nozzle sizes for one printer, use **Colors & tools → Save as** to copy the profile, apply it, then choose a different nozzle in **Change printer**. The original profile keeps its selection.
+The picker bundles 35 printer choices and 61 presets. [Image and profile sources](../resources/targets/Sources.md) are included. The larger Colors & tools list also includes feeders and capacity presets that have no matching machine profile here. **Use printer** saves the exact printer and nozzle variant with the active profile. The app restores them on startup, profile changes and subsequent project loads. To keep two nozzle sizes for one printer, use **Colors & tools → Save as** to copy the profile, apply it, then choose a different nozzle using the printer card. The original profile keeps its selection.
 
 **Keep original** clears the saved target for the active profile. That profile follows each file’s embedded printer and keeps its filament colors. A missing or incompatible preset also falls back to this behavior. Undo and redo update the saved selection.
 
@@ -51,7 +59,7 @@ Selecting a target replaces known machine options in Metadata/Slic3r_PE.config, 
 
 ## Printer profiles
 
-Use the **Profile** dropdown below the printer photo to switch saved profiles before or after opening a 3MF. Each entry shows its slot count. Switching restores the target printer, nozzle and loaded colors. Existing assignments keep their slot numbers where possible. The app warns before clearing incompatible assignments or ColorMix recipes. Cancel keeps the current profile. Undo and redo include profile switches. Use **Manage** next to the dropdown for these actions.
+In **Printer**, use the **Profile** dropdown below the printer photo to switch saved profiles before or after opening a 3MF. Each entry shows its slot count. Switching restores the target printer, nozzle and loaded colors. Existing assignments keep their slot numbers where possible. The app warns before clearing incompatible assignments or ColorMix recipes. Cancel keeps the current profile. Undo and redo include profile switches. Use **Manage** next to the dropdown for these actions.
 
 - **Create profile** starts a new rack with 1–36 slots, default colors and **Keep original**. Click the printer photo to set the target and nozzle.
 - **Rename profile** changes the active profile’s name. Names must be unique, ignoring case, and contain 1–64 characters.
@@ -119,7 +127,7 @@ For triangle assignments above T16, use a slicer supporting **Prusa MM painting 
 
 The importer reads earlier Mapper T17/T18 codes in unversioned and version 1 projects. Studio paint_color uses a different extension and is converted before preview. See the [PrusaSlicer 2.9.8 triangle codec](https://github.com/prusa3d/PrusaSlicer/blob/version_2.9.8/src/libslic3r/TriangleSelector.cpp) and [3MF version handling](https://github.com/prusa3d/PrusaSlicer/blob/version_2.9.8/src/libslic3r/Format/3mf.cpp).
 
-The presets in **Colors & tools** configure the number of slots. Use **Change printer** separately to set the machine profile for export.
+The presets in **Colors & tools** configure the number of slots. Use the printer card separately to set the machine profile for export.
 
 If a reduction affects assignments, confirm before applying it. Whole-source destinations on removed tools become unassigned. Affected part overrides revert to their source assignment. Other assignments stay in place. Set missing destinations manually or use Auto-match before saving. Undo restores the prior count, colors, assignments and part overrides together.
 
@@ -162,9 +170,9 @@ The gallery loads thumbnails in the background. It uses an embedded plate image 
 
 ## Studio controls
 
-The floating toolbar selects orbit or pan, zooms in, toggles enlarged previews and resets the camera. Both views always move together. The **Color mapping** panel pairs each 3MF color with its printer tool. Scroll down for additional sources. Use the dropdown for a direct assignment, or click the source name and then a spool in **Whole tool** mode. Click the round swatch in the 3MF color column or its pencil to open the color picker. Click the number or name to select the source for mapping. Names are approximate. Hover over a pencil to see the exact color code. Matching and export use the exact colors. The count tracks whole-tool mappings. Part overrides remain independent.
+The floating toolbar selects orbit or pan, zooms in, toggles enlarged previews and resets the camera. Both views always move together. The **Color mapping** panel pairs each 3MF color with its printer tool. Scroll down for additional sources. Use the dropdown for a direct assignment, or click the source name and then a spool in **Whole tool** mode. Click the round swatch in the Source column to open the color picker. Click the number or name to select the source for mapping. Names are approximate. Hover over a pencil to see the exact color code. Matching and export use the exact colors. The count tracks whole-tool mappings. Part overrides remain independent.
 
-Click a spool to assign a pending selection or highlight a printer tool. Click the pencil on the spool to edit its loaded filament color. Click **Colors & tools** on the toolbar to edit profiles. The spool image is embedded in the executable by Qt's resource compiler. Keep Studio.qrc and Spool.png beside CMakeLists.txt when building.
+In **Map colors**, click a spool to assign a pending selection or highlight a printer tool. Click the pencil on the spool to edit its loaded filament color. Click **Colors & tools** on the toolbar to edit profiles. The spool image is embedded in the executable by Qt's resource compiler. Keep the images and Studio.qrc in the resources directory when building.
 
 ## Open a project
 

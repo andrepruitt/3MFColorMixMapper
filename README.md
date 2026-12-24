@@ -10,6 +10,14 @@ Developed by **Salt City Software** for macOS, Windows and Linux.
 
 *The nose and fins share the same red source color. Mapping red to T8 turns both yellow. You can also change the nose independently.*
 
+## Three steps to a mapped project
+
+1. **Printer** — Choose a saved profile, click the printer card to select a machine and nozzle, then click each spool to set its loaded color. [See printer setup](docs/screenshots/printer.png).
+2. **Map colors** — Opening a file takes you here using the current profile. Compare the two views, run **Auto-match** or assign colors by hand. The **•••** menu beside **Color mapping** contains **File colors**, **Use author colors**, **Clear selection**, **Reset parts** and **Reset mapping**.
+3. **Review & save** — Check the suggested filename and assignments. Review any warnings about shared tools, part overrides or file conversion. Choose **Edit mapping** to make changes or **Save mapped 3MF** to open Save As. [See the review screen](docs/screenshots/review.png).
+
+Use the step buttons to move between screens. Navigation preserves your edits and undo history.
+
 ## Try the rocket
 
 The repository includes [Rocket.3mf](test/data/Rocket.3mf). Open it with **Open** or drag it onto the window. You can try the entire workflow without connecting a printer.
@@ -18,7 +26,7 @@ The repository includes [Rocket.3mf](test/data/Rocket.3mf). Open it with **Open*
 2. Choose **Whole tool**. Click the red nose in **Original**, then click a spool. Watch the nose and fins change together in **Mapped**. The dropdown in the red row shows the new assignment.
 3. Switch to **Part only**. Click the nose again, then choose a different spool. The fins keep their previous color. Use **Undo** and **Redo** to compare.
 4. Drag either model to rotate both. Scroll to zoom, Shift-drag to pan, and double-click to reset the view.
-5. Click **Save mapped 3MF**. The suggested filename is `Rocket_mapped.3mf`. Open the result **as a project** in PrusaSlicer and review the printer, nozzle, materials and sliced preview before printing.
+5. Choose **Review & save**, then **Save mapped 3MF**. The suggested filename is `Rocket_mapped.3mf`. Open the result **as a project** in PrusaSlicer and review the printer, nozzle, materials and sliced preview before printing.
 
 For a larger palette, try [TwelveTools.3mf](Samples/TwelveTools.3mf) with an eight-slot printer. Multiple source colors can share a spool. When the save dialog offers **Save and merge**, review which colors will become identical.
 
@@ -30,13 +38,13 @@ For a larger palette, try [TwelveTools.3mf](Samples/TwelveTools.3mf) with an eig
 
 **Colors & tools** separates three decisions. The left column sets the number of physical slots, the middle column edits colors for the open project, and the right column records what you loaded. Click a swatch or enter a hex color. Each printer profile supports **1–36 physical slots**.
 
-Use the **Profile** dropdown on the main screen to switch printers. **Manage** lets you create, rename, duplicate or delete profiles. To move your setup to another computer, choose **Export all profiles**, copy the JSON file, then choose **Import profiles** there.
+Use the **Profile** dropdown in **Printer** to switch printers. **Manage** lets you create, rename, duplicate or delete profiles. To move your setup to another computer, choose **Export all profiles**, copy the JSON file, then choose **Import profiles** there.
 
 ### Choose the printer and nozzle for export
 
 ![Target printer gallery with Prusa CORE One INDX 8T selected and an HF 0.4 mm nozzle.](docs/screenshots/target.png)
 
-Click the printer photo or **Change printer**. Search the gallery, select a model and nozzle, then click **Use printer**. The active profile remembers that selection and its spool colors across restarts. **Keep original** clears the target override.
+Click the printer card above the controls. Search the gallery, select a model and nozzle, then click **Use printer**. The active profile remembers that selection and its spool colors across restarts. **Keep original** clears the target override.
 
 The slot presets cover more devices than the export gallery. For example, you can configure a Bambu AMS rack for matching even when there is no corresponding machine preset in the gallery. The app works with project files and does not send commands to a printer.
 

@@ -34,7 +34,7 @@ QPushButton *SourceButton::swatch() const
 void SourceButton::resizeEvent(QResizeEvent *aEvent)
 {
    QPushButton::resizeEvent(aEvent);
-   const int tSize = qMin(44, height() - 4);
+   const int tSize = qMin(32, height() - 4);
    mSwatch->setGeometry(numberWidth() + 5, (height() - tSize) / 2, tSize, tSize);
    mSwatch->setIconSize(QSize(tSize, tSize));
 }
@@ -45,7 +45,7 @@ void SourceButton::paintEvent(QPaintEvent *)
    tPainter.setRenderHint(QPainter::Antialiasing);
    tPainter.setPen(underMouse() || hasFocus() ? QColor("#ffab67") : QColor(Qt::white));
    tPainter.drawText(QRect(0, 0, numberWidth(), height()), Qt::AlignCenter, sourceLabel());
-   const QRect tLabel = rect().adjusted(mSwatch->geometry().right() + 12, 0, 0, 0);
+   const QRect tLabel = rect().adjusted(mSwatch->geometry().right() + 7, 0, 0, 0);
    tPainter.drawText(tLabel, Qt::AlignLeft | Qt::AlignVCenter,
                      fontMetrics().elidedText(text(), Qt::ElideRight, tLabel.width()));
 }

@@ -66,7 +66,7 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
    QWidget *tRows = new QWidget;
    tRows->setObjectName("strip");
    QVBoxLayout *tMapGrid = new QVBoxLayout(tRows);
-   tMapGrid->setSpacing(2);
+   tMapGrid->setSpacing(0);
    tMapGrid->setContentsMargins(0, 0, 0, 0);
    const Palette tPreview = mProject.previewColors();
    QList<int> tIds = aUsedToolNumbers.values();
@@ -96,9 +96,9 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
       tArrowLbl->setAlignment(Qt::AlignCenter);
 
       QComboBox *tCombo = new Studio::Destination(this);
-      tSrcLbl->setMinimumWidth(152);
+      tSrcLbl->setMinimumWidth(126);
       tSrcLbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
-      tCombo->setMinimumWidth(170);
+      tCombo->setMinimumWidth(132);
       tCombo->setIconSize(QSize(30, 30));
       tCombo->setAccessibleName(QString("Printer tool for source %1").arg(tId));
       tCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -113,13 +113,14 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
 
       QFrame *tCard = new QFrame;
       tCard->setObjectName("card");
-      tCard->setMinimumHeight(56);
-      tCard->setMaximumHeight(80);
+      tCard->setMinimumHeight(44);
+      tCard->setMaximumHeight(54);
       QHBoxLayout *tRow = new QHBoxLayout(tCard);
       tRow->setContentsMargins(7, 3, 7, 3);
       tRow->setSpacing(4);
       tRow->addWidget(tSrcLbl, 1);
-      tRow->addWidget(tSrcColorBtn);
+      tSrcColorBtn->setParent(tCard);
+      tSrcColorBtn->hide();
       tArrowLbl->setFixedWidth(32);
       tArrowLbl->setStyleSheet("font-size:22px;");
       tRow->addWidget(tArrowLbl);
@@ -205,6 +206,7 @@ void MainWindow::syncSwatch(int aTool, bool aPrinter, const QColor &aColor)
       refreshTargetDropdowns(false);
    }
    updatePrompt();
+   refreshReview();
    mStatusLabel->setText("Color updated. Current assignments are unchanged.");
 }
 

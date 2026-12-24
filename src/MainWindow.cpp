@@ -46,7 +46,8 @@ namespace ColorMapper
 MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
 {
    setWindowTitle(QApplication::applicationDisplayName());
-   resize(1360, 880);
+   resize(1440, 930);
+   setWindowIcon(QIcon(":/studio/Mapper.png"));
    setMinimumWidth(790);
    populatePrusamentCustomColors();
 
@@ -96,7 +97,14 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tAbout->setMenuRole(QAction::AboutRole);
    tHelp->addAction(tAbout);
    connect(tAbout, &QAction::triggered, this, &MainWindow::showAbout);
-   tRoot->setMenuBar(tMenuBar);
+   if (tMenuBar->isNativeMenuBar())
+   {
+      tRoot->setMenuBar(tMenuBar);
+   }
+   else
+   {
+      tMenuBar->hide();
+   }
    mBody = new QWidget(this);
    tRoot->addWidget(mBody, 1);
    QVBoxLayout *tMainLayout = new QVBoxLayout(mBody);
@@ -115,13 +123,15 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    QLabel *tLogo = new QLabel;
    tLogo->setPixmap(Studio::icon(Studio::Logo).pixmap(32, 32));
    tHeader->addWidget(tLogo);
-   tHeader->addWidget(new QLabel("<span style='font-size:19px'><b>3MFColorMixMapper</b></span>"));
-   tHeader->addSpacing(16);
-   QPushButton *tBrowseBtn = Studio::action(tHeader, Studio::Folder, "Open a 3MF project", "Open");
+   tHeader->addWidget(new QLabel("<span style='font-size:21px'><b>3MFColorMixMapper</b></span>"));
+   tHeader->addSpacing(15);
+   mOpen = Studio::action(tHeader, Studio::Folder, "Open a 3MF project", "Open");
+   QPushButton *tBrowseBtn = mOpen;
+
    tBrowseBtn->setShortcut(QKeySequence::Open);
    mInputPathEdit = new QLineEdit;
    mInputPathEdit->setReadOnly(true);
-   mInputPathEdit->setAlignment(Qt::AlignCenter);
+   mInputPathEdit->setAlignment(Qt::AlignLeft);
    mInputPathEdit->setPlaceholderText("Open or drop a .3mf project");
    mInputPathEdit->setAcceptDrops(false);
    setAcceptDrops(true);
@@ -135,20 +145,25 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(mPlateButton->menu(), &QMenu::triggered, this, &MainWindow::switchPlate);
    mPlateButton->hide();
    tHeader->addWidget(mPlateButton);
-   QPushButton *tColors = Studio::action(tHeader, Studio::Edit, "Edit colors and printer tools", "Colors && tools");
-   connect(tColors, &QPushButton::clicked, this, &MainWindow::editSetup);
    QPushButton *tUndo = Studio::action(tHeader, Studio::Undo, "Undo");
    QPushButton *tRedo = Studio::action(tHeader, Studio::Redo, "Redo");
    tUndo->setEnabled(false);
    tRedo->setEnabled(false);
    tUndo->setShortcut(QKeySequence::Undo);
    tRedo->setShortcut(QKeySequence::Redo);
-   mProcessBtn = Studio::action(tHeader, Studio::Save, "Map tools and save as", "Save mapped 3MF");
-   mProcessBtn->setObjectName("save");
-   mProcessBtn->setShortcut(QKeySequence::SaveAs);
-   mProcessBtn->setEnabled(false);
+   QPushButton *tHelpButton = new QPushButton("?");
+   tHelpButton->setObjectName("about");
+   tHelpButton->setToolTip("About 3MFColorMixMapper");
+   tHelpButton->setAccessibleName(tHelpButton->toolTip());
+   tHelpButton->setFixedSize(28, 28);
+   tHeader->addWidget(tHelpButton);
+   connect(tHelpButton, &QPushButton::clicked, this, &MainWindow::showAbout);
+   QPushButton *tColors = Studio::action(tHeader, Studio::Edit, "Colors and printer tools", "Colors && tools");
+   connect(tColors, &QPushButton::clicked, this, &MainWindow::editSetup);
+   buildSteps(tMainLayout);
 
    QFrame *tControls = new QFrame;
+   mScope = tControls;
    tControls->setObjectName("controls");
    QHBoxLayout *tControlsLayout = new QHBoxLayout(tControls);
    tControlsLayout->setContentsMargins(0, 7, 0, 0);
@@ -158,28 +173,35 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mPartOnly->setToolTip("Limit a click in Original to the connected area using that source color.");
    tControlsLayout->addWidget(tWhole);
    tControlsLayout->addWidget(mPartOnly);
-   mResetParts = new QPushButton("Reset parts");
-   mResetParts->setEnabled(false);
-   tControlsLayout->addWidget(mResetParts);
-   tControlsLayout->addStretch();
-   mCount = new QLabel;
-   mCount->setTextFormat(Qt::RichText);
-   mCount->setObjectName("count");
-   mClear = new QPushButton("Clear selection");
-   mClear->setEnabled(false);
-   tControlsLayout->addWidget(mClear);
+   mPrinterGroup = new QLabel;
+   mPrinterGroup->setObjectName("prompt");
+   mPrinterGroup->setWordWrap(true);
+   mPrinterGroup->setTextFormat(Qt::RichText);
+   tControlsLayout->addSpacing(12);
+   tControlsLayout->addWidget(mPrinterGroup, 1);
+
    QHBoxLayout *tHeading = new QHBoxLayout;
    QLabel *tTitle = new QLabel("Color mapping");
    tTitle->setObjectName("title");
    tHeading->addWidget(tTitle);
-   tHeading->addSpacing(6);
-   tHeading->addWidget(mCount);
    tHeading->addStretch();
-   mFileColors = new QPushButton("File colors");
-   mFileColors->setObjectName("match");
-   mFileColors->setToolTip("Inspect all file colors and where each tool is referenced");
-   connect(mFileColors, &QPushButton::clicked, this, &MainWindow::showFileColors);
-   tHeading->addWidget(mFileColors);
+   QPushButton *tMore = new QPushButton("•••");
+   tMore->setAccessibleName("Mapping options");
+   tMore->setToolTip("File colors, restore and reset options");
+   tMore->setObjectName("more");
+   QMenu *tOptions = new QMenu(tMore);
+   tMore->setMenu(tOptions);
+   tHeading->addWidget(tMore);
+   mFileColors = tOptions->addAction("File colors…");
+   mAuthorColors = tOptions->addAction("Use author colors");
+   tOptions->addSeparator();
+   mClear = tOptions->addAction("Clear selection");
+   mResetParts = tOptions->addAction("Reset parts");
+   mResetMapping = tOptions->addAction("Reset mapping");
+   mClear->setEnabled(false);
+   mResetParts->setEnabled(false);
+   connect(mFileColors, &QAction::triggered, this, &MainWindow::showFileColors);
+   connect(mAuthorColors, &QAction::triggered, this, &MainWindow::restoreAuthorColors);
    QHBoxLayout *tMatchRow = new QHBoxLayout;
    mMatchMode = new QComboBox;
    mMatchMode->setAccessibleName("Auto-match mode");
@@ -192,20 +214,25 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
                           "When needed adds a blend if it improves a missing color.\n"
                           "All uses blends even for exact matches.\nChanging modes resets this plate and matches "
                           "immediately. Undo restores your edits.");
-   tMatchRow->addWidget(mMatchMode, 1);
+
    mAutoMatchBtn = Studio::action(tMatchRow, Studio::Match, "Auto-match colors", "Auto-match");
    mAutoMatchBtn->setObjectName("match");
    mAutoMatchBtn->setEnabled(false);
-   mResetMapping = new QPushButton("Reset mapping");
+   tMatchRow->addWidget(mMatchMode, 1);
    mResetMapping->setEnabled(false);
    mResetMapping->setToolTip("Restore this plate's opening colors and assignments. Clear part overrides "
                              "and custom blends. Keep the current printer, spools and mode. Undo is available.");
-   tMatchRow->addWidget(mResetMapping);
 
-   mSplitter = new QSplitter(Qt::Vertical, mBody);
+   mSplitter = new QSplitter(Qt::Horizontal, mBody);
    mSplitter->setChildrenCollapsible(false);
    mSplitter->setHandleWidth(4);
-   mComparison = new Comparison(mSplitter);
+   QWidget *tCanvas = new QWidget;
+   QVBoxLayout *tPreviewLayout = new QVBoxLayout(tCanvas);
+   tPreviewLayout->setContentsMargins(12, 12, 12, 10);
+   mComparison = new Comparison(tCanvas);
+   tPreviewLayout->addWidget(mComparison, 1);
+   tPreviewLayout->addWidget(tControls);
+   mSplitter->addWidget(tCanvas);
    mComparison->initializeProfiles(tProfiles);
    mNav = new QFrame(mComparison);
    mNav->setObjectName("nav");
@@ -249,28 +276,29 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(mComparison, &Comparison::configurationChanged, this, &MainWindow::syncSetup);
    connect(mComparison, &Comparison::swatchChanged, this, &MainWindow::syncSwatch);
    connect(mComparison, &Comparison::mappingChanged, this, &MainWindow::syncDropdowns);
-   connect(mComparison, &Comparison::partEditsChanged, mResetParts, &QPushButton::setEnabled);
+   connect(mComparison, &Comparison::partEditsChanged, mResetParts, &QAction::setEnabled);
    connect(tUndo, &QPushButton::clicked, this, &MainWindow::undoEdit);
    connect(tRedo, &QPushButton::clicked, this, &MainWindow::redoEdit);
    connect(mComparison, &Comparison::toolSelected, this, &MainWindow::selectionPicked);
    connect(mPartOnly, &QPushButton::toggled, mComparison, &Comparison::setPartMode);
-   connect(mResetParts, &QPushButton::clicked, this, &MainWindow::resetParts);
+   connect(mPartOnly, &QPushButton::toggled, this, &MainWindow::updatePrompt);
+   connect(mResetParts, &QAction::triggered, this, &MainWindow::resetParts);
    connect(mComparison, &Comparison::sharedMesh, this, &MainWindow::linkedPart);
    connect(mComparison, &Comparison::originalPicked, this, &MainWindow::beginAssignment);
-   connect(mClear, &QPushButton::clicked, this, &MainWindow::clearSelection);
+   connect(mClear, &QAction::triggered, this, &MainWindow::clearSelection);
    QShortcut *tEscape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
    connect(tEscape, &QShortcut::activated, this, &MainWindow::clearSelection);
    mTools = new QScrollArea(mSplitter);
    mTools->setWidgetResizable(true);
    mTools->setFrameShape(QFrame::NoFrame);
-   mTools->setMinimumHeight(255);
+   mTools->setMinimumWidth(395);
    mSplitter->setStretchFactor(0, 1);
-   mSplitter->setStretchFactor(1, 1);
+   mSplitter->setStretchFactor(1, 0);
    QWidget *tPanel = new QWidget();
    mTools->setWidget(tPanel);
-   mSplitter->addWidget(mComparison);
+
    mSplitter->addWidget(mTools);
-   mSplitter->setSizes(QList<int>() << 410 << 500);
+   mSplitter->setSizes(QList<int>() << 925 << 510);
    tMainLayout->addWidget(mSplitter, 1);
    connect(tReset, &QPushButton::clicked, mComparison, &Comparison::resetView);
    connect(mExpand, &QPushButton::toggled, this, &MainWindow::expandPreview);
@@ -283,32 +311,37 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tPanel->setPalette(tDark);
    tPanel->setAutoFillBackground(true);
    tPanel->setAttribute(Qt::WA_StyledBackground);
-   QHBoxLayout *tPanelLayout = new QHBoxLayout(tPanel);
-   tPanelLayout->setContentsMargins(4, 4, 4, 4);
-   tPanelLayout->setSpacing(8);
-   QFrame *tMapping = new QFrame;
-   tMapping->setObjectName("mapping");
-   tPanelLayout->addWidget(tMapping, 53);
-   QVBoxLayout *tLeft = new QVBoxLayout(tMapping);
-   tLeft->setContentsMargins(15, 12, 15, 10);
-   tLeft->setSpacing(8);
+   QVBoxLayout *tPanelLayout = new QVBoxLayout(tPanel);
+   tPanelLayout->setContentsMargins(15, 12, 15, 12);
+   tPanelLayout->setSpacing(10);
+   mTarget = new PrinterButton(tPanel);
+   connect(mTarget, &QPushButton::clicked, this, &MainWindow::chooseTarget);
+   tPanelLayout->addWidget(mTarget);
+   refreshPrinterTarget();
+
+   mProfilesPanel = new QWidget;
+   tPanelLayout->addWidget(mProfilesPanel);
+   QVBoxLayout *tSetup = new QVBoxLayout(mProfilesPanel);
+   tSetup->setContentsMargins(0, 6, 0, 4);
+   tSetup->setSpacing(14);
+   QLabel *tSetupTitle = new QLabel("Printer profile");
+   tSetupTitle->setObjectName("title");
+   tSetup->addWidget(tSetupTitle);
+
+   mMappingPanel = new QFrame;
+   mMappingPanel->setObjectName("mapping");
+   tPanelLayout->addWidget(mMappingPanel, 6);
+   QVBoxLayout *tLeft = new QVBoxLayout(mMappingPanel);
+   tLeft->setContentsMargins(0, 6, 0, 0);
+   tLeft->setSpacing(6);
    tLeft->addLayout(tHeading);
    tLeft->addLayout(tMatchRow);
    QFrame *tColumns = new QFrame;
    tColumns->setObjectName("columns");
    QHBoxLayout *tLabels = new QHBoxLayout(tColumns);
    tLabels->setContentsMargins(12, 4, 12, 4);
-   QHBoxLayout *tSourceHeader = new QHBoxLayout;
-   tSourceHeader->addWidget(new QLabel("3MF color"));
-   tSourceHeader->addStretch();
-   mAuthorColors = new QPushButton("Use author colors");
-   mAuthorColors->setObjectName("authorColors");
-   mAuthorColors->setStyleSheet("QPushButton {font-size:13px; padding:4px 8px; border:1px solid #838487;}"
-                                "QPushButton:hover {border-color:#ff7818; background:#444549;}");
-   connect(mAuthorColors, &QPushButton::clicked, this, &MainWindow::restoreAuthorColors);
-   tSourceHeader->addWidget(mAuthorColors);
-   tLabels->addLayout(tSourceHeader, 1);
-   tLabels->addSpacing(60);
+   tLabels->addWidget(new QLabel("Source"), 1);
+   tLabels->addSpacing(38);
    tLabels->addWidget(new QLabel("Printer tool"), 1);
    tLeft->addWidget(tColumns);
    mEmptyPlaceholderLabel = new QLabel("Open a 3MF file to see its source tools.");
@@ -319,14 +352,13 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mSourceScroll->setFrameShape(QFrame::NoFrame);
    mSourceScroll->setMinimumHeight(64);
    tLeft->addWidget(mSourceScroll, 1);
-   tLeft->addWidget(tControls);
 
-   QFrame *tRackPanel = new QFrame;
-   tRackPanel->setObjectName("rack");
-   tPanelLayout->addWidget(tRackPanel, 47);
-   QVBoxLayout *tRackLayout = new QVBoxLayout(tRackPanel);
-   tRackLayout->setContentsMargins(14, 12, 14, 10);
-   tRackLayout->setSpacing(8);
+   mRackPanel = new QFrame;
+   mRackPanel->setObjectName("rack");
+   tPanelLayout->addWidget(mRackPanel, 5);
+   QVBoxLayout *tRackLayout = new QVBoxLayout(mRackPanel);
+   tRackLayout->setContentsMargins(0, 6, 0, 0);
+   tRackLayout->setSpacing(6);
    mProfile = new QComboBox;
    mProfile->setObjectName("profile");
    mProfile->setAccessibleName("Saved printer profiles");
@@ -367,26 +399,31 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mMixButton->setObjectName("match");
    mMixButton->setToolTip("Create virtual extruders from two or three physical spools");
    connect(mMixButton, &QPushButton::clicked, this, &MainWindow::editMixes);
-   tProfileHeader->addWidget(mMixButton);
-   tRackLayout->addLayout(tProfileHeader);
-   mTarget = new PrinterButton(tRackPanel);
-   connect(mTarget, &QPushButton::clicked, this, &MainWindow::chooseTarget);
-   tRackLayout->insertWidget(0, mTarget);
-   refreshPrinterTarget();
+   tSetup->addLayout(tProfileHeader);
+   QLabel *tInstructions = new QLabel("Choose the printer and nozzle above, then check that the spools below match "
+                                      "what is loaded. Use the pencil to edit a color.");
+   tInstructions->setWordWrap(true);
+   tSetup->addWidget(tInstructions);
+   QPushButton *tSetupButton = new QPushButton("Edit slot count and colors…");
+   tSetupButton->setObjectName("match");
+   connect(tSetupButton, &QPushButton::clicked, this, &MainWindow::editSetup);
+   tSetup->addWidget(tSetupButton);
+   QHBoxLayout *tRackHeading = new QHBoxLayout;
+   QLabel *tLoaded = new QLabel("Loaded filament");
+   tLoaded->setObjectName("title");
+   tRackHeading->addWidget(tLoaded);
+   tRackHeading->addStretch();
+   mMixButton->setObjectName("mix");
+   tRackHeading->addWidget(mMixButton);
+   QPushButton *tEditRack = Studio::action(tRackHeading, Studio::Edit, "Edit loaded filament colors");
+   connect(tEditRack, &QPushButton::clicked, this, &MainWindow::editSetup);
+   tRackLayout->addLayout(tRackHeading);
    mMixStrip = new QScrollArea;
    mMixStrip->setFrameShape(QFrame::NoFrame);
    mMixStrip->setFixedHeight(55);
    mMixStrip->setWidgetResizable(true);
    mMixStrip->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
    tRackLayout->addWidget(mMixStrip);
-   QFrame *tRule = new QFrame;
-   tRule->setFixedHeight(1);
-   tRule->setStyleSheet("background:#525356;");
-   tRackLayout->addWidget(tRule);
-   mPrinterGroup = new QLabel;
-   mPrinterGroup->setObjectName("prompt");
-   mPrinterGroup->setTextFormat(Qt::RichText);
-   tRackLayout->addWidget(mPrinterGroup);
    mRackScroll = new QScrollArea;
    mRackScroll->setFrameShape(QFrame::NoFrame);
    mRackScroll->setWidgetResizable(true);
@@ -405,7 +442,8 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
       ToolSlot &tSlot = mPrinterTools[tI];
       tSlot.mSlotLabel = toolButton(tI + 1, true);
       tSlot.mSlotLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-      tSlot.mSlotLabel->setMinimumSize(98, 104);
+      tSlot.mSlotLabel->setMinimumSize(78, 98);
+      tSlot.mSlotLabel->setMaximumHeight(132);
       tSlot.mColorBtn = editButton();
       tSlot.mColorBtn->setProperty("row", tI);
       connect(tSlot.mColorBtn, &QPushButton::clicked, this, &MainWindow::editPrinter);
@@ -419,7 +457,9 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
       tCell->setVisible(tI < mToolCount);
    }
 
-   // Start with NO tools shown on the left side until a 3MF file is loaded
+   tSpoolLayout->setAlignment(Qt::AlignTop);
+   buildReview(tPanelLayout);
+   // Source tools are populated when a project opens.
    setVisibleSourceTools({});
    refreshTargetDropdowns(true);
    updatePreview(); // Printer swatches can be edited before opening the first project.
@@ -440,18 +480,19 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(&mWorker, &ProjectWorker::progress, this, &MainWindow::showProgress, Qt::QueuedConnection);
    connect(&mWorker, &QThread::finished, this, &MainWindow::finishOperation, Qt::QueuedConnection);
 
-   mStatusLabel = new QLabel("Use the pencil beside a tool number to set its filament color.", this);
+   mStatusLabel = new QLabel("Open a 3MF project or drag it here. Your printer profile is saved automatically.", this);
    mStatusLabel->setStyleSheet("background:#0e0f11;color:#bfc0c2;padding:3px 16px;font-size:12px;");
    mStatusLabel->setTextFormat(Qt::PlainText);
    mStatusLabel->setWordWrap(true);
    tRoot->addWidget(mStatusLabel);
 
    connect(tBrowseBtn, &QPushButton::clicked, this, &MainWindow::browseInputFile);
-   connect(mResetMapping, &QPushButton::clicked, this, &MainWindow::resetMapping);
+   connect(mResetMapping, &QAction::triggered, this, &MainWindow::resetMapping);
    connect(mMatchMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::matchModeChanged);
    connect(mAutoMatchBtn, &QPushButton::clicked, this, &MainWindow::autoMatchClosestColors);
    connect(mProcessBtn, &QPushButton::clicked, this, &MainWindow::processFile);
 
+   setStage(Stage::Printer);
    restoreWindowLayout();
    connect(qApp, &QCoreApplication::aboutToQuit, this, &MainWindow::saveWindowLayout);
 }
@@ -465,8 +506,8 @@ void MainWindow::restoreWindowLayout()
       restoreGeometry(tGeometry);
    }
 
-   const int tPreview = tSettings.value("window/previewHeight").toInt();
-   const int tTools = tSettings.value("window/toolsHeight").toInt();
+   const int tPreview = tSettings.value("window/previewWidth").toInt();
+   const int tTools = tSettings.value("window/toolsWidth").toInt();
    if (tPreview > 0 && tTools > 0)
    {
       mSplitter->setSizes(QList<int>() << tPreview << tTools);
@@ -480,8 +521,8 @@ void MainWindow::saveWindowLayout()
    const QList<int> tSizes = mTools->isHidden() ? mNormalSizes : mSplitter->sizes();
    if (tSizes.size() == 2 && tSizes.at(0) > 0 && tSizes.at(1) > 0)
    {
-      tSettings.setValue("window/previewHeight", tSizes.at(0));
-      tSettings.setValue("window/toolsHeight", tSizes.at(1));
+      tSettings.setValue("window/previewWidth", tSizes.at(0));
+      tSettings.setValue("window/toolsWidth", tSizes.at(1));
    }
 }
 

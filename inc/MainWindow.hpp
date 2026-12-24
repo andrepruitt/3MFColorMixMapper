@@ -72,6 +72,48 @@ class MainWindow : public QWidget
 {
    friend class WindowTests;
    Q_OBJECT
+   enum class Stage
+   {
+      Printer,
+      Mapping,
+      Review
+   };
+   Stage mStage = Stage::Printer;
+   QPushButton *mPrinterStep = nullptr;
+   QPushButton *mMappingStep = nullptr;
+   QPushButton *mReviewStep = nullptr;
+   QPushButton *mNext = nullptr;
+   QPushButton *mOpen = nullptr;
+   QWidget *mProfilesPanel = nullptr;
+   QWidget *mMappingPanel = nullptr;
+   QWidget *mRackPanel = nullptr;
+   QWidget *mScope = nullptr;
+   QWidget *mReviewPanel = nullptr;
+   QLabel *mSummary = nullptr;
+   QLabel *mChecks = nullptr;
+   QTableWidget *mAssignments = nullptr;
+
+   /**
+    * Build the stage selector and connect it to the shared document.
+    * @param aLayout Main window layout.
+    */
+   void buildSteps(QVBoxLayout *aLayout);
+   /**
+    * Add the export summary and persistent action bar.
+    * @param aPanel Inspector layout.
+    */
+   void buildReview(QVBoxLayout *aPanel);
+   /**
+    * Change the inspector without replacing the document, camera or history.
+    * @param aStage Requested workflow stage.
+    */
+   void setStage(Stage aStage);
+   /** Follow the active navigation button or the primary action. */
+   void navigate();
+   /** Update the review table and export checks from the live preview state. */
+   void refreshReview();
+   /** Review a complete mapping or focus the first incomplete row. */
+   void reviewProject();
 
 public:
    /**
@@ -150,8 +192,8 @@ private:
    /** Show the scope before a spool click can make an edit. */
    void updatePrompt();
 
-   QPushButton *mAuthorColors = nullptr;
-   QPushButton *mFileColors = nullptr;
+   QAction *mAuthorColors = nullptr;
+   QAction *mFileColors = nullptr;
 
    /** Inspect the original file without changing the editable source or printer palettes. */
    void showFileColors();
@@ -272,7 +314,7 @@ private:
     */
    void editSource();
 
-   QPushButton *mClear = nullptr;
+   QAction *mClear = nullptr;
    /**
     * Keep tool selection separate from editing the adjacent swatch.
     * @param aNumber One-based tool number.
@@ -284,7 +326,7 @@ private:
    QLabel *mPrinterGroup = nullptr;
    int mPendingSource = 0;
    QPushButton *mPartOnly = nullptr;
-   QPushButton *mResetParts = nullptr;
+   QAction *mResetParts = nullptr;
    /**
     * Explain why a linked mesh cannot be changed independently.
     */
@@ -546,7 +588,7 @@ private:
    QLabel *mEmptyPlaceholderLabel = nullptr;
    QComboBox *mMatchMode = nullptr;
    QPushButton *mAutoMatchBtn = nullptr;
-   QPushButton *mResetMapping = nullptr;
+   QAction *mResetMapping = nullptr;
    QPushButton *mProcessBtn = nullptr;
    QLabel *mStatusLabel = nullptr;
    QScrollArea *mSourceScroll = nullptr;

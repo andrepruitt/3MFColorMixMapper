@@ -688,6 +688,19 @@ void Comparison::paintEvent(QPaintEvent *)
    {
       int tX = tJ * (tW + 8);
       tP.drawImage(tX, 0, mBackdrop);
+      tP.setPen(QPen(QColor("#55575d"), 1));
+      tP.setBrush(Qt::NoBrush);
+      tP.drawRoundedRect(QRect(tX + 1, 1, tW - 2, height() - 2), 6, 6);
+      tP.setPen(QColor("#adafb6"));
+      for (int tSide : {-1, 1})
+      {
+         for (int tEdge : {-1, 1})
+         {
+            const QPoint tCorner(tX + (tSide == 1 ? 13 : tW - 13), tEdge == 1 ? 13 : height() - 13);
+            tP.drawLine(tCorner, tCorner + QPoint(tSide * 11, 0));
+            tP.drawLine(tCorner, tCorner + QPoint(0, tEdge * 11));
+         }
+      }
       if (tW > 380 && height() > 250)
       {
          drawAxes(tP, QPoint(tX + tW - 51, 78));
@@ -698,20 +711,12 @@ void Comparison::paintEvent(QPaintEvent *)
       tP.setFont(tTitle);
       tP.setPen(Qt::white);
       const QString tLabel = tJ ? "Mapped" : "Original";
-      tP.drawText(QRect(tX + 48, 2, tW - 50, 32), Qt::AlignVCenter | Qt::AlignLeft, tLabel);
-      int tTag = tX + 62 + tP.fontMetrics().boundingRect(tLabel).width();
-      tP.setBrush(QColor("#37383a"));
-      tP.setPen(Qt::NoPen);
-      tP.drawRoundedRect(tTag, 6, 69, 24, 8, 8);
-      tTitle.setPixelSize(14);
+      tP.drawText(QRect(tX + 56, 2, tW - 60, 32), Qt::AlignVCenter | Qt::AlignLeft, tLabel);
+      tTitle.setPixelSize(13);
       tP.setFont(tTitle);
-      tP.setPen(QColor("#dddde0"));
-      tP.drawText(QRect(tTag, 6, 69, 24), Qt::AlignCenter,
-                  tJ ? (mRack.size() == 1 ? QString("1 tool") : QString("%1 tools").arg(mRack.size()))
-                     : QString("3MF"));
       tP.save();
-      tP.translate(tX + 27, 18);
-      tP.setPen(QPen(tJ ? QColor("#ff6900") : QColor(Qt::white), 2));
+      tP.translate(tX + 34, 18);
+      tP.setPen(QPen(Qt::white, 1.6));
       tP.setBrush(Qt::NoBrush);
       tP.drawPolygon(QPolygon() << QPoint(0, -12) << QPoint(11, -6) << QPoint(11, 6) << QPoint(0, 12) << QPoint(-11, 6)
                                 << QPoint(-11, -6));
@@ -736,7 +741,7 @@ void Comparison::paintEvent(QPaintEvent *)
                tTitle = "Multiple tools";
             }
          }
-         tP.drawText(QRect(tX + 12, 2, tW - 26, 32), Qt::AlignRight | Qt::AlignVCenter,
+         tP.drawText(QRect(tX + 12, 2, tW - 45, 32), Qt::AlignRight | Qt::AlignVCenter,
                      tTitle.contains("%1") ? tTitle.arg(tNumber) : tTitle);
       }
       tP.setFont(font());
@@ -744,7 +749,9 @@ void Comparison::paintEvent(QPaintEvent *)
       if (mScene.mFaces.isEmpty())
       {
          tP.drawText(QRect(tX + 10, 32, tW - 20, tH), Qt::AlignCenter | Qt::TextWordWrap,
-                     mScene.mWarning.isEmpty() ? "Open a 3MF project to preview" : mScene.mWarning);
+                     mScene.mWarning.isEmpty()
+                         ? (tJ ? "Your mapped preview will appear here" : "Drop a 3MF here or choose Open")
+                         : mScene.mWarning);
       }
       else
       {
