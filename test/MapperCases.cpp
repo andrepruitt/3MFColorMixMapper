@@ -1,0 +1,526 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file MapperCases.cpp */
+
+#include "ColorMix.hpp"
+#include "Filament.hpp"
+#include "PaintCodec.hpp"
+#include "PartIndex.hpp"
+#include "PrinterTarget.hpp"
+#include "ProfileTransfer.hpp"
+#include "StudioModel.hpp"
+#include <QtTest/QtTest>
+#include <QTemporaryDir>
+
+#ifndef QVERIFY_THROWS_EXCEPTION
+#define QVERIFY_THROWS_EXCEPTION(type, expression) QVERIFY_EXCEPTION_THROWN(expression, type)
+#endif
+
+namespace ColorMapper
+{
+namespace
+{
+/** Return a physical or gradient component. */
+QJsonObject component(int aId, double aValue, bool aGradient = false)
+{
+   return QJsonObject{{"extruder", aId}, {aGradient ? "position" : "ratio", aValue}};
+}
+/** Compose one recipe without invoking production validation. */
+QJsonObject recipe(const QJsonArray &aParts, bool aGradient = false)
+{
+   return QJsonObject{{"id", 3}, {"kind", aGradient ? "gradient" : "fullspectrum"}, {"components", aParts}};
+}
+/** Build a compact two-spool reference rack. */
+Palette rack()
+{
+   return Palette{{1, Qt::red}, {2, Qt::blue}};
+}
+/** Return a valid, asymmetric test blend. */
+QJsonObject blend()
+{
+   return recipe({component(1, 2), component(2, 1)});
+}
+/** Encode a two-spool file and replace its virtual entries with a test payload. */
+void decode(const QJsonArray &aRecipes)
+{
+   Project tResult;
+   QJsonObject tFile = ColorMix::encode(rack(), {});
+   tFile["virtual_extruders"] = aRecipes;
+   ColorMix::decode(tResult, QJsonDocument(tFile).toJson());
+}
+/** Build a pair of triangles with a shared edge in opposite directions. */
+Scene pair()
+{
+   Scene tScene;
+   tScene.mFaces = {Face{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, 1, 1, 1}, Face{{1, 0, 0}, {0, 0, 0}, {0, -1, 0}, 1, 2, 1}};
+   return tScene;
+}
+/** Resolve a component path against the in-archive model location. */
+StudioImport::Reference reference(const QString &aPath, const QString &aMatrix = QString())
+{
+   QXmlStreamAttributes tAttributes;
+   tAttributes.append("objectid", "17");
+   tAttributes.append("path", aPath);
+   tAttributes.append("transform", aMatrix);
+   return StudioImport::Reference("3d/assembly.model", tAttributes);
+}
+/** Make a complete export item including retained, inactive tools. */
+QJsonObject profile()
+{
+   Palette tPalette;
+   for (int tId = 1; tId <= Project::MaxTools; ++tId)
+   {
+      tPalette[tId] = Qt::green;
+   }
+   PrinterProfiles tProfiles;
+   tProfiles.mPrinters.append(PrinterProfile{"Test", "custom", 2, tPalette, QString()});
+   return QJsonObject::fromVariantMap(tProfiles.toVariantMap()).value("printers").toArray().at(0).toObject();
+}
+/** Construct a local catalog with an explicit source and record count. */
+QByteArray catalog(const QJsonArray &aRows)
+{
+   return QJsonDocument(QJsonObject{{"source", "openprinttag"},
+                                    {"version", 1},
+                                    {"entryCount", int(aRows.size())},
+                                    {"lastSynced", "2026-02-01T12:00:00Z"},
+                                    {"entries", aRows}})
+       .toJson();
+}
+/** Provide a minimal complete catalog record. */
+QJsonObject spool()
+{
+   return QJsonObject{{"id", "a"}, {"hex", "#009BC3"}, {"name", "Cyan"}, {"material", "PLA"}, {"brand", "Sample"}};
+}
+/** Shared check for invalid catalog records. */
+void rejectCatalog(const QJsonArray &aRows)
+{
+   QVERIFY_THROWS_EXCEPTION(std::runtime_error, Filament::Catalog::parse(catalog(aRows), "openprinttag"));
+}
+} // namespace
+
+/** Each slot is independently selectable by CTest. */
+class MapperCases final : public QObject
+{
+   Q_OBJECT
+private slots:
+   /** Preserve source identity when duplicate colors tie. */
+   void duplicateSpools()
+   {
+      const Palette tSame{{1, Qt::blue}, {2, Qt::blue}};
+      QCOMPARE(Project::match(tSame, tSame), Mapping({{1, 1}, {2, 2}}));
+   }
+   /** One empty position must not renumber a loaded slot. */
+   void missingMiddleSlot()
+   {
+      const Palette tRack{{1, Qt::blue}, {2, QColor()}, {3, Qt::red}};
+      QCOMPARE(Project::match({{240, Qt::red}}, tRack).value(240), 3);
+   }
+   /** Do not silently reuse a spool for a failed one-to-one match. */
+   void insufficientSpools()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, Project::match(rack(), {{1, Qt::blue}, {2, QColor()}}));
+   }
+   /** No choice is possible without a destination. */
+   void emptyRack()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, Project::match(rack(), {}));
+   }
+   /** The largest supported virtual tool is a usable destination. */
+   void destinationLimit()
+   {
+      Palette tRack;
+      for (int tI = 1; tI <= 255; ++tI)
+      {
+         tRack[tI] = Qt::blue;
+      }
+      tRack[255] = Qt::red;
+      QCOMPARE(Project::match({{1, Qt::red}}, tRack).value(1), 255);
+      tRack[256] = Qt::white;
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, Project::match(rack(), tRack));
+   }
+   /** Reject an unknown source on the many-to-one path. */
+   void unknownSharedSource()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, Project::match({{1, Qt::red}, {2, QColor()}}, {{1, Qt::red}}));
+   }
+   /** Unknown colors have no implicit nearest neighbor. */
+   void unknownNearest()
+   {
+      QCOMPARE(Project::nearestTool(QColor(), rack()), 0);
+      QCOMPARE(Project::nearestTool(Qt::red, {{1, QColor()}}), 0);
+   }
+   /** Suggestions are local to the preview. */
+   void suggestedPalette()
+   {
+      Project tProject;
+      tProject.mColors = rack();
+      tProject.mSuggestedColors[3] = Qt::yellow;
+      QCOMPARE(tProject.previewColors().value(3), QColor(Qt::yellow));
+      QVERIFY(!tProject.mColors.contains(3));
+   }
+   /** Physical mode removes virtual overrides but keeps real edits. */
+   void physicalOverrides()
+   {
+      const ColorMix::Plan tPlan =
+          ColorMix::match(Project(), rack(), rack(), {blend()}, {{2, 3}, {4, 1}}, ColorMix::Mode::Physical);
+      QCOMPARE(tPlan.mEdits, PartEdits({{4, 1}}));
+      QVERIFY(tPlan.mMixes.isEmpty());
+   }
+   /** Exact matches in automatic mode need no extra recipes. */
+   void exactMatch()
+   {
+      const ColorMix::Plan tPlan = ColorMix::match(Project(), rack(), rack(), {}, {}, ColorMix::Mode::Needed);
+      QVERIFY(tPlan.mMixes.isEmpty());
+      QCOMPARE(tPlan.mMap, Mapping({{1, 1}, {2, 2}}));
+   }
+   /** An excluded rack cannot produce a physical match. */
+   void disabledRack()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                               ColorMix::match(Project(), rack(), {{1, QColor()}}, {}, {}, ColorMix::Mode::Needed));
+   }
+   /** A forced blend needs distinct colors. */
+   void identicalIngredients()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, ColorMix::match(Project(), rack(), {{1, Qt::red}, {2, Qt::red}}, {},
+                                                                   {}, ColorMix::Mode::All));
+   }
+   /** Preserve proportions when all weights scale together. */
+   void normalizedWeights()
+   {
+      QCOMPARE(ColorMix::preview(blend(), rack()),
+               ColorMix::preview(recipe({component(1, 20), component(2, 10)}), rack()));
+   }
+   /** Linked edits must follow a recipe after an unused predecessor is dropped. */
+   void renumberPinnedRecipe()
+   {
+      const ColorMix::Plan tPlan =
+          ColorMix::match(Project(), rack(), rack(), {blend(), blend()}, {{19, 4}}, ColorMix::Mode::Needed);
+      QCOMPARE(tPlan.mEdits.value(19), 3);
+      QCOMPARE(int(tPlan.mMixes.size()), 1);
+   }
+   /** Gradient endpoints have equal influence at zero and one. */
+   void gradientAverage()
+   {
+      const QJsonObject tGradient = recipe({component(1, 0, true), component(2, 1, true)}, true);
+      QCOMPARE(ColorMix::preview(tGradient, rack()),
+               ColorMix::preview(recipe({component(1, 1), component(2, 1)}), rack()));
+   }
+   /** A gradient may return to its starting color. */
+   void gradientReturn()
+   {
+      QVERIFY(
+          ColorMix::valid({recipe({component(1, 0, true), component(2, .5, true), component(1, 1, true)}, true)}, 2));
+   }
+   /** Position order is strict. */
+   void repeatedStop()
+   {
+      QVERIFY(!ColorMix::valid({recipe({component(1, .5, true), component(2, .5, true)}, true)}, 2));
+   }
+   /** A recipe cannot refer to a virtual tool as an ingredient. */
+   void recursiveRecipe()
+   {
+      QVERIFY(!ColorMix::valid({recipe({component(1, 1), component(3, 1)})}, 2));
+   }
+   /** Reject repeated spool entries in a fixed blend. */
+   void duplicateIngredient()
+   {
+      QVERIFY(!ColorMix::valid({recipe({component(1, 1), component(1, 2), component(2, 1)})}, 2));
+   }
+   /** Reject mixed ratio and position encodings. */
+   void ambiguousIngredient()
+   {
+      QJsonObject tFirst = component(1, 1);
+      tFirst["position"] = 0;
+      QVERIFY(!ColorMix::valid({recipe({tFirst, component(2, 1)})}, 2));
+   }
+   /** Enforce the limit on fixed ingredients. */
+   void tooManyIngredients()
+   {
+      QVERIFY(!ColorMix::valid({recipe({component(1, 1), component(2, 1), component(3, 1), component(4, 1)})}, 4));
+   }
+   /** Validate both signed and oversized weights. */
+   void weightBounds()
+   {
+      for (int tValue : {-1, 0, 101})
+      {
+         QVERIFY(!ColorMix::valid({recipe({component(1, tValue), component(2, 1)})}, 2));
+      }
+      QVERIFY(ColorMix::valid({recipe({component(1, 100), component(2, 1)})}, 2));
+   }
+   /** Inverted height intervals are invalid. */
+   void reversedHeight()
+   {
+      QJsonObject tMix = blend();
+      tMix["minz"] = 4;
+      tMix["maxz"] = 2;
+      QVERIFY(!ColorMix::valid({tMix}, 2));
+   }
+   /** Height limits must be JSON numbers. */
+   void malformedHeight()
+   {
+      QJsonObject tMix = blend();
+      tMix["minz"] = "1mm";
+      QVERIFY(!ColorMix::valid({tMix}, 2));
+   }
+   /** Disallow a future unsupported recipe type. */
+   void unknownRecipe()
+   {
+      QJsonObject tMix = blend();
+      tMix["kind"] = "other";
+      QVERIFY(!ColorMix::valid({tMix}, 2));
+   }
+   /** Decode must reject colliding virtual IDs. */
+   void duplicateVirtualId()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, decode({blend(), blend()}));
+   }
+   /** The virtual ID space starts after the physical rack. */
+   void physicalIdCollision()
+   {
+      QJsonObject tMix = blend();
+      tMix["id"] = 2;
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, decode({tMix}));
+   }
+   /** Recover a missing virtual preview from the recipe. */
+   void missingBlendColor()
+   {
+      QJsonObject tRoot = ColorMix::encode(rack(), {});
+      tRoot["virtual_extruders"] = QJsonArray{blend()};
+      Project tProject;
+      ColorMix::decode(tProject, QJsonDocument(tRoot).toJson());
+      QCOMPARE(tProject.mColors.value(3), ColorMix::preview(blend(), rack()));
+      QCOMPARE(tProject.mMixInputs, QSet<int>({1, 2}));
+   }
+   /** Opposite winding does not break an edge. */
+   void reversedEdge()
+   {
+      PartIndex tIndex;
+      QCOMPARE(tIndex.select(pair(), 1).count(true), 2);
+   }
+   /** A corner alone is insufficient for connected paint. */
+   void vertexContact()
+   {
+      Scene tScene = pair();
+      tScene.mFaces[1].mA = QVector3D(-1, 0, 0);
+      QCOMPARE(tScene.connectedPart(0).count(true), 1);
+   }
+   /** Distinct volumes have independent assignments. */
+   void volumeBoundary()
+   {
+      Scene tScene = pair();
+      tScene.mFaces[1].mVolume = 2;
+      QCOMPARE(tScene.connectedPart(1).count(true), 1);
+   }
+   /** Reuse of an index after a tool edit invalidates the previous region. */
+   void changedMesh()
+   {
+      PartIndex tIndex;
+      Scene tScene = pair();
+      QCOMPARE(tIndex.select(tScene, 0).count(true), 2);
+      tScene.mFaces[1].mTool = 2;
+      QCOMPARE(tIndex.select(tScene, 0).count(true), 1);
+      QVERIFY(tIndex.select(tScene, 1).testBit(1));
+   }
+   /** Reject linked copies with the same paint leaf. */
+   void linkedLeaves()
+   {
+      Scene tScene = pair();
+      tScene.mFaces[1].mLeaf = 1;
+      QVERIFY(tScene.connectedPart(0).isEmpty());
+   }
+   /** Do not select a nearby shell through a narrow gap. */
+   void separatedEdge()
+   {
+      Scene tScene = pair();
+      tScene.mFaces[1].mA.setZ(.00001f);
+      QCOMPARE(tScene.connectedPart(0).count(true), 1);
+   }
+   /** Out-of-bounds clicks return an empty mask. */
+   void invalidFace()
+   {
+      PartIndex tIndex;
+      QVERIFY(tIndex.select(pair(), -1).isEmpty());
+      QVERIFY(tIndex.select(pair(), 2).isEmpty());
+   }
+   /** Resolve a relative model reference and its translation. */
+   void relativeComponent()
+   {
+      const StudioImport::Reference tRef = reference("Objects/Part.MODEL", "1 0 0 0 1 0 0 0 1 4 5 6");
+      QCOMPARE(tRef.mFile, QString("3d/objects/part.model"));
+      QCOMPARE(tRef.mMatrix.map(QVector3D(1, 1, 1)), QVector3D(5, 6, 7));
+   }
+   /** Absolute package paths start at the archive root. */
+   void absoluteComponent()
+   {
+      QCOMPARE(reference("/Other/Item.model").mFile, QString("other/item.model"));
+   }
+   /** Never resolve a model outside the package. */
+   void escapedComponent()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("../../part.model"));
+   }
+   /** External and non-model paths are invalid. */
+   void incompatiblePath()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("file:part.model"));
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("sub\\part.model"));
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("part.xml"));
+   }
+   /** Require all twelve finite transform coefficients. */
+   void invalidMatrix()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("part.model", "1 2 3"));
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, reference("part.model", "1 0 0 0 1 0 0 0 1 0 0 nan"));
+   }
+   /** Check version parsing separately from round trips. */
+   void paintVersions()
+   {
+      QVERIFY(PaintCodec::version(" 2 ") == PaintCodec::Extended);
+      QVERIFY(PaintCodec::version("0") == PaintCodec::Legacy);
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, PaintCodec::version("3"));
+   }
+   /** Read lowercase hex in reverse without consuming adjacent data. */
+   void reverseDigits()
+   {
+      int tCursor = 2;
+      QCOMPARE(PaintCodec::digit("af", tCursor), 15);
+      QCOMPARE(PaintCodec::digit("af", tCursor), 10);
+      QCOMPARE(tCursor, 0);
+   }
+   /** Reject overlong Studio continuation sequences. */
+   void paintContinuation()
+   {
+      int tCursor = 20;
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, PaintCodec::leaf(12, QString(20, 'F'), tCursor, PaintCodec::Studio));
+   }
+   /** Validate hidden slot keys and strict booleans. */
+   void hiddenSlotMetadata()
+   {
+      QVERIFY(Filament::valid({{"36", QJsonObject{{"eligible", false}}}}));
+      QVERIFY(!Filament::valid({{"01", QJsonObject()}}));
+      QVERIFY(!Filament::valid({{"0", QJsonObject()}}));
+   }
+   /** Reject oversized and multiline names. */
+   void unsafeLabel()
+   {
+      QVERIFY(!Filament::valid({{"1", QJsonObject{{"name", "a\nb"}}}}));
+      QVERIFY(!Filament::valid({{"1", QJsonObject{{"name", QString(161, 'x')}}}}));
+   }
+   /** Validate transmission distance units and bounds. */
+   void distanceLimits()
+   {
+      QVERIFY(Filament::valid({{"1", QJsonObject{{"td", .01}}}}));
+      QVERIFY(!Filament::valid({{"1", QJsonObject{{"td", 0}}}}));
+      QVERIFY(!Filament::valid({{"1", QJsonObject{{"td", "4 mm"}}}}));
+   }
+   /** Reject unknown slot fields at the profile boundary. */
+   void unknownField()
+   {
+      QJsonObject tItem = profile();
+      tItem["filaments"] = QJsonObject{{"1", QJsonObject{{"unknown", true}}}};
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, ProfileTransfer::decode(tItem, 1));
+   }
+   /** Missing catalog fields must not create incomplete spools. */
+   void incompleteSpool()
+   {
+      for (const QString &tKey : spool().keys())
+      {
+         QJsonObject tRow = spool();
+         tRow.remove(tKey);
+         rejectCatalog({tRow});
+      }
+   }
+   /** Never accept two descriptions for a single record ID. */
+   void duplicateCatalogId()
+   {
+      rejectCatalog({spool(), spool()});
+   }
+   /** A valid local file can repair a damaged cache. */
+   void repairCatalog()
+   {
+      QTemporaryDir tDir;
+      QVERIFY(tDir.isValid());
+      QFile tFile(tDir.filePath("local.json"));
+      QVERIFY(tFile.open(QIODevice::WriteOnly));
+      QCOMPARE(tFile.write("broken"), qint64(6));
+      tFile.close();
+      const QByteArray tData = catalog({spool()});
+      QVERIFY(Filament::Catalog::install(tFile.fileName(), "openprinttag", tData));
+      QCOMPARE(Filament::Catalog::read(tFile.fileName()), tData);
+   }
+   /** Guard the size limit before parsing an oversized catalog. */
+   void catalogLimit()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                               Filament::Catalog::parse(QByteArray(Filament::MaxBytes + 1, ' '), "openprinttag"));
+   }
+   /** A missing catalog cannot masquerade as an empty list. */
+   void missingCatalog()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, Filament::Catalog::read(QString()));
+   }
+   /** Existing profiles without spool details remain readable. */
+   void oldProfile()
+   {
+      QJsonObject tItem = profile();
+      tItem.remove("filaments");
+      const PrinterProfile tResult = ProfileTransfer::decode(tItem, 1);
+      QVERIFY(tResult.mFilaments.isEmpty());
+      QCOMPARE(int(tResult.mColors.size()), 36);
+   }
+   /** Wrong container type would silently lose tool details. */
+   void invalidFilamentContainer()
+   {
+      QJsonObject tItem = profile();
+      tItem["filaments"] = QJsonArray();
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, ProfileTransfer::decode(tItem, 1));
+   }
+   /** Test the full name length when allocating conflict suffixes. */
+   void longProfileConflict()
+   {
+      ProfileTransfer::Import tDraft;
+      const QString tName(64, 'a');
+      PrinterProfile tEntry{tName, "custom", 2, rack(), QString()};
+      tDraft.mProfiles.mPrinters.append(tEntry);
+      tEntry.mColors[2] = Qt::cyan;
+      QMap<QString, int> tNames{{tName, 0}};
+      QCOMPARE(ProfileTransfer::merge(tDraft, tEntry, tNames), 1);
+      QCOMPARE(tDraft.mProfiles.mPrinters.last().mName, QString(60, 'a') + " (2)");
+      QCOMPARE(ProfileTransfer::merge(tDraft, tEntry, tNames), 1);
+      QCOMPARE(tDraft.mSkipped, 1);
+   }
+   /** Refuse a profile export to a directory. */
+   void unwritableExport()
+   {
+      QTemporaryDir tDir;
+      QVERIFY(tDir.isValid());
+      PrinterProfiles tProfiles;
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, ProfileTransfer::write(tDir.path(), tProfiles, true));
+   }
+   /** The original printer option must leave settings byte-identical. */
+   void originalPrinter()
+   {
+      const QByteArray tSettings = "; printer_model = Custom\r\n";
+      QCOMPARE(PrinterTarget::apply(tSettings, QString(), rack()), tSettings);
+   }
+   /** An unsupported preset must not be applied to a rack. */
+   void missingPrinter()
+   {
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, PrinterTarget::apply({}, "Unknown", rack()));
+   }
+   /** Test recognition of an exact, case-insensitive nozzle ID. */
+   void nozzleLookup()
+   {
+      Project tProject;
+      tProject.mPrinterId = " prusa core one indx 8t hf0.4 nozzle ";
+      const QString tId = PrinterTarget::originalPreset(tProject);
+      QCOMPARE(tId, QString("Prusa CORE One INDX 8T HF0.4 nozzle"));
+      QCOMPARE(PrinterTarget::count(tId), 8);
+      QVERIFY(QFile::exists(PrinterTarget::image(tId)));
+   }
+};
+} // namespace ColorMapper
+QTEST_APPLESS_MAIN(ColorMapper::MapperCases)
+#include "MapperCases.moc"
+// UNCLASSIFIED

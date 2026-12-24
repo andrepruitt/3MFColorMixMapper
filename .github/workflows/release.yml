@@ -4,6 +4,12 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && 'Test packages' || 'Re
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_image:
+        description: Apple silicon image for test builds
+        type: choice
+        default: auto
+        options: [auto, macos-15, macos-26]
   push:
     tags: ['v*']
 
@@ -39,7 +45,13 @@ jobs:
   build:
     needs: version
     name: Package ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
+    # A job waiting for a host cannot run a retry step. On the first rerun
+    # request the other ARM64 image. Explicit manual choices stay pinned.
+    runs-on: >-
+      ${{ matrix.platform != 'macOS' && matrix.runner ||
+          inputs.macos_image == 'macos-26' && 'macos-26' ||
+          inputs.macos_image != 'macos-15' && github.run_attempt == '2' && 'macos-26' ||
+          matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -77,9 +89,12 @@ jobs:
         env:
           QT_PREFIX: ${{ steps.qt.outputs.qt-root-dir }}
         run: |
+          test -f "$QT_PREFIX/lib/cmake/Qt6/Qt6Config.cmake"
+          test -x "$QT_PREFIX/bin/macdeployqt"
           brew install libzip
           cmake -S . -B build-dist -DCMAKE_BUILD_TYPE=Release \
             -DMAPPER_RELEASE_VERSION="$VERSION" -DINDX_PORTABLE=ON -DBUILD_TESTING=ON \
+            -DQT_DIR="$QT_PREFIX/lib/cmake/Qt6" -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
             -DINDX_QT_DEPLOY_TOOL="$QT_PREFIX/bin/macdeployqt" -DLIBZIP_ROOT="$(brew --prefix libzip)"
 

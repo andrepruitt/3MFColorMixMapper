@@ -173,6 +173,7 @@ add_custom_command(OUTPUT "$<$<CONFIG:Release>:${_archive}>"
     -D "CPACK_INSTALL_SCRIPTS=${_stage}"
     -D "CPACK_INDX_BUILD_DIR=${CMAKE_BINARY_DIR}"
   DEPENDS ${PROJECT_NAME} "${CPACK_OUTPUT_CONFIG_FILE}" "${CMAKE_BINARY_DIR}/cmake_install.cmake"
+    "${CMAKE_CURRENT_LIST_DIR}/MacFrameworks.cmake"
     "${_stage}" "${CMAKE_CURRENT_LIST_FILE}" "${CMAKE_CURRENT_LIST_DIR}/Deploy.cmake"
     "${CMAKE_CURRENT_LIST_DIR}/${PROJECT_NAME}.sh" "${CMAKE_CURRENT_SOURCE_DIR}/PACKAGING.md"
     ${_notices}

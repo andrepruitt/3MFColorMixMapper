@@ -35,3 +35,15 @@ foreach(case IN ITEMS OpticalMix FilamentCatalog PaintLeaves InvalidPaint PlateN
   set_tests_properties(Unit.${case} PROPERTIES LABELS "unit")
 endforeach()
 set_tests_properties(ProjectRoundTrip PreviewRoundTrip WindowControls PROPERTIES LABELS "integration")
+
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
+add_executable(MapperCases MapperCases.cpp ${MAPPER_RESOURCES})
+target_link_libraries(MapperCases PRIVATE Mapper Qt${QT_VERSION_MAJOR}::Test)
+# Register every Qt test slot separately so CTest identifies individual failures.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS MapperCases.cpp)
+file(STRINGS MapperCases.cpp case_lines REGEX "^   void [A-Za-z0-9_]+\\(\\)$")
+foreach(line IN LISTS case_lines)
+  string(REGEX REPLACE "^   void ([A-Za-z0-9_]+).*" "\\1" case "${line}")
+  add_test(NAME Unit.${case} COMMAND MapperCases ${case})
+  set_tests_properties(Unit.${case} PROPERTIES LABELS "unit")
+endforeach()
