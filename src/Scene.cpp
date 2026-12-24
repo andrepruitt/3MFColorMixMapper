@@ -9,6 +9,7 @@
  * same order. A change to either traversal should be tested by saving a local edit and reopening it.
  */
 
+#include "MeshLimits.hpp"
 #include "PartIndex.hpp"
 #include "PaintCodec.hpp"
 #include "Scene.hpp"
@@ -27,7 +28,6 @@ namespace
 {
 using Point = QVector3D;
 using Attributes = QXmlStreamAttributes;
-const int tLimit = 3000000;
 
 //------------------------------------------------------------------------------
 /**
@@ -196,7 +196,7 @@ public:
          }
          // A hidden leaf still occupies a position in the serialized tree.
          // Increment before testing visibility to keep later part edits aligned.
-         check(++mCount <= tLimit, "Preview exceeds three million triangles");
+         check(++mCount <= MeshLimits::PreviewFaces, "Preview exceeds twelve million faces after paint expansion");
          if (mBase >= 0)
          {
             mFaces.append(Face{aA, aB, aC, tState ? tState : mBase, mCount, 0});
@@ -379,7 +379,7 @@ public:
          }
          else if (tXml.name() == QLatin1String("vertex") && tPart)
          {
-            check(tPoints.size() < 3 * tLimit);
+            check(tPoints.size() < MeshLimits::Vertices);
             tPoints.append(Point(number(tAttr.value("x")), number(tAttr.value("y")), number(tAttr.value("z"))));
          }
          else if (tXml.name() == QLatin1String("triangle") && tPart)
@@ -428,7 +428,8 @@ public:
       const Part &tPart = mParts.find(aItem.mId).value();
       QMatrix4x4 tMatrix = aParent * aItem.mTransform;
       int tTool = tPart.mTool ? tPart.mTool : aTool;
-      check(tPart.mFaces.size() + aFaces.size() <= tLimit, "Preview exceeds three million triangles");
+      check(tPart.mFaces.size() + aFaces.size() <= MeshLimits::PreviewFaces,
+            "Preview exceeds twelve million faces after paint expansion");
       for (const Face &tF : tPart.mFaces)
       {
          Face tFace = {tMatrix.map(tF.mA),          tMatrix.map(tF.mB), tMatrix.map(tF.mC),

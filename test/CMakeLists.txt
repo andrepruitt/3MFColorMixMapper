@@ -47,3 +47,13 @@ foreach(line IN LISTS case_lines)
   add_test(NAME Unit.${case} COMMAND MapperCases ${case})
   set_tests_properties(Unit.${case} PROPERTIES LABELS "unit")
 endforeach()
+
+# Use a local model to exercise the multi-million-face path without putting
+# a large asset in Git or adding a multi-gigabyte test to routine CI jobs.
+set(INDX_LARGE_OBJ "" CACHE FILEPATH "Optional colored OBJ with over three million triangles")
+if(INDX_LARGE_OBJ)
+  add_executable(LargeObjTest LargeObjTest.cpp)
+  target_link_libraries(LargeObjTest PRIVATE Mapper)
+  add_test(NAME LargeObjRoundTrip COMMAND LargeObjTest "${INDX_LARGE_OBJ}")
+  set_tests_properties(LargeObjRoundTrip PROPERTIES LABELS "integration;large" RUN_SERIAL TRUE TIMEOUT 1200)
+endif()

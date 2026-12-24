@@ -55,3 +55,14 @@ this build under `inc/` and `src/`. Test code, dependencies, generated Qt
 sources, standard library and QtPrivate symbols are excluded. Counts vary by
 compiler, Qt version and enabled backend. Function execution does not measure
 branch coverage or guarantee that every result was independently asserted.
+
+### Optional large OBJ regression
+
+Use a local colored OBJ with over three million triangles. This test needs several GB of available memory and temporary disk space. It creates a temporary 3MF, verifies the mapped faces, reopens it and removes it automatically.
+
+```sh
+cmake -S . -B build-large -DBUILD_TESTING=ON -DINDX_PORTABLE=OFF -DCMAKE_BUILD_TYPE=Release \
+  -DINDX_LARGE_OBJ:FILEPATH="/absolute/path/to/large.obj"
+cmake --build build-large --config Release --target LargeObjTest --parallel
+ctest --test-dir build-large -C Release -R LargeObjRoundTrip --output-on-failure
+```

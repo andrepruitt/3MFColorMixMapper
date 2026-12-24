@@ -7,6 +7,7 @@
  * One material change can occur in the middle of a closed shell. Keep those
  * faces together and paint them, so the slicer need not repair open patches.
  */
+#include "MeshLimits.hpp"
 #include "ObjImport.hpp"
 #include "Validation.hpp"
 #include <QDir>
@@ -527,7 +528,7 @@ class Reader
    //------------------------------------------------------------------------------
    void triangle(const Corner &aA, const Corner &aB, const Corner &aC)
    {
-      require(++mTriangles <= 3000000, "More than three million OBJ triangles.");
+      require(++mTriangles <= MeshLimits::Triangles, "More than six million OBJ triangles.");
       Triangle tFace = {{vertex(aA.mPoint), vertex(aB.mPoint), vertex(aC.mPoint)}, QString()};
       mMeshes.last().mObject.mTriangles.append(tFace);
       mMeshes.last().mTools.append(colors(aA, aB, aC));
@@ -633,13 +634,13 @@ class Reader
       if (tKey == "v")
       {
          const QStringList tFields = tValue.split(' ');
-         require(mPoints.size() < 9000000 && tFields.size() >= 3, "Invalid or excessive OBJ vertices.");
+         require(mPoints.size() < MeshLimits::Vertices && tFields.size() >= 3, "Invalid or excessive OBJ vertices.");
          mPoints.append(QVector3D(scalar(tFields[0]), scalar(tFields[1]), scalar(tFields[2])));
          mRgb.append(tFields.size() >= 6 ? rgb(tFields, 3) : QColor());
       }
       else if (tKey == "vt")
       {
-         require(mUv.size() < 9000000, "Too many OBJ texture coordinates.");
+         require(mUv.size() < MeshLimits::Vertices, "Too many OBJ texture coordinates.");
          const QStringList tFields = tValue.split(' ');
          mUv.append(QVector2D(scalar(tFields.first()), scalar(tFields.value(1, "0"))));
       }

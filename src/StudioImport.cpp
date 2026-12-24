@@ -12,6 +12,7 @@
  * Keep these identities separate when filtering plates or resolving a reference to another file.
  */
 
+#include "MeshLimits.hpp"
 #include "StudioModel.hpp"
 #include "ObjImport.hpp"
 #include "Validation.hpp"
@@ -40,7 +41,6 @@ namespace
 const QString tRoot = "3d/3dmodel.model";
 const QString tSettings = "metadata/project_settings.config";
 const QString tParts = "metadata/model_settings.config";
-const int tLimit = 3000000;
 
 using InstanceKey = QPair<int, int>;
 
@@ -794,7 +794,7 @@ class Converter
    void readTriangle(Object *aObject, const QXmlStreamAttributes &aAttr, const Groups &aGroups,
                      PaintCodec::Format aFormat, bool aStandard)
    {
-      Validation::require(++mTriangles <= tLimit, "More than three million triangles.");
+      Validation::require(++mTriangles <= MeshLimits::Triangles, "More than six million triangles.");
       Triangle tTriangle;
       tTriangle.mV[0] = number(aAttr.value("v1").toString());
       tTriangle.mV[1] = number(aAttr.value("v2").toString());
@@ -894,7 +894,7 @@ class Converter
          }
          else if (tObject && tReader.name() == QLatin1String("vertex"))
          {
-            Validation::require(++mVertices <= 3 * tLimit, "Too many vertices.");
+            Validation::require(++mVertices <= MeshLimits::Vertices, "Too many vertices.");
             tObject->mPoints.append(QVector3D(coordinate(tAttr.value("x").toString()),
                                               coordinate(tAttr.value("y").toString()),
                                               coordinate(tAttr.value("z").toString())));
@@ -992,7 +992,8 @@ class Converter
       }
       mWritten += tMesh.mTriangles.size();
       mPoints += tMesh.mPoints.size();
-      Validation::require(mWritten <= tLimit && mPoints <= 3 * tLimit, "Expanded 3MF project is too large.");
+      Validation::require(mWritten <= MeshLimits::Triangles && mPoints <= MeshLimits::Vertices,
+                          "Expanded 3MF project is too large.");
       for (const Triangle &tTriangle : tMesh.mTriangles)
       {
          mPaint += tTriangle.mPaint.size();

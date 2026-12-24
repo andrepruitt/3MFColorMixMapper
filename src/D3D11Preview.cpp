@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Salt City Software
 /** @file D3D11Preview.cpp */
 
+#include "MeshLimits.hpp"
 #include "D3D11Preview.hpp"
 #include <QDebug>
 #include <cstring>
@@ -168,7 +169,7 @@ struct D3D11Preview::State
    //------------------------------------------------------------------------------
    bool upload(const QVector<Face> &aFaces)
    {
-      if (aFaces.isEmpty() || aFaces.size() > 3000000)
+      if (aFaces.isEmpty() || aFaces.size() > MeshLimits::PreviewFaces)
       {
          return false;
       }
