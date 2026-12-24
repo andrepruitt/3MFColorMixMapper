@@ -68,6 +68,8 @@ Reference::Reference(const QString &aFile, const QXmlStreamAttributes &aAttr)
       Validation::require(tValues.size() == 12, "Invalid 3MF transform.");
       for (int tI = 0; tI < 12; ++tI)
       {
+         // The final three 3MF values are translation. Filling by columns puts
+         // them in Qt’s fourth column and leaves the homogeneous row intact.
          mMatrix(tI % 3, tI / 3) = coordinate(tValues.at(tI));
       }
    }

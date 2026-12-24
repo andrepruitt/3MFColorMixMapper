@@ -16,16 +16,23 @@ namespace Studio
 class SpoolButton : public QPushButton
 {
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize SpoolButton for selecting a filament slot.
+    * @brief Initialize SpoolButton for selecting a filament slot.
+    *
     * @param aParent Owning Qt widget.
     */
+   //------------------------------------------------------------------------------
    explicit SpoolButton(QWidget *aParent);
 
 protected:
+   //------------------------------------------------------------------------------
    /**
-    * Draw the visible area requested by Qt.
+    * @brief Draw the visible area requested by Qt.
+    *
+    * @param 1 Qt event supplied by the widget framework.
     */
+   //------------------------------------------------------------------------------
    void paintEvent(QPaintEvent *) override;
 };
 } // namespace Studio

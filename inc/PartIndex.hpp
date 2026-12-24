@@ -14,11 +14,15 @@ namespace ColorMapper
 class PartIndex
 {
 public:
+   //------------------------------------------------------------------------------
    /**
+    * @brief Find the edge-connected region sharing the seed tool and volume.
+    *
     * @param aScene Triangulated geometry.
     * @param aFace Triangle index.
-    * @return Mask of connected faces using the cached scene index.
+    * @return Face mask, or an empty array for an invalid seed or a shared paint leaf.
     */
+   //------------------------------------------------------------------------------
    QBitArray select(const Scene &aScene, int aFace);
 
 private:

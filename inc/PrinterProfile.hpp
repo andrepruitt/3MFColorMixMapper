@@ -22,22 +22,40 @@ struct PrinterProfile
    QString mTargetId;
    QJsonObject mFilaments;
 
-   /** Build a named printer with optional details for its spools. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Build a named printer with optional details for its spools.
+    *
+    * @param aName Profile display name.
+    * @param aPreset Printer family preset key.
+    * @param aCount Number of active physical slots.
+    * @param aColors Palette keyed by tool number.
+    * @param aTarget Printer and nozzle preset ID, empty to follow each project.
+    */
+   //------------------------------------------------------------------------------
    PrinterProfile(const QString &aName = QString(), const QString &aPreset = QString(), int aCount = 0,
                   const Palette &aColors = Palette(), const QString &aTarget = QString())
        : mName(aName), mPreset(aPreset), mCount(aCount), mColors(aColors), mTargetId(aTarget)
    {
    }
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Compare persisted settings to detect changes before recording an edit.
+    *
     * @param aOther Value to compare.
     * @return True when all persisted values agree.
     */
+   //------------------------------------------------------------------------------
    bool operator==(const PrinterProfile &aOther) const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the active physical slots in printer order.
+    *
     * @return Physical filament colors keyed by one-based slot number.
     */
+   //------------------------------------------------------------------------------
    Palette rack() const;
 };
 } // namespace ColorMapper

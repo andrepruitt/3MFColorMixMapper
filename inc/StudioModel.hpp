@@ -13,25 +13,38 @@ namespace ColorMapper
 {
 namespace StudioImport
 {
+//------------------------------------------------------------------------------
 /**
- * Parse an unsigned object, vertex or filament ID.
+ * @brief Parse an unsigned object, vertex or filament ID.
+ *
  * @param aValue XML attribute text.
  * @param aMinimum Smallest permitted value.
  * @return Validated integer ID.
+ * @throws std::runtime_error The value is malformed or below the minimum.
  */
+//------------------------------------------------------------------------------
 int number(const QString &aValue, int aMinimum = 0);
+
+//------------------------------------------------------------------------------
 /**
- * Validate a model or transform component.
+ * @brief Validate a model or transform component.
+ *
  * @param aValue XML numeric text.
  * @return Finite coordinate within the model limits.
+ * @throws std::runtime_error The value is malformed, nonfinite or outside the supported range.
  */
+//------------------------------------------------------------------------------
 float coordinate(const QString &aValue);
+
+//------------------------------------------------------------------------------
 /**
- * Read a metadata child with attribute fallback.
+ * @brief Read a metadata child with attribute fallback.
+ *
  * @param aElement Element containing plate or object settings.
  * @param aKey Metadata name.
  * @return Trimmed value or an empty string.
  */
+//------------------------------------------------------------------------------
 QString field(const QDomElement &aElement, const QString &aKey);
 struct Reference
 {
@@ -39,11 +52,16 @@ struct Reference
    int mId;
    QMatrix4x4 mMatrix;
    QString mTransform;
+
+   //------------------------------------------------------------------------------
    /**
-    * Resolve an archive-relative reference and optional affine transform.
+    * @brief Resolve an archive-relative reference and optional affine transform.
+    *
     * @param aFile Model containing the reference.
     * @param aAttr Component or item attributes.
+    * @throws std::runtime_error The reference or its transform fails validation.
     */
+   //------------------------------------------------------------------------------
    Reference(const QString &aFile, const QXmlStreamAttributes &aAttr);
 };
 struct Triangle
@@ -64,10 +82,14 @@ struct Info
 {
    QString mName;
    int mTool = 0;
+
+   //------------------------------------------------------------------------------
    /**
-    * Read object or volume metadata.
+    * @brief Read object or volume metadata.
+    *
     * @param aNode Settings element.
     */
+   //------------------------------------------------------------------------------
    explicit Info(QDomElement aNode = QDomElement());
 };
 struct SettingsForObject
@@ -83,13 +105,16 @@ struct Volume
    int mTool;
 };
 
+//------------------------------------------------------------------------------
 /**
- * Write one PrusaSlicer object setting.
+ * @brief Write one PrusaSlicer object setting.
+ *
  * @param aWriter Destination XML stream.
  * @param aType Object or volume scope.
  * @param aKey Setting name.
  * @param aValue Serialized setting.
  */
+//------------------------------------------------------------------------------
 void metadata(QXmlStreamWriter &aWriter, const QString &aType, const QString &aKey, const QString &aValue);
 } // namespace StudioImport
 } // namespace ColorMapper

@@ -1,6 +1,14 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowMapping.cpp */
+/**
+ * @file MainWindowMapping.cpp
+ * @brief Route tool clicks according to workflow stage and selection scope.
+ *
+ * A highlighted tool and a pending assignment have different effects. In the mapping step,
+ * beginAssignment() remembers the source for the next destination click. chooseTool() checks for a
+ * local part selection before changing a whole-tool default. In the printer step a physical tool click
+ * opens its swatch editor.
+ */
 
 #include "MainWindow.hpp"
 
@@ -259,6 +267,8 @@ void MainWindow::syncDropdowns()
    for (int tI : mActiveSourceTools)
    {
       QComboBox *tCombo = mSourceTools.at(mSourceRows.value(tI)).mTargetCombo;
+      // This refresh can be triggered by undo. Suppress the change signal so
+      // replaying a command does not create a new command and discard redo.
       QSignalBlocker tBlock(tCombo);
       tCombo->setCurrentIndex(tMap.value(tI) - 1);
    }

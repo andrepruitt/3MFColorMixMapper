@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ProfileTransfer.cpp */
+/**
+ * @file ProfileTransfer.cpp
+ * @brief Validate a portable printer collection and stage its merge.
+ *
+ * Import checks names against two collections. Duplicate names inside the incoming file are rejected. A
+ * collision with an existing local printer can reuse an identical record or allocate a new name. Keep
+ * the result in a draft until all records have passed validation.
+ */
 
 #include "ProfileTransfer.hpp"
 
@@ -145,6 +152,8 @@ Import read(const QString &aPath, const PrinterProfiles &aLocal)
       const int tIndex = merge(tDraft, tEntry, tNames);
       if (tI == tActive)
       {
+         // The imported active index refers to the incoming list. A duplicate
+         // may have reused a local record at an entirely different position.
          tDraft.mPreferred = tIndex;
       }
    }

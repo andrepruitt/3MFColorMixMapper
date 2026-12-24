@@ -13,13 +13,28 @@ namespace ColorMapper
 {
 namespace Filament
 {
-/** Reject oversized values and control characters in single-line fields. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Reject oversized values and control characters in single-line fields.
+ *
+ * @param aValue Candidate JSON text field.
+ * @return True for a bounded string without control characters.
+ */
+//------------------------------------------------------------------------------
 static bool clean(const QJsonValue &aValue)
 {
    static const QRegularExpression tControls("[\\x00-\\x1f\\x7f]");
    return aValue.isString() && aValue.toString().size() <= MaxText && !aValue.toString().contains(tControls);
 }
-/** Validate transmission distance in millimetres when supplied. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate transmission distance in millimetres when supplied.
+ *
+ * @param aValue Optional transmission distance in millimeters.
+ * @return True for an absent value or a supported positive distance.
+ */
+//------------------------------------------------------------------------------
 static bool distance(const QJsonValue &aValue)
 {
    return aValue.isUndefined() || (aValue.isDouble() && aValue.toDouble() > 0 && aValue.toDouble() <= 10000);

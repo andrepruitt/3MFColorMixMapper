@@ -1,6 +1,16 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Comparison.cpp */
+/**
+ * @file Comparison.cpp
+ * @brief Render two color interpretations of a shared visible surface.
+ *
+ * Follow paintEvent() to render() when the viewpoint changes. The platform renderer or CPU rasterizer
+ * writes a packed visibility buffer. recolor() uses each visible sample to produce both original and
+ * mapped colors. A palette edit can reuse the depth result.
+ *
+ * Picking reads the same face identifiers. A local selection becomes an edit when the command
+ * code in ComparisonHistory.cpp translates the selected faces to paint leaves.
+ */
 
 #include "ColorMix.hpp"
 #include "Comparison.hpp"
@@ -105,16 +115,45 @@ struct Camera
 {
    Point mRight, mUp, mEye, mCenter;
    float mScale, mX, mY;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Compute screen height first so workers can reject off-band faces.
+    *
+    * @param aPoint Model-space vertex.
+    * @return Vertical coordinate in render pixels.
+    */
+   //------------------------------------------------------------------------------
    float projectY(const Point &aPoint) const
    {
       return mY - Point::dotProduct(aPoint - mCenter, mUp) * mScale;
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Complete an orthographic projection using a cached row.
+    *
+    * @param aPoint Model-space vertex.
+    * @param aY Previously computed projected Y in pixels.
+    * @return Screen X and Y with signed depth along the eye vector.
+    */
+   //------------------------------------------------------------------------------
    Point project(const Point &aPoint, float aY) const
    {
       Point tV = aPoint - mCenter;
       return Point(mX + Point::dotProduct(tV, mRight) * mScale, aY, Point::dotProduct(tV, mEye));
    }
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Clamp the coordinate before converting to an integer pixel bound.
+ *
+ * @param aValue Projected coordinate.
+ * @param aMax Image extent in pixels.
+ * @return Pixel boundary in the closed range from zero to the image extent.
+ */
+//------------------------------------------------------------------------------
 int clipped(float aValue, int aMax)
 {
    return int(qBound(0.f, aValue, float(aMax)));
@@ -122,8 +161,18 @@ int clipped(float aValue, int aMax)
 
 const int tMaxBands = 6;
 
-/** Avoid thread startup and repeated vertex reads on fine, low-overdraw
- * meshes. Sample projected bounding boxes to estimate work per frame. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Avoid thread startup and repeated vertex reads on fine, low-overdraw meshes. Sample projected
+ *    bounding boxes to estimate work per frame.
+ *
+ * @param aCamera Projection and lighting data for this frame.
+ * @param aFaces Triangles in scene order.
+ * @param aWidth Render width in pixels.
+ * @param aHeight Render height in pixels.
+ * @return Number of horizontal bands for this frame.
+ */
+//------------------------------------------------------------------------------
 int rasterBands(const Camera &aCamera, const QVector<Face> &aFaces, int aWidth, int aHeight)
 {
    int tCount = 1;
@@ -151,9 +200,15 @@ int rasterBands(const Camera &aCamera, const QVector<Face> &aFaces, int aWidth, 
    return tCount;
 }
 
-//----------------------------------------------------------------------------
-/** @brief Order triangle vertices for scanline clipping. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Order triangle vertices for scanline clipping.
+ *
+ * @param aLow First vertex, returned with the lowest Y.
+ * @param aMid Second vertex, returned with the middle Y.
+ * @param aHigh Third vertex, returned with the highest Y.
+ */
+//------------------------------------------------------------------------------
 inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
 {
    if (aLow.y() > aMid.y())
@@ -170,9 +225,20 @@ inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Intersect a scanline with the two active triangle edges. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Intersect a scanline with the two active triangle edges.
+ *
+ * @param aY Pixel row in the render target.
+ * @param aLow Vertex with the smallest projected Y coordinate.
+ * @param aMid Vertex between the two Y extremes.
+ * @param aHigh Vertex with the largest projected Y coordinate.
+ * @param aW Render width in pixels.
+ * @param aFirst Left pixel bound, tightened in place.
+ * @param aLast Exclusive right bound, tightened in place.
+ * @return False when the scanline misses the triangle.
+ */
+//------------------------------------------------------------------------------
 inline bool clipRow(int aY, const Point &aLow, const Point &aMid, const Point &aHigh, int aW, int &aFirst, int &aLast)
 {
    const float tRow = aY + .5f;
@@ -192,7 +258,21 @@ inline bool clipRow(int aY, const Point &aLow, const Point &aMid, const Point &a
    return true;
 }
 
-/** Read immutable geometry only. No worker accesses a Qt widget. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Read immutable geometry only. No worker accesses a Qt widget.
+ *
+ * @param aTFaces Read-only scene triangles.
+ * @param aTCam Shared projection for this frame.
+ * @param aLight Unit lighting direction.
+ * @param aW Render width in pixels.
+ * @param aH Render height in pixels.
+ * @param aFirst First row in the worker's band, inclusive.
+ * @param aEnd First row beyond the band.
+ * @param aTDepth Depth buffer updated only within the assigned rows.
+ * @param aTPixels Packed face and shade buffer for the same rows.
+ */
+//------------------------------------------------------------------------------
 void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight, int aW, int aH, int aFirst, int aEnd,
                 float *aTDepth, quint32 *aTPixels)
 {
@@ -371,6 +451,8 @@ void Comparison::render(QSize aSize, float aScale)
       float *tDepth = tDepthBuffer.data();
       // Each job owns disjoint rows of both buffers. Keeping face order
       // within each strip preserves the original depth tie and picking rules.
+      // Workers traverse the same faces but own disjoint row ranges. No pixel
+      // or depth entry is written by two workers, including at band boundaries.
       const int tBands = rasterBands(tCam, mScene.mFaces, tW, tH);
       std::future<void> tJobs[tMaxBands - 1];
       for (int tI = 1; tI < tBands; ++tI)
@@ -535,6 +617,9 @@ void Comparison::recolor()
    const int tW = mLeft.width();
    for (int tI = 0; tI < mPixels.size(); ++tI)
    {
+      // All renderers reserve ID zero for the background. The upper bits hold
+      // face index + 1 and the low byte stores brightness. Both panes use this
+      // same sample, which keeps object picking aligned after a color edit.
       int tId = mPixels.at(tI) >> 8;
       int tShade = mPixels.at(tI) & 255;
       int tSource = tStyles[tId].mSource;
@@ -590,6 +675,8 @@ int Comparison::visibleFace(const QPoint &aPosition, bool aRight) const
    {
       return -1;
    }
+   // The settled image uses two samples per axis. Probe the four samples
+   // under the pointer so thin edges remain selectable against the background.
    const QPoint tLocal = (aPosition - tArea.topLeft()) * 2;
    const int tOffset = tLocal.y() * tSize.width() + tLocal.x();
    for (int tK : {0, 1, tSize.width(), tSize.width() + 1})

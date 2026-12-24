@@ -1,6 +1,17 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Project.cpp */
+/**
+ * @file Project.cpp
+ * @brief Read, remap and verify a printer project.
+ *
+ * Start at Project::load or Project::save. Both pass through process(). A null mapping collects source
+ * IDs without changing the archive. With a mapping, ArchivePass works on a private copy and keeps
+ * replacement data alive until libzip has finished with it.
+ *
+ * For native projects, follow model() for painted faces, assignments() for parts and settings() for
+ * slicer options. For other slicers, see StudioImport.cpp and StudioExport.cpp. The last step in
+ * either save path reopens the result before commitCopy replaces the destination.
+ */
 
 #include "Validation.hpp"
 #include "ColorMix.hpp"
@@ -37,10 +48,29 @@ class ProgressRange : public LoadProgress
    QString mStage;
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Map a nested operation onto a fixed interval of its parent progress bar.
+    *
+    * @param aParent Optional enclosing progress receiver.
+    * @param aFirst Starting percentage in the parent.
+    * @param aLast Ending percentage in the parent.
+    * @param aStage Optional label overriding messages from the nested pass.
+    */
+   //------------------------------------------------------------------------------
    ProgressRange(LoadProgress *aParent, int aFirst, int aLast, const QString &aStage = QString())
        : mParent(aParent), mFirst(aFirst), mLast(aLast), mStage(aStage)
    {
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Forward the highest percentage seen so a second mesh cannot move the bar backward.
+    *
+    * @param aPercent Completion percentage within the operation.
+    * @param aStage Progress message shown by the user interface.
+    */
+   //------------------------------------------------------------------------------
    void report(int aPercent, const QString &aStage = QString()) override
    {
       mHighWater = qMax(mHighWater, aPercent);
@@ -58,6 +88,16 @@ struct ArchiveProgress
 {
    LoadProgress *mSink = nullptr;
    std::exception_ptr mFailure;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Capture callback failures for the C++ caller after zip_close returns.
+    *
+    * @param 1 Archive supplied by libzip, unused by this callback.
+    * @param aFraction Compression progress from zero to one.
+    * @param aData ArchiveProgress supplied when the callback was registered.
+    */
+   //------------------------------------------------------------------------------
    static void update(zip_t *, double aFraction, void *aData) noexcept
    {
       ArchiveProgress &tState = *static_cast<ArchiveProgress *>(aData);
@@ -76,6 +116,16 @@ struct ArchiveProgress
 };
 #endif
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Identify the exact project bytes that later saves must verify.
+ *
+ * @param aFile Local project filename.
+ * @param aProgress Optional progress receiver.
+ * @return SHA-256 digest of the input archive.
+ * @throws std::runtime_error If the input cannot be read.
+ */
+//------------------------------------------------------------------------------
 QByteArray fingerprint(const QString &aFile, LoadProgress *aProgress = nullptr)
 {
    QFile tFile(aFile);
@@ -96,7 +146,17 @@ QByteArray fingerprint(const QString &aFile, LoadProgress *aProgress = nullptr)
    return tHash.result();
 }
 
-/** State zero inherits the base assignment. Never feed a mapped state back into the map. */
+//------------------------------------------------------------------------------
+/**
+ * @brief State zero inherits the base assignment. Never feed a mapped state back into the map.
+ *
+ * @param aId Source tool ID in the original file.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @return Mapped destination, original ID during inspection, or zero for inheritance.
+ * @throws std::runtime_error For negative IDs or missing assignments.
+ */
+//------------------------------------------------------------------------------
 int translate(int aId, Project &aProject, const Mapping *aMap)
 {
    if (aId < 0)
@@ -111,9 +171,23 @@ int translate(int aId, Project &aProject, const Mapping *aMap)
    return aMap && aId ? aMap->value(aId) : aId;
 }
 
-/** PrusaSlicer TriangleSelector stores the root in the rightmost hex digit.
- * Each split consumes one pending node and introduces splitSides + 1 children.
- * Copy split orientation unchanged and replace only the leaf states. */
+//------------------------------------------------------------------------------
+/**
+ * @brief PrusaSlicer TriangleSelector stores the root in the rightmost hex digit. Each split consumes one
+ *    pending node and introduces splitSides + 1 children. Copy split orientation unchanged and replace
+ *    only the leaf states.
+ *
+ * @param aText Encoded paint tree with its root at the right.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @param aEdits Overrides keyed by one-based XML paint leaf.
+ * @param aLeaf Running leaf number shared by all triangles in this model.
+ * @param aFormat Encoding used for leaf tool IDs.
+ * @param aExtended Set when output requires version 2 painting.
+ * @return Rewritten paint tree, empty during inspection.
+ * @throws std::runtime_error For malformed trees or invalid assignments.
+ */
+//------------------------------------------------------------------------------
 QString paint(const QString &aText, Project &aProject, const Mapping *aMap, const PartEdits &aEdits, int &aLeaf,
               PaintCodec::Format aFormat, bool &aExtended)
 {
@@ -140,7 +214,7 @@ QString paint(const QString &aText, Project &aProject, const Mapping *aMap, cons
          int tCursor = tI;
          int tId = PaintCodec::leaf(tCode, tInput, tCursor, aFormat);
          tI = tCursor;
-         // Overrides already contain physical tool IDs. Never remap them twice.
+         // Overrides are final destination IDs, including virtual tools. Apply them exactly once.
          ++aLeaf;
          if (!aMap && tId)
          {
@@ -172,9 +246,19 @@ struct PaintPass
    int mLeaf;
 };
 
-//----------------------------------------------------------------------------
-/** @brief Translate painted leaves and preserve the other XML attributes. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Translate painted leaves and preserve the other XML attributes.
+ *
+ * @param aAttributes Attributes of the open element.
+ * @param aTriangle True when processing a triangle.
+ * @param aKey Qualified XML name of the paint attribute.
+ * @param aPaint Painting state shared across the mesh traversal.
+ * @param aWriter XML output stream positioned inside the current element.
+ * @return True when this triangle had explicit paint.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 bool copyPaintAttributes(const QXmlStreamAttributes &aAttributes, bool aTriangle, const QString &aKey,
                          PaintPass &aPaint, QXmlStreamWriter &aWriter)
 {
@@ -205,9 +289,16 @@ bool copyPaintAttributes(const QXmlStreamAttributes &aAttributes, bool aTriangle
    return tHasPaint;
 }
 
-//----------------------------------------------------------------------------
-/** @brief Count an inherited leaf or emit its explicit override. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Count an inherited leaf or emit its explicit override.
+ *
+ * @param aPaint Painting state shared across the mesh traversal.
+ * @param aWriter XML output stream positioned inside the current element.
+ * @param aKey Qualified XML name of the paint attribute.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 void inheritedTriangle(PaintPass &aPaint, QXmlStreamWriter &aWriter, const QString &aKey)
 {
    // One inherited leaf. Add explicit paint only to edited faces.
@@ -223,9 +314,16 @@ void inheritedTriangle(PaintPass &aPaint, QXmlStreamWriter &aWriter, const QStri
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Start a model element and declare the paint namespace for edited meshes. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Start a model element and declare the paint namespace for edited meshes.
+ *
+ * @param aReader XML stream positioned at the current start element.
+ * @param aWriter XML output stream positioned inside the current element.
+ * @param aPaint Painting state shared across the mesh traversal.
+ * @return True for a triangle, with or without a namespace prefix.
+ */
+//------------------------------------------------------------------------------
 bool beginModelElement(const QXmlStreamReader &aReader, QXmlStreamWriter &aWriter, const PaintPass &aPaint)
 {
    if (aPaint.mMap)
@@ -245,9 +343,19 @@ bool beginModelElement(const QXmlStreamReader &aReader, QXmlStreamWriter &aWrite
    return tTriangle;
 }
 
-//----------------------------------------------------------------------------
-/** @brief Insert the final painting version only when rewriting a changed mesh. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Insert the final painting version only when rewriting a changed mesh.
+ *
+ * @param aData Uncompressed archive member bytes.
+ * @param aOutput Serialized model waiting for version metadata.
+ * @param aPaint Painting state shared across the mesh traversal.
+ * @param aVersionSeen True if the input declared a paint version.
+ * @param aOffset Byte offset immediately after the root start tag.
+ * @return Rewritten XML if paint changed, otherwise the original bytes.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 QByteArray finishModel(const QByteArray &aData, QByteArray &aOutput, const PaintPass &aPaint, bool aVersionSeen,
                        int aOffset)
 {
@@ -260,8 +368,20 @@ QByteArray finishModel(const QByteArray &aData, QByteArray &aOutput, const Paint
    return aPaint.mChanged ? aOutput : aData;
 }
 
-/** Stream the mesh without constructing a DOM for millions of vertices.
- * Preserve original qualified names, including extension namespace declarations. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Stream the mesh without constructing a DOM for millions of vertices. Preserve original qualified
+ *    names, including extension namespace declarations.
+ *
+ * @param aData Uncompressed archive member bytes.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @param aEdits Overrides keyed by one-based XML paint leaf.
+ * @param aProgress Optional progress receiver.
+ * @return Original bytes during inspection or when unchanged, otherwise the remapped XML.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap, const PartEdits &aEdits,
                  LoadProgress *aProgress = nullptr)
 {
@@ -324,7 +444,17 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
    return finishModel(aData, tOutput, tPaint, tVersionSeen, tMetadataOffset);
 }
 
-/** Remap object, volume and feature overrides, preserving zero/inherit. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Remap object, volume and feature overrides, preserving zero/inherit.
+ *
+ * @param aData Uncompressed archive member bytes.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @return Original or rewritten object and volume configuration.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 QByteArray assignments(const QByteArray &aData, Project &aProject, const Mapping *aMap)
 {
    QDomDocument tDoc;
@@ -367,8 +497,15 @@ QByteArray assignments(const QByteArray &aData, Project &aProject, const Mapping
    return tChanged ? tDoc.toByteArray() : aData;
 }
 
-/** Keep blank slots in place. Prusa lists may contain quoted empty strings.
- * Use RGB for the opaque previews even when the file supplies an RGBA suffix. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Keep blank slots in place. Prusa lists may contain quoted empty strings. Use RGB for the opaque
+ *    previews even when the file supplies an RGBA suffix.
+ *
+ * @param aValue Slicer value before conversion.
+ * @return Valid colors keyed by their original one-based positions.
+ */
+//------------------------------------------------------------------------------
 Palette readPalette(const QString &aValue)
 {
    Palette tColors;
@@ -393,9 +530,15 @@ Palette readPalette(const QString &aValue)
    return tColors;
 }
 
-//----------------------------------------------------------------------------
-/** @brief Extend or trim nozzle diameters to the physical rack size. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Extend or trim nozzle diameters to the physical rack size.
+ *
+ * @param aValue Slicer value before conversion.
+ * @param aCount Number of physical slots.
+ * @return Comma-separated diameters for the requested number of tools.
+ */
+//------------------------------------------------------------------------------
 QString nozzleList(const QString &aValue, int aCount)
 {
    QStringList tSizes = aValue.split(',');
@@ -410,9 +553,17 @@ QString nozzleList(const QString &aValue, int aCount)
    return tSizes.mid(0, aCount).join(',');
 }
 
-//----------------------------------------------------------------------------
-/** @brief Record and translate positive feature tool assignments. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Record and translate positive feature tool assignments.
+ *
+ * @param aLine Configuration line updated when rewriting.
+ * @param aMatch Captures containing the setting prefix and old tool.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 void mapFeature(QString &aLine, const QRegularExpressionMatch &aMatch, Project &aProject, const Mapping *aMap)
 {
    bool tOk = false;
@@ -428,9 +579,18 @@ void mapFeature(QString &aLine, const QRegularExpressionMatch &aMatch, Project &
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Supply omitted nozzle and filament lists for the output rack. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Supply omitted nozzle and filament lists for the output rack.
+ *
+ * @param aLines Output configuration lines.
+ * @param aHex Uppercase swatches in printer order.
+ * @param aRack Physical slot colors indexed from one.
+ * @param aMixing True when the output includes virtual tools.
+ * @param aNozzles True if nozzle diameters were already emitted.
+ * @param aFound True if the filament color list was present.
+ */
+//------------------------------------------------------------------------------
 void appendMissingSettings(QStringList &aLines, const QStringList &aHex, const Palette *aRack, bool aMixing,
                            bool aNozzles, bool aFound)
 {
@@ -449,7 +609,19 @@ void appendMissingSettings(QStringList &aLines, const QStringList &aHex, const P
    }
 }
 
-/** Read both lists independently so line order cannot affect the displayed swatches. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Read both lists independently so line order cannot affect the displayed swatches.
+ *
+ * @param aData Uncompressed archive member bytes.
+ * @param aProject Project receiving extracted metadata and tool references.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @param aRack Physical slot colors indexed from one.
+ * @param aMixing True when the output includes virtual tools.
+ * @return Configuration bytes for the requested rack, or unchanged input during inspection.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *aMap, const Palette *aRack, bool aMixing)
 {
    QStringList tLines = QString::fromUtf8(aData).split('\n');
@@ -515,7 +687,15 @@ QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *a
    return aRack ? tLines.join("\n").toUtf8() : aData;
 }
 
-/** Verify the saved identity independently of the original project. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Verify the saved identity independently of the original project.
+ *
+ * @param aSaved Project reopened from the temporary archive.
+ * @param aTarget Export printer and nozzle preset ID, empty to retain the file setting.
+ * @throws std::runtime_error If the exported machine identity differs from the requested preset.
+ */
+//------------------------------------------------------------------------------
 void verifyPrinter(const Project &aSaved, const QString &aTarget)
 {
    if (aTarget.isEmpty())
@@ -530,9 +710,20 @@ void verifyPrinter(const Project &aSaved, const QString &aTarget)
 
 struct ArchivePass
 {
-   //----------------------------------------------------------------------------
-   /** @brief Bind the options for a single archive operation. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Bind the options for a single archive operation.
+    *
+    * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+    * @param aRack Physical slot colors indexed from one.
+    * @param aPreview True to prepare geometry for the interactive view.
+    * @param aEdits Overrides keyed by one-based XML paint leaf.
+    * @param aProgress Optional progress receiver.
+    * @param aMixes Virtual recipes in output slot order.
+    * @param aTarget Export printer and nozzle preset ID, empty to retain the file setting.
+    * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+    */
+   //------------------------------------------------------------------------------
    ArchivePass(const Mapping *aMap, const Palette *aRack, bool aPreview, const PartEdits &aEdits,
                LoadProgress *aProgress, const QJsonArray &aMixes, const QString &aTarget,
                const OpticalWeights &aWeights)
@@ -551,6 +742,8 @@ struct ArchivePass
    const QString mMixPath = "Metadata/Prusa_Slicer_full_spectrum.json";
    QByteArray mRecipes;
    Project mProject;
+   // libzip borrows these bytes until close or discard. Keep the buffers and
+   // callback state above mZip so reverse destruction releases the archive first.
    QList<QByteArray> mBuffers;
 #if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 3)
    ArchiveProgress mArchive;
@@ -565,9 +758,14 @@ struct ArchivePass
    qint64 mBudget = 1024LL * 1024 * 1024;
    qint64 mTotal = 0, mRead = 0;
    bool mSinglePreview = false;
-   //----------------------------------------------------------------------------
-   /** @brief Check entry sizes and compute the decompression budget. */
-   //----------------------------------------------------------------------------
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Check entry sizes and compute the decompression budget.
+    *
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void inspect()
    {
       // Inspect headers first so decompression progress is weighted by bytes.
@@ -598,9 +796,18 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Read one entry in bounded chunks and check its declared length. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Read one entry in bounded chunks and check its declared length.
+    *
+    * @param aIndex Index in the open ZIP archive.
+    * @param aStat Validated header including expected byte length.
+    * @param aName Lowercase archive member path.
+    * @param aPass Progress range for archive traversal.
+    * @return Uncompressed member bytes.
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    QByteArray unpack(zip_int64_t aIndex, const zip_stat_t &aStat, const QString &aName, ProgressRange &aPass)
    {
       QByteArray tData(int(aStat.size), Qt::Uninitialized);
@@ -625,9 +832,15 @@ struct ArchivePass
       return tData;
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Declare the JSON content type when adding ColorMix data. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Declare the JSON content type when adding ColorMix data.
+    *
+    * @param aData Uncompressed archive member bytes.
+    * @return Manifest XML with JSON declared, preserving input bytes if already declared.
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    QByteArray manifest(const QByteArray &aData) const
    {
       QByteArray tNew;
@@ -662,9 +875,15 @@ struct ArchivePass
       Recipes,
       Other
    };
-   //----------------------------------------------------------------------------
-   /** @brief Classify members that participate in project conversion. */
-   //----------------------------------------------------------------------------
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Classify members that participate in project conversion.
+    *
+    * @param aName Lowercase archive member path.
+    * @return Processing route, or Other for a member to leave untouched.
+    */
+   //------------------------------------------------------------------------------
    Member classify(const QString &aName) const
    {
       if (aName.endsWith(".model"))
@@ -690,9 +909,17 @@ struct ArchivePass
       return Member::Other;
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Route a supported archive member to its parser. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Route a supported archive member to its parser.
+    *
+    * @param aData Uncompressed archive member bytes.
+    * @param aMember Processing route selected from the archive path.
+    * @param aPass Progress range for archive traversal.
+    * @return Replacement bytes for a rewritten entry. Inspection may produce no bytes.
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    QByteArray transform(const QByteArray &aData, Member aMember, ProgressRange &aPass)
    {
       QByteArray tNew;
@@ -740,9 +967,15 @@ struct ArchivePass
       return tNew;
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Validate one archive member and retain replacement bytes until close. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Validate one archive member and retain replacement bytes until close.
+    *
+    * @param aIndex Zero-based entry index.
+    * @param aPass Progress range for archive traversal.
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void visit(zip_int64_t aIndex, ProgressRange &aPass)
    {
       zip_stat_t tStat;
@@ -776,9 +1009,13 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Build the single mesh preview with a metadata fallback. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Build the single mesh preview with a metadata fallback.
+    *
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void preview()
    {
       if (mSinglePreview)
@@ -807,9 +1044,13 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Merge project palettes and decode the original recipes. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Merge project palettes and decode the original recipes.
+    *
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void applySettings()
    {
       require(mModel && !mProject.mUsed.isEmpty(),
@@ -834,9 +1075,13 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Add requested recipes and missing printer settings. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Add requested recipes and missing printer settings.
+    *
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void writeMetadata()
    {
       if (mMap && (!mMixes.isEmpty() || !mTarget.isEmpty()))
@@ -866,9 +1111,13 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Finish compression and propagate progress callback errors. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Finish compression and propagate progress callback errors.
+    *
+    * @throws std::runtime_error If libzip cannot finish the temporary copy.
+    */
+   //------------------------------------------------------------------------------
    void finalize()
    {
       if (mMap)
@@ -896,9 +1145,15 @@ struct ArchivePass
       }
    }
 
-   //----------------------------------------------------------------------------
-   /** @brief Process converted or native project data in archive order. */
-   //----------------------------------------------------------------------------
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Process converted or native project data in archive order.
+    *
+    * @param aPath Filesystem path of the working archive.
+    * @param aPlate Build plate ID, negative for discovery or zero for the default.
+    * @throws std::runtime_error If archive processing or validation fails.
+    */
+   //------------------------------------------------------------------------------
    void run(const QString &aPath, int aPlate)
    {
       mZip.reset(zip_open(aPath.toUtf8().constData(), mMap ? 0 : ZIP_RDONLY, nullptr));
@@ -919,6 +1174,8 @@ struct ArchivePass
          return;
       }
       inspect();
+      // A single mesh can be decoded together with its volume settings once
+      // both entries have arrived. ZIP member order is arbitrary.
       mSinglePreview = mPreview && mMeshes == 1 && !mMap;
       ProgressRange tPass(mProgress, 0, mMap ? 80 : (mSinglePreview ? 100 : 97));
       for (zip_int64_t tI = 0; tI < zip_get_num_entries(mZip.get(), 0); ++tI)
@@ -933,7 +1190,24 @@ struct ArchivePass
    }
 };
 
-/** Keep replacement buffers alive until libzip has finished writing the copy. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect or rewrite a working archive while retaining replacement buffers through zip_close.
+ *
+ * @param aPath Filesystem path of the working archive.
+ * @param aMap Source-to-destination lookup, null when only inspecting the archive.
+ * @param aRack Physical slot colors indexed from one.
+ * @param aPreview True to prepare geometry for the interactive view.
+ * @param aEdits Overrides keyed by one-based XML paint leaf.
+ * @param aProgress Optional progress receiver.
+ * @param aPlate Build plate ID, negative for discovery or zero for the default.
+ * @param aMixes Virtual recipes in output slot order.
+ * @param aTarget Export printer and nozzle preset ID, empty to retain the file setting.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ * @return Project populated from the input entries and their tool references.
+ * @throws std::runtime_error If archive processing or validation fails.
+ */
+//------------------------------------------------------------------------------
 Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palette *aRack = nullptr,
                 bool aPreview = false, const PartEdits &aEdits = PartEdits(), LoadProgress *aProgress = nullptr,
                 int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
@@ -994,9 +1268,19 @@ QString Project::suggestedName() const
    const QString tSuffix = mMultiplePlates && mPlate ? QString("_plate%1").arg(mPlate) : QString();
    return tInfo.dir().filePath(tInfo.completeBaseName() + tSuffix + "_mapped.3mf");
 }
-//----------------------------------------------------------------------------
-/** @brief Fingerprint the source while making the temporary copy. */
-//----------------------------------------------------------------------------
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Fingerprint the source while making the temporary copy.
+ *
+ * @param aDir Temporary directory holding the working file.
+ * @param aCopy Path to the temporary 3MF working copy.
+ * @param aPath Original project filename.
+ * @param aDigest SHA-256 recorded at load time.
+ * @param aProgress Optional progress receiver.
+ * @throws std::runtime_error If copying fails or the input changed since opening.
+ */
+//------------------------------------------------------------------------------
 static void copyOriginal(const QTemporaryDir &aDir, const QString &aCopy, const QString &aPath,
                          const QByteArray &aDigest, LoadProgress *aProgress)
 {
@@ -1023,9 +1307,16 @@ static void copyOriginal(const QTemporaryDir &aDir, const QString &aCopy, const 
    require(tHash.result() == aDigest, "The input changed. Reopen it before mapping.");
 }
 
-//----------------------------------------------------------------------------
-/** @brief Commit only after copying the verified archive. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Commit only after copying the verified archive.
+ *
+ * @param aCopy Path to the temporary 3MF working copy.
+ * @param aOutput Destination filename selected in Save As.
+ * @param aProgress Optional progress receiver.
+ * @throws std::runtime_error If copying or atomic replacement fails.
+ */
+//------------------------------------------------------------------------------
 static void commitCopy(const QString &aCopy, const QString &aOutput, LoadProgress *aProgress)
 {
    QFile tIn(aCopy);
@@ -1049,9 +1340,20 @@ static void commitCopy(const QString &aCopy, const QString &aOutput, LoadProgres
    require(tIn.error() == QFile::NoError && tOut.commit(), "Could not commit output.");
 }
 
-//----------------------------------------------------------------------------
-/** @brief Compare converted geometry and every saved paint assignment. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Compare converted geometry and every saved paint assignment.
+ *
+ * @param aOriginal Original project supplying the preview geometry.
+ * @param aResult Reopened output archive.
+ * @param aRack Physical slot colors indexed from one.
+ * @param aCount Expected number of physical and virtual tools.
+ * @param aEdits Overrides keyed by one-based XML paint leaf.
+ * @param aMap Final source-to-destination assignments.
+ * @param aVerification Progress range used for the verification pass.
+ * @throws std::runtime_error If the saved geometry or assignments disagree with the preview.
+ */
+//------------------------------------------------------------------------------
 static void verifyFaces(const Project &aOriginal, const Project &aResult, const Palette &aRack, int aCount,
                         const PartEdits &aEdits, const Mapping &aMap, ProgressRange &aVerification)
 {
@@ -1136,6 +1438,9 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
    tVerification.report(0);
    const QJsonArray tExpectedMixes =
        ColorMix::encode(aRack, aMixes, mOutputWeights).value("virtual_extruders").toArray();
+   // A tool set proves that the right IDs exist, but swapping two parts
+   // would leave that set unchanged. Local edits and converted geometry
+   // therefore require the face-by-face verification path.
    if (aEdits.isEmpty() && !needsConversion())
    {
       const Project tResult = process(tCopy, nullptr, nullptr, false, PartEdits(), &tVerification);

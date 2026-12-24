@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ProjectWorker.cpp */
+/**
+ * @file ProjectWorker.cpp
+ * @brief Run archive I/O against a private document snapshot.
+ *
+ * The GUI prepares the inputs in begin(). The worker checks cancellation at progress callbacks and
+ * records a distinct stopped state. A late click after a successful save must not be reported as a
+ * canceled write. Read the result only after joining the thread.
+ */
 
 #include "ProjectWorker.hpp"
 
@@ -44,6 +51,8 @@ QString ProjectWorker::error() const
 
 void ProjectWorker::report(int aPercent, const QString &aStage)
 {
+   // Check before suppressing duplicate progress. A long pass can spend many
+   // callbacks at one percentage and still needs to respond to Cancel.
    if (isInterruptionRequested())
    {
       throw Canceled();

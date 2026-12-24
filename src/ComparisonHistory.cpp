@@ -1,6 +1,16 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ComparisonHistory.cpp */
+/**
+ * @file ComparisonHistory.cpp
+ * @brief Keep printer configuration, colors and assignments undoable.
+ *
+ * A rack resize can move the first virtual tool number. ConfigurationCommand captures related settings
+ * together so observers never see a new rack paired with old recipe indices. PartCommand stores ranges
+ * of changed leaf IDs instead of copying the mesh.
+ *
+ * QUndoStack calls redo() when a command is pushed. Construct the before and after values first and
+ * let the command apply the edit once.
+ */
 
 #include "Comparison.hpp"
 #include <algorithm>
@@ -23,6 +33,13 @@ class Comparison::ConfigurationCommand : public QUndoCommand
    Comparison &mView;
    State mBefore, mAfter;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the command's value and notify observers after the update.
+    *
+    * @param aState Snapshot to restore.
+    */
+   //------------------------------------------------------------------------------
    void apply(const State &aState)
    {
       mView.selectTool(0, false);
@@ -39,6 +56,17 @@ class Comparison::ConfigurationCommand : public QUndoCommand
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Capture both configurations and reconcile references if the rack size changes.
+    *
+    * @param aView Comparison widget whose undo stack owns this command.
+    * @param aSource New editable source colors.
+    * @param aRack Physical slot colors indexed from one.
+    * @param aProfiles New printer collection and active index.
+    * @param aMixes Virtual recipes in output slot order.
+    */
+   //------------------------------------------------------------------------------
    ConfigurationCommand(Comparison &aView, const Palette &aSource, const Palette &aRack,
                         const PrinterProfiles &aProfiles, const QJsonArray &aMixes)
        : QUndoCommand("colors and printer tools"), mView(aView),
@@ -67,18 +95,39 @@ public:
       }
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Store the matching policy to restore on redo.
+    *
+    * @param aMode Policy for accepting virtual destinations.
+    */
+   //------------------------------------------------------------------------------
    void setMode(ColorMix::Mode aMode)
    {
       mAfter.mMode = aMode;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Replace the proposed assignments and leaf overrides before pushing the command.
+    *
+    * @param aPlan Completed assignments and part overrides for redo.
+    */
+   //------------------------------------------------------------------------------
    void setPlan(const ColorMix::Plan &aPlan)
    {
       mAfter.mMap = aPlan.mMap;
       mAfter.mEdits = aPlan.mEdits;
    }
 
-   /** Keep V1 on V1 when the number of physical slots changes. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Keep V1 on V1 when the number of physical slots changes.
+    *
+    * @param aTool One-based physical or virtual destination.
+    * @return Rebased destination number, or zero if that slot disappeared.
+    */
+   //------------------------------------------------------------------------------
    int translate(int aTool) const
    {
       const int tVirtual = aTool - mBefore.mRack.size();
@@ -88,10 +137,22 @@ public:
       }
       return aTool <= mAfter.mRack.size() ? aTool : 0;
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the state captured before this edit.
+    */
+   //------------------------------------------------------------------------------
    void undo() override
    {
       apply(mBefore);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Apply the recorded result without rerunning the original user action.
+    */
+   //------------------------------------------------------------------------------
    void redo() override
    {
       apply(mAfter);
@@ -175,7 +236,15 @@ bool Comparison::resetMapping(const Project &aProject)
    return true;
 }
 
-/** Mask disabled spools for Auto-match while keeping absolute slot numbers. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Mask disabled spools for Auto-match while keeping absolute slot numbers.
+ *
+ * @param aColors Colors currently loaded in the printer.
+ * @param aProfiles Active profile and per-slot participation settings.
+ * @return Physical colors eligible for automatic matching.
+ */
+//------------------------------------------------------------------------------
 static Palette matchingRack(const Palette &aColors, const PrinterProfiles &aProfiles)
 {
    Palette tColors = aColors;
@@ -261,6 +330,13 @@ class Comparison::ColorCommand : public QUndoCommand
    const bool mPrinter;
    const QColor mBefore, mAfter;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the command's value and notify observers after the update.
+    *
+    * @param aColor RGB color to compare.
+    */
+   //------------------------------------------------------------------------------
    void apply(const QColor &aColor)
    {
       Palette &tPalette = mPrinter ? mView.mRack : mView.mSource;
@@ -275,15 +351,38 @@ class Comparison::ColorCommand : public QUndoCommand
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Retain both swatches so undo does not reopen the color picker.
+    *
+    * @param aView Comparison widget whose undo stack owns this command.
+    * @param aTool Tool number in the edited palette.
+    * @param aPrinter True for the physical rack, false for the source palette.
+    * @param aOld Previous value.
+    * @param aNew Replacement value.
+    */
+   //------------------------------------------------------------------------------
    ColorCommand(Comparison &aView, int aTool, bool aPrinter, const QColor &aOld, const QColor &aNew)
        : QUndoCommand(QString(aPrinter ? "printer tool %1 color change" : "source tool %1 color change").arg(aTool)),
          mView(aView), mTool(aTool), mPrinter(aPrinter), mBefore(aOld), mAfter(aNew)
    {
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the state captured before this edit.
+    */
+   //------------------------------------------------------------------------------
    void undo() override
    {
       apply(mBefore);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Apply the recorded result without rerunning the original user action.
+    */
+   //------------------------------------------------------------------------------
    void redo() override
    {
       apply(mAfter);
@@ -337,6 +436,13 @@ class Comparison::MappingCommand : public QUndoCommand
    const Mapping mBefore;
    const Mapping mAfter;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the command's value and notify observers after the update.
+    *
+    * @param aMap Complete whole-tool mapping to restore.
+    */
+   //------------------------------------------------------------------------------
    void apply(const Mapping &aMap)
    {
       mView.mMap = aMap;
@@ -346,15 +452,35 @@ class Comparison::MappingCommand : public QUndoCommand
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Record a complete change to the source mapping.
+    *
+    * @param aView Comparison widget whose undo stack owns this command.
+    * @param aNew Replacement source-to-destination table.
+    * @param aDescription Text shown in the undo menu.
+    */
+   //------------------------------------------------------------------------------
    MappingCommand(Comparison &aView, const Mapping &aNew, const QString &aDescription)
        : QUndoCommand(aDescription), mView(aView), mBefore(aView.mMap), mAfter(aNew)
    {
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the state captured before this edit.
+    */
+   //------------------------------------------------------------------------------
    void undo() override
    {
       apply(mBefore);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Apply the recorded result without rerunning the original user action.
+    */
+   //------------------------------------------------------------------------------
    void redo() override
    {
       apply(mAfter);
@@ -381,6 +507,13 @@ class Comparison::PartCommand : public QUndoCommand
    Comparison &mView;
    QVector<Range> mRanges;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the command's value and notify observers after the update.
+    *
+    * @param aForward True for redo or false for undo.
+    */
+   //------------------------------------------------------------------------------
    void apply(bool aForward)
    {
       for (const Range &tRange : mRanges)
@@ -402,6 +535,14 @@ class Comparison::PartCommand : public QUndoCommand
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Capture only the leaf ranges whose effective overrides change.
+    *
+    * @param aView Comparison widget whose undo stack owns this command.
+    * @param aTarget New destination, or zero to remove overrides.
+    */
+   //------------------------------------------------------------------------------
    explicit PartCommand(Comparison &aView, int aTarget) : mView(aView)
    {
       setText(aTarget ? QString("part assignment to T%1").arg(aTarget) : QString("reset of all part assignments"));
@@ -413,11 +554,15 @@ public:
          }
          const Face &tF = aView.mScene.mFaces.at(tI);
          const int tOld = aView.mEdits.value(tF.mLeaf);
+         // An assignment equal to the whole-tool mapping removes the override.
+         // This lets the part follow later whole-tool edits again.
          const int tNew = aTarget == aView.mMap.value(tF.mTool) ? 0 : aTarget;
          if (tOld == tNew)
          {
             continue;
          }
+         // Contiguous IDs can share an undo record only when both the old and
+         // new overrides agree. A common destination alone loses undo information.
          if (!mRanges.isEmpty() && mRanges.last().mLast + 1 == tF.mLeaf && mRanges.last().mBefore == tOld &&
              mRanges.last().mAfter == tNew)
          {
@@ -430,14 +575,33 @@ public:
       }
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Check whether any ranges would change.
+    *
+    * @return True if the command can be discarded.
+    */
+   //------------------------------------------------------------------------------
    bool empty() const
    {
       return mRanges.isEmpty();
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the state captured before this edit.
+    */
+   //------------------------------------------------------------------------------
    void undo() override
    {
       apply(false);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Apply the recorded result without rerunning the original user action.
+    */
+   //------------------------------------------------------------------------------
    void redo() override
    {
       apply(true);

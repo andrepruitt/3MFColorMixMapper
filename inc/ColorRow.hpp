@@ -19,50 +19,74 @@ class ColorRow : public QWidget
    QString mLabel;
    QPushButton *mRevert;
 
+   //------------------------------------------------------------------------------
    /**
-    * Open the color chooser and stage an accepted RGB value.
+    * @brief Open the color chooser and stage an accepted RGB value.
     */
+   //------------------------------------------------------------------------------
    void pick();
 
+   //------------------------------------------------------------------------------
    /**
-    * Update the displayed swatch and validation feedback.
+    * @brief Update the displayed swatch and validation feedback.
     */
+   //------------------------------------------------------------------------------
    void refresh();
 
+   //------------------------------------------------------------------------------
    /**
-    * Restore the last loaded color, including an unknown value.
+    * @brief Restore the last loaded color, including an unknown value.
     */
+   //------------------------------------------------------------------------------
    void restore();
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize ColorRow for one editable RGB value.
+    * @brief Initialize ColorRow for one editable RGB value.
+    *
     * @param aLabel Tool label.
     * @param aColor Filament RGB value.
     * @param aInitial Reset color.
     * @param aSource Source color flag.
     */
+   //------------------------------------------------------------------------------
    ColorRow(const QString &aLabel, const QColor &aColor, const QColor &aInitial, bool aSource = false);
 
+   //------------------------------------------------------------------------------
    /**
-    * Set the value and reset point for this row.
+    * @brief Set the value and reset point for this row.
+    *
     * @param aColor Filament RGB value.
     */
+   //------------------------------------------------------------------------------
    void load(const QColor &aColor);
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the current editor text without accepting the dialog.
+    *
     * @return Parsed RGB value, or an invalid color for unrecognized text.
     */
+   //------------------------------------------------------------------------------
    QColor color() const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Check the edited color before copying it to the palette.
+    *
     * @return True when the supplied color data meets the editor constraints.
     */
+   //------------------------------------------------------------------------------
    bool valid() const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Validate the row and give the user a chance to correct invalid input.
+    *
     * @return True if the value can be applied without a correction prompt.
     */
+   //------------------------------------------------------------------------------
    bool check();
 };
 } // namespace ColorMapper

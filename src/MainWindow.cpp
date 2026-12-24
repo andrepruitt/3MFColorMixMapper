@@ -13,11 +13,27 @@ namespace
 class ProjectFileFilter final : public QSortFilterProxyModel
 {
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Keep the project filter alive for the file dialog's lifetime.
+    *
+    * @param aParent Owning Qt object.
+    */
+   //------------------------------------------------------------------------------
    explicit ProjectFileFilter(QObject *aParent) : QSortFilterProxyModel(aParent)
    {
    }
 
 protected:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Keep directories navigable while hiding unrelated files.
+    *
+    * @param aRow Zero-based model row.
+    * @param aParent Parent directory in the source model.
+    * @return True for a visible directory or 3MF candidate.
+    */
+   //------------------------------------------------------------------------------
    bool filterAcceptsRow(int aRow, const QModelIndex &aParent) const override
    {
       const QFileSystemModel *tFiles = qobject_cast<const QFileSystemModel *>(sourceModel());
@@ -31,7 +47,13 @@ protected:
    }
 };
 
-/** Apply the same row filter to the list and detail views of both dialogs. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Apply the same row filter to the list and detail views of both dialogs.
+ *
+ * @param aDialog Open or Save As dialog to configure.
+ */
+//------------------------------------------------------------------------------
 void filterProjectFiles(QFileDialog &aDialog)
 {
    aDialog.setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);

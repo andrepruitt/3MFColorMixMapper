@@ -53,6 +53,11 @@ struct Binding
    EGLSurface mDraw = eglGetCurrentSurface(EGL_DRAW);
    EGLSurface mRead = eglGetCurrentSurface(EGL_READ);
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the previous context binding when the offscreen pass ends.
+    */
+   //------------------------------------------------------------------------------
    ~Binding()
    {
       const EGLDisplay tActive = eglGetCurrentDisplay();
@@ -68,6 +73,16 @@ struct Binding
    }
 };
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Compile and attach one stage to the offscreen shader program.
+ *
+ * @param aProgram Program receiving the compiled shader.
+ * @param aType OpenGL shader stage.
+ * @param aSource GLSL source text.
+ * @return True when the stage was compiled and attached.
+ */
+//------------------------------------------------------------------------------
 bool attachShader(GLuint aProgram, GLenum aType, const char *aSource)
 {
    const GLuint tShader = glCreateShader(aType);
@@ -106,6 +121,11 @@ struct OpenGLPreview::State
    QSize mSize;
    bool mUploaded = false;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Release graphics resources with the offscreen context active.
+    */
+   //------------------------------------------------------------------------------
    ~State()
    {
       // Destroying this unshared context releases its buffers and shaders.
@@ -120,6 +140,13 @@ struct OpenGLPreview::State
       }
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Make the offscreen surface current for this render pass.
+    *
+    * @return True if the context can be used.
+    */
+   //------------------------------------------------------------------------------
    bool activate()
    {
       if (!eglBindAPI(EGL_OPENGL_API))
@@ -159,6 +186,13 @@ struct OpenGLPreview::State
       return mContext != EGL_NO_CONTEXT && eglMakeCurrent(mDisplay, mSurface, mSurface, mContext);
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Create the offscreen rendering pipeline.
+    *
+    * @return True when the backend is ready for a mesh.
+    */
+   //------------------------------------------------------------------------------
    bool initialize()
    {
       const GLubyte *tName = glGetString(GL_RENDERER);
@@ -214,7 +248,14 @@ struct OpenGLPreview::State
       return mCamera >= 0 && glGetError() == GL_NO_ERROR;
    }
 
-   /** Stream directly into mapped storage once per scene. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Cache scene geometry in GPU memory.
+    *
+    * @param aFaces Triangles in scene order.
+    * @return True on successful upload.
+    */
+   //------------------------------------------------------------------------------
    bool upload(const QVector<Face> &aFaces)
    {
       const GLsizeiptr tBytes = GLsizeiptr(aFaces.size()) * 9 * sizeof(float);
@@ -241,6 +282,14 @@ struct OpenGLPreview::State
       return mUploaded;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Prepare depth and face buffers for the current viewport.
+    *
+    * @param aSize Render target dimensions in pixels.
+    * @return True when the requested dimensions are available.
+    */
+   //------------------------------------------------------------------------------
    bool resize(const QSize &aSize)
    {
       if (mSize == aSize)
@@ -262,6 +311,16 @@ struct OpenGLPreview::State
       return true;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Draw the visibility pass and copy the packed result to the CPU.
+    *
+    * @param aCamera Projection and lighting data for this frame.
+    * @param aCount Number of triangles.
+    * @param aPixels Output buffer for packed face IDs and brightness.
+    * @return True when the output is ready for recoloring.
+    */
+   //------------------------------------------------------------------------------
    bool render(const float *aCamera, GLsizei aCount, quint32 *aPixels)
    {
       const GLuint tClear[4] = {};

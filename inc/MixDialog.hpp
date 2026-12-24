@@ -27,45 +27,65 @@ class MixDialog : public QDialog
    QPushButton *mAdd, *mRemove, *mApply;
    bool mLoading = false;
 
+   //------------------------------------------------------------------------------
    /**
-    * Add an editable two-spool blend to the draft.
+    * @brief Add an editable two-spool blend to the draft.
     */
+   //------------------------------------------------------------------------------
    void appendMix();
 
+   //------------------------------------------------------------------------------
    /**
-    * Remove the final virtual slot without shifting earlier IDs.
+    * @brief Remove the final virtual slot without shifting earlier IDs.
     */
+   //------------------------------------------------------------------------------
    void removeLast();
 
+   //------------------------------------------------------------------------------
    /**
-    * Load a recipe into the component editors.
+    * @brief Load a recipe into the component editors.
+    *
     * @param aIndex Zero-based selection index.
     */
+   //------------------------------------------------------------------------------
    void showMix(int aIndex);
 
+   //------------------------------------------------------------------------------
    /**
-    * Rebuild the selected recipe after component edits.
+    * @brief Rebuild the selected recipe after component edits.
     */
+   //------------------------------------------------------------------------------
    void updateRecipe();
 
+   //------------------------------------------------------------------------------
    /**
-    * Update blend feedback and recipe editing controls.
+    * @brief Update blend feedback and recipe editing controls.
     */
+   //------------------------------------------------------------------------------
    void refresh();
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize MixDialog for editing virtual filaments.
+    * @brief Initialize MixDialog for editing virtual filaments.
+    *
     * @param aParent Owning Qt widget.
     * @param aRack Physical slot colors.
     * @param aRecipes Initial blend definitions.
+    * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+    * @param aHeight Nominal layer height in millimeters.
     */
+   //------------------------------------------------------------------------------
    MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes,
              const OpticalWeights &aWeights = OpticalWeights(), double aHeight = 0);
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the recipes staged by the virtual tool editor.
+    *
     * @return Staged virtual colors in printer order.
     */
+   //------------------------------------------------------------------------------
    QJsonArray recipes() const;
 };
 } // namespace ColorMapper

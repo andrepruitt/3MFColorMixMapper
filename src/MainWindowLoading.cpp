@@ -1,6 +1,16 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowLoading.cpp */
+/**
+ * @file MainWindowLoading.cpp
+ * @brief Coordinate worker completion, plate selection and the first preview frame.
+ *
+ * Opening a multi-plate file can require two worker passes. The worker can first return an inventory for
+ * plate selection. A second pass reads the selected plate. The saved digest prevents applying an old
+ * inventory to a changed file.
+ *
+ * The GUI owns the final rendering step. finishOperation() can install a scene while the progress
+ * display is still active. finishPreview() closes that interval after painting.
+ */
 
 #include "MainWindow.hpp"
 
@@ -249,6 +259,8 @@ void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
 
 void MainWindow::finishOperation()
 {
+   // The finished signal schedules this slot. Join before moving the snapshot
+   // so the worker no longer owns any state used by the preview.
    mWorker.wait();
    Project tLoaded = mWorker.takeResult();
    QString tError = mWorker.error();
@@ -294,6 +306,8 @@ void MainWindow::finishOperation()
 
 void MainWindow::finishPreview()
 {
+   // A camera repaint can also reach this slot. Only the first frame of an
+   // outstanding load may complete the operation and dismiss progress.
    if (!mWaitingForPreview)
    {
       return;

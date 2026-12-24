@@ -15,6 +15,15 @@ namespace
 struct Edge
 {
    QVector3D mA, mB;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Canonicalize the endpoint order so adjacent triangles can share a key.
+    *
+    * @param aStart First endpoint in world coordinates.
+    * @param aEnd Second endpoint in world coordinates.
+    */
+   //------------------------------------------------------------------------------
    Edge(QVector3D aStart, QVector3D aEnd) : mA(aStart), mB(aEnd)
    {
       for (int tK = 0; tK < 3; ++tK)
@@ -29,6 +38,15 @@ struct Edge
          }
       }
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Compare canonical endpoints for exact edge identity.
+    *
+    * @param aE Other edge key.
+    * @return True if the two edges have identical endpoints.
+    */
+   //------------------------------------------------------------------------------
    bool operator==(const Edge &aE) const
    {
       return mA == aE.mA && mB == aE.mB;
@@ -36,6 +54,14 @@ struct Edge
 };
 struct EdgeHash
 {
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Hash the canonical endpoints for the connectivity lookup.
+    *
+    * @param aE Canonical edge key.
+    * @return Hash value of the edge.
+    */
+   //------------------------------------------------------------------------------
    size_t operator()(const Edge &aE) const
    {
       size_t tH = 0;
@@ -47,6 +73,16 @@ struct EdgeHash
       return tH;
    }
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Follow component parents and shorten future lookups.
+ *
+ * @param aParent Disjoint-set links, updated during the search.
+ * @param aI Starting face index.
+ * @return Representative face index.
+ */
+//------------------------------------------------------------------------------
 int root(QVector<int> &aParent, int aI)
 {
    while (aParent[aI] != aI)
@@ -64,6 +100,8 @@ QBitArray PartIndex::select(const Scene &aScene, int aFace)
    if (aFace >= 0 && aFace < tFaces.size())
    {
       const Face &tSeed = tFaces.at(aFace);
+      // A leaf override is written once to the shared mesh. Reject an ambiguous
+      // pick here so a local edit cannot silently recolor every instance.
       int tCopies = 0;
       for (const Face &tF : tFaces)
       {
@@ -84,6 +122,8 @@ QBitArray PartIndex::select(const Scene &aScene, int aFace)
             for (int tI = 0; tI < tFaces.size(); ++tI)
             {
                const Face &tF = tFaces.at(tI);
+               // An edge on a tool or volume boundary must not join the regions, even
+               // when both triangles happen to display the same mapped RGB value.
                if (tF.mTool != tSeed.mTool || tF.mVolume != tSeed.mVolume)
                {
                   continue;

@@ -19,22 +19,33 @@ public:
 
 protected:
    // A blocked index change on undo must still show the current item's recipe.
+
+   //------------------------------------------------------------------------------
    /**
+    * @brief Handle destination control events and delegate unhandled events to Qt.
+    *
     * @param aEvent Qt event being processed.
     * @return True when the control handles the event.
     */
+   //------------------------------------------------------------------------------
    bool event(QEvent *aEvent) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Handle wheel input without changing tool assignments.
+    * @brief Handle wheel input without changing tool assignments.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void wheelEvent(QWheelEvent *aEvent) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Keep a visible affordance even with platform styles that omit the arrow.
+    * @brief Keep a visible affordance even with platform styles that omit the arrow.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void paintEvent(QPaintEvent *aEvent) override;
 };
 } // namespace Studio

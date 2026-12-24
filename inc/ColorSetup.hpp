@@ -40,73 +40,111 @@ class ColorSetup : public QDialog
    QLineEdit *mSearch;
    QPushButton *mDelete;
 
-   /** Switch only the printer column. The current 3MF edits stay in place. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Switch only the printer column. The current 3MF edits stay in place.
+    */
+   //------------------------------------------------------------------------------
    void showPrinter();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Validate visible spools before leaving the current printer.
+    *
     * @return True if all visible slot edits were copied into the draft profile.
     */
+   //------------------------------------------------------------------------------
    bool capture();
 
+   //------------------------------------------------------------------------------
    /**
-    * Display the selected printer and its stored slot colors.
+    * @brief Display the selected printer and its stored slot colors.
+    *
     * @param aIndex Zero-based selection index.
     */
+   //------------------------------------------------------------------------------
    void loadPrinter(int aIndex);
 
+   //------------------------------------------------------------------------------
    /**
-    * Keep list indices stable. A search must never change the active profile.
+    * @brief Keep list indices stable. A search must never change the active profile.
+    *
     * @param aSearch Printer search text.
     */
+   //------------------------------------------------------------------------------
    void filterPresets(const QString &aSearch);
 
+   //------------------------------------------------------------------------------
    /**
-    * Adjust the slot count for the selected printer model.
+    * @brief Adjust the slot count for the selected printer model.
+    *
     * @param aIndex Zero-based selection index.
     */
+   //------------------------------------------------------------------------------
    void choosePreset(int aIndex);
 
+   //------------------------------------------------------------------------------
    /**
-    * Prompt for a unique name and copy the edited printer.
+    * @brief Prompt for a unique name and copy the edited printer.
     */
+   //------------------------------------------------------------------------------
    void saveAs();
+
+   //------------------------------------------------------------------------------
    /**
-    * Rename the current draft without changing the other printers.
+    * @brief Rename the current draft without changing the other printers.
     */
+   //------------------------------------------------------------------------------
    void renamePrinter();
 
+   //------------------------------------------------------------------------------
    /**
-    * Stage a name change or a new copy after validating the name.
+    * @brief Stage a name change or a new copy after validating the name.
+    *
     * @param aCopy Whether to preserve the existing profile.
     */
+   //------------------------------------------------------------------------------
    void namePrinter(bool aCopy);
 
+   //------------------------------------------------------------------------------
    /**
-    * Ask before removing a printer and keep at least one profile.
+    * @brief Ask before removing a printer and keep at least one profile.
     */
+   //------------------------------------------------------------------------------
    void deletePrinter();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Build one scrollable group of color editors.
+    *
     * @param aBody Column contents.
     * @param aCaption Column heading.
     * @return Layout for one scrollable palette.
     */
+   //------------------------------------------------------------------------------
    static QVBoxLayout *column(QHBoxLayout *aBody, const QString &aCaption);
 
+   //------------------------------------------------------------------------------
    /**
-    * Synchronize visible slot editors after a tool count change.
+    * @brief Synchronize visible slot editors after a tool count change.
+    *
     * @param aCount Physical slot count.
     */
+   //------------------------------------------------------------------------------
    void countChanged(int aCount);
 
+   //------------------------------------------------------------------------------
    /**
-    * Validate both palettes and commit the dialog result.
+    * @brief Validate both palettes and commit the dialog result.
     */
+   //------------------------------------------------------------------------------
    void apply();
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize ColorSetup for staging palette and profile changes.
+    * @brief Initialize ColorSetup for staging palette and profile changes.
+    *
     * @param aParent Owning Qt widget.
     * @param aSource Editable source colors.
     * @param aFile Original source colors.
@@ -114,17 +152,26 @@ public:
     * @param aMap Source-to-destination assignments.
     * @param aEdits Per-leaf overrides.
     */
+   //------------------------------------------------------------------------------
    ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &aFile, const PrinterProfiles &aProfiles,
               const Mapping &aMap, const PartEdits &aEdits);
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the source palette staged by the dialog.
+    *
     * @return Staged colors indexed by source tool.
     */
+   //------------------------------------------------------------------------------
    Palette sources() const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Inspect the printer collection and its active index.
+    *
     * @return Printer profiles and active selection.
     */
+   //------------------------------------------------------------------------------
    const PrinterProfiles &profiles() const;
 };
 } // namespace ColorMapper

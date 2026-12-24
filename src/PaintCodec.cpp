@@ -31,6 +31,8 @@ int digit(const QString &aText, int &aCursor)
 
 int leaf(int aCode, const QString &aText, int &aCursor, Format aFormat)
 {
+   // The low two bits describe subdivision. The caller has established that
+   // this node is a leaf, so its remaining bits select the tool or an escape.
    int tTool = aCode >> 2;
    if (tTool == 3)
    {
@@ -82,6 +84,8 @@ void append(QString &aResult, int aTool, bool &aExtended)
    {
       aExtended = true;
       const int tValue = aTool - 17;
+      // The reader walks backward. Write the low nibble first here because
+      // the caller reverses the complete traversal before storing it.
       aResult += QStringLiteral("CE");
       aResult += tDigits.at(tValue & 15);
       aResult += tDigits.at(tValue >> 4);

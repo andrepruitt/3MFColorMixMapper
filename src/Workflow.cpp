@@ -9,12 +9,15 @@
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
 /**
- * Paint a numbered step or a completion mark at high resolution.
- * @param aNumber Step number in the workflow.
- * @param aCurrent Currently selected step.
- * @return Toolbar badge.
+ * @brief Draw the workflow step number or a check mark for a completed step.
+ *
+ * @param aNumber One-based workflow step.
+ * @param aCurrent Number of the current step.
+ * @return High-DPI step badge.
  */
+//------------------------------------------------------------------------------
 static QIcon stepBadge(int aNumber, int aCurrent)
 {
    QPixmap tImage(56, 56);

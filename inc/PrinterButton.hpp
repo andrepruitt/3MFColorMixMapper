@@ -18,25 +18,35 @@ class PrinterButton : public QPushButton
    QString mName, mCaption;
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize PrinterButton for displaying the printer target.
+    * @brief Initialize PrinterButton for displaying the printer target.
+    *
     * @param aParent Owning Qt widget.
     */
+   //------------------------------------------------------------------------------
    explicit PrinterButton(QWidget *aParent);
 
+   //------------------------------------------------------------------------------
    /**
-    * Update the visible printer image and description.
+    * @brief Update the visible printer image and description.
+    *
     * @param aReady Whether a preset is available.
     * @param aName Printer name or preset ID.
     * @param aPreset Printer preset identifier.
     * @param aOriginal Original project value.
     */
+   //------------------------------------------------------------------------------
    void setPrinter(bool aReady, const QString &aName, const QString &aPreset, bool aOriginal);
 
 protected:
+   //------------------------------------------------------------------------------
    /**
-    * Draw the visible area requested by Qt.
+    * @brief Draw the visible area requested by Qt.
+    *
+    * @param 1 Qt event supplied by the widget framework.
     */
+   //------------------------------------------------------------------------------
    void paintEvent(QPaintEvent *) override;
 };
 } // namespace ColorMapper

@@ -14,24 +14,35 @@ namespace ColorMapper
  * geometry into one Prusa mesh per build item and a volume per mesh part. */
 namespace StudioImport
 {
+//------------------------------------------------------------------------------
 /**
+ * @brief Recognize a convertible project or defer native Prusa processing to the caller.
+ *
  * @param aZip Open 3MF archive.
- * @param aProject Project being processed.
+ * @param aProject Receives format, plate information and any converted geometry.
  * @param aProgress Optional progress receiver.
- * @param aPlate Build plate ID or selection mode.
- * @return True when the archive was recognized and imported.
+ * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
+ * @return True for an imported model or plate inventory, false to continue native processing.
+ * @throws std::runtime_error A recognized package has invalid geometry, metadata or plate references.
  */
+//------------------------------------------------------------------------------
 bool read(zip_t *aZip, Project &aProject, LoadProgress *aProgress, int aPlate);
+
+//------------------------------------------------------------------------------
 /**
- * Write converted objects, part metadata and filament settings.
- * @param aPath File path.
+ * @brief Write converted objects, part metadata and filament settings.
+ *
+ * @param aPath Temporary archive to replace with a normalized Prusa project.
  * @param aModel Model XML data.
  * @param aParts Serialized volume settings.
  * @param aRack Physical slot colors.
  * @param aProgress Optional progress receiver.
  * @param aMixes Ordered virtual tool recipes.
  * @param aTarget Export preset ID.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ * @throws std::runtime_error The converted archive cannot be created or finalized.
  */
+//------------------------------------------------------------------------------
 void write(const QString &aPath, const QByteArray &aModel, const QByteArray &aParts, const Palette &aRack,
            LoadProgress *aProgress, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
            const OpticalWeights &aWeights = OpticalWeights());

@@ -43,24 +43,47 @@ class FilamentDialog final : public QDialog
    QByteArray mData;
    int mSlot = 0;
 
-   /** Return the fixed upstream database identifier. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Return the fixed upstream database identifier.
+    *
+    * @return Identifier of the selected upstream catalog.
+    */
+   //------------------------------------------------------------------------------
    QString source() const
    {
       return mSource->currentData().toString();
    }
-   /** Form the path under the current user's application data directory. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Form the path under the current user's application data directory.
+    *
+    * @return Local filename for the selected source.
+    */
+   //------------------------------------------------------------------------------
    QString path() const
    {
       return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/filaments/" + source() +
              ".json";
    }
-   /** Open Prusa's page for the selected JSON snapshot. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Open Prusa's page for the selected JSON snapshot.
+    */
+   //------------------------------------------------------------------------------
    void website()
    {
       QDesktopServices::openUrl(
           QUrl("https://github.com/prusa3d/prusa-fdm-mixer/blob/main/data/filament-library-" + source() + ".json"));
    }
-   /** Refresh the search index from local storage, even when offline. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Refresh the search index from local storage, even when offline.
+    */
+   //------------------------------------------------------------------------------
    void load()
    {
       mCatalog = Filament::Catalog();
@@ -86,7 +109,12 @@ class FilamentDialog final : public QDialog
       }
       search();
    }
-   /** Limit widget creation while searching all catalog rows. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Limit widget creation while searching all catalog rows.
+    */
+   //------------------------------------------------------------------------------
    void search()
    {
       mHits->clear();
@@ -115,7 +143,14 @@ class FilamentDialog final : public QDialog
       }
       mHits->setCurrentRow(0);
    }
-   /** Validate before replacing the cached file. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Validate before replacing the cached file.
+    *
+    * @param aData Downloaded or imported catalog bytes.
+    */
+   //------------------------------------------------------------------------------
    void install(const QByteArray &aData)
    {
       if (!QDir().mkpath(QFileInfo(path()).absolutePath()))
@@ -126,7 +161,12 @@ class FilamentDialog final : public QDialog
       load();
       mStatus->setText((tNew ? "Installed  ·  " : "Already current  ·  ") + mStatus->text());
    }
-   /** Inspect precisely the bytes used by the current local catalog. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Inspect precisely the bytes used by the current local catalog.
+    */
+   //------------------------------------------------------------------------------
    void viewJson()
    {
       QDialog tViewer(this);
@@ -149,7 +189,12 @@ class FilamentDialog final : public QDialog
       tLayout.addWidget(&tClose);
       tViewer.exec();
    }
-   /** Allow manual installation when the network is unavailable. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Allow manual installation when the network is unavailable.
+    */
+   //------------------------------------------------------------------------------
    void importFile()
    {
       const QString tFile = QFileDialog::getOpenFileName(this, "Open " + mSource->currentText() + " catalog", QString(),
@@ -167,7 +212,12 @@ class FilamentDialog final : public QDialog
          mStatus->setText(QString::fromUtf8(aError.what()));
       }
    }
-   /** Collect a bounded response and abort oversized transfers. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Collect a bounded response and abort oversized transfers.
+    */
+   //------------------------------------------------------------------------------
    void receive()
    {
       if (!mReply || !mReply->isOpen())
@@ -180,7 +230,12 @@ class FilamentDialog final : public QDialog
          mReply->abort();
       }
    }
-   /** Finish a manual update, retaining the old catalog on errors. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Finish a manual update, retaining the old catalog on errors.
+    */
+   //------------------------------------------------------------------------------
    void finished()
    {
       receive();
@@ -207,7 +262,12 @@ class FilamentDialog final : public QDialog
       mImport->setEnabled(true);
       mUpdate->setEnabled(true);
    }
-   /** Download only the selected Prusa snapshot. Never send profile data. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Download only the selected Prusa snapshot. Never send profile data.
+    */
+   //------------------------------------------------------------------------------
    void download()
    {
       if (mReply)
@@ -228,7 +288,14 @@ class FilamentDialog final : public QDialog
       connect(mReply, &QNetworkReply::finished, this, &FilamentDialog::finished);
       QTimer::singleShot(45000, mReply, &QNetworkReply::abort);
    }
-   /** Keep the tool list synchronized with the draft. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Keep the tool list synchronized with the draft.
+    *
+    * @param aSlot One-based printer slot.
+    */
+   //------------------------------------------------------------------------------
    void label(int aSlot)
    {
       const QJsonObject tInfo = mDraft.mFilaments.value(QString::number(aSlot)).toObject();
@@ -243,7 +310,12 @@ class FilamentDialog final : public QDialog
       tRow->setText(QString("T%1   %2").arg(aSlot).arg(tName));
       tRow->setToolTip(tName.toHtmlEscaped() + " " + tColor.name());
    }
-   /** Record edits before moving to a different tool. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Record edits before moving to a different tool.
+    */
+   //------------------------------------------------------------------------------
    void store()
    {
       if (!mSlot)
@@ -289,7 +361,12 @@ class FilamentDialog final : public QDialog
       }
       label(mSlot);
    }
-   /** Display optional properties and the authoritative physical slot color. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Display optional properties and the authoritative physical slot color.
+    */
+   //------------------------------------------------------------------------------
    void display()
    {
       for (const QString &tKey : mFields.keys())
@@ -305,7 +382,14 @@ class FilamentDialog final : public QDialog
       mColor->setIcon(Studio::sphere(tColor));
       mColor->setText(tColor.name().toUpper() + "   Edit color…");
    }
-   /** Select a physical tool without committing the dialog. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Select a physical tool without committing the dialog.
+    *
+    * @param aRow Zero-based model row.
+    */
+   //------------------------------------------------------------------------------
    void select(int aRow)
    {
       if (aRow < 0)
@@ -313,11 +397,18 @@ class FilamentDialog final : public QDialog
          return;
       }
       store();
+      // List rows start at zero. Profiles and slicer settings use one-based
+      // tool numbers, including the string keys in the exported JSON.
       mSlot = aRow + 1;
       mDetails = mDraft.mFilaments.value(QString::number(mSlot)).toObject();
       display();
    }
-   /** Use a copy of a record so subsequent downloads cannot change the rack. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Use a copy of a record so subsequent downloads cannot change the rack.
+    */
+   //------------------------------------------------------------------------------
    void use()
    {
       if (!mHits->currentItem())
@@ -349,14 +440,24 @@ class FilamentDialog final : public QDialog
       display();
       store();
    }
-   /** Discard optional details while preserving the spool color. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Discard optional details while preserving the spool color.
+    */
+   //------------------------------------------------------------------------------
    void clear()
    {
       mDetails = QJsonObject();
       display();
       store();
    }
-   /** Edit the same physical color used by the mapping view. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Edit the same physical color used by the mapping view.
+    */
+   //------------------------------------------------------------------------------
    void color()
    {
       const QColor tNew = QColorDialog::getColor(mDraft.mColors.value(mSlot), this, "Loaded filament color",
@@ -369,7 +470,17 @@ class FilamentDialog final : public QDialog
          label(mSlot);
       }
    }
-   /** Add a free-text property with optional suggested values. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Add a free-text property with optional suggested values.
+    *
+    * @param aForm Form receiving the new input.
+    * @param aKey Filament record key.
+    * @param aName Label displayed beside the field.
+    * @param aOptions Allowed choices, empty for free text.
+    */
+   //------------------------------------------------------------------------------
    void field(QFormLayout *aForm, const QString &aKey, const QString &aName, const QStringList &aOptions = {})
    {
       QComboBox *tBox = new QComboBox;
@@ -384,7 +495,14 @@ class FilamentDialog final : public QDialog
       mFields.insert(aKey, tBox);
       aForm->addRow(aName, tBox);
    }
-   /** Create the per-tool editor. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Create the per-tool editor.
+    *
+    * @param aColumns Layout receiving this section of the dialog.
+    */
+   //------------------------------------------------------------------------------
    void editor(QHBoxLayout *aColumns)
    {
       QFormLayout *tForm = new QFormLayout;
@@ -412,7 +530,14 @@ class FilamentDialog final : public QDialog
       tForm->addRow(tClear);
       connect(tClear, &QPushButton::clicked, this, &FilamentDialog::clear);
    }
-   /** Build the searchable offline catalog and its update controls. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Build the searchable offline catalog and its update controls.
+    *
+    * @param aColumns Layout receiving this section of the dialog.
+    */
+   //------------------------------------------------------------------------------
    void browser(QHBoxLayout *aColumns)
    {
       QVBoxLayout *tColumn = new QVBoxLayout;
@@ -453,7 +578,14 @@ class FilamentDialog final : public QDialog
    }
 
 public:
-   /** Initialize an isolated draft for the active printer. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Initialize an isolated draft for the active printer.
+    *
+    * @param aParent Owning widget.
+    * @param aDraft Editable printer snapshot for the duration of the dialog.
+    */
+   //------------------------------------------------------------------------------
    FilamentDialog(QWidget *aParent, PrinterProfile &aDraft) : QDialog(aParent), mDraft(aDraft)
    {
       setWindowTitle("Loaded filaments — " + aDraft.mName);
@@ -495,7 +627,12 @@ public:
          tButton->setAutoDefault(false);
       }
    }
-   /** Save the last edited tool before returning the draft. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Save the last edited tool before returning the draft.
+    */
+   //------------------------------------------------------------------------------
    void accept() override
    {
       store();

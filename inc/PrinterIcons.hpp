@@ -12,11 +12,14 @@
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
 /**
- * Draw equipment silhouettes and the input count at double resolution.
+ * @brief Draw equipment silhouettes and the input count at double resolution.
+ *
  * @param aModel Printer model.
  * @return Icon for the specified printer.
  */
+//------------------------------------------------------------------------------
 QIcon printerIcon(const PrinterPreset &aModel);
 } // namespace ColorMapper
 

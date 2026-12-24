@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Scene.cpp */
+/**
+ * @file Scene.cpp
+ * @brief Expand reusable mesh definitions into world-space faces.
+ *
+ * Assembly reads volume settings before decoding triangles, then expands objects at their build
+ * placements. PaintTree::split and the archive writer in Project.cpp must visit terminal nodes in the
+ * same order. A change to either traversal should be tested by saving a local edit and reopening it.
+ */
 
 #include "PartIndex.hpp"
 #include "PaintCodec.hpp"
@@ -21,6 +28,16 @@ namespace
 using Point = QVector3D;
 using Attributes = QXmlStreamAttributes;
 const int tLimit = 3000000;
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Reject a broken geometry invariant before dereferencing model data.
+ *
+ * @param aValid Condition required to continue.
+ * @param aReason Explanation displayed when the preview cannot be built.
+ * @throws std::runtime_error If the geometry or its metadata fails validation.
+ */
+//------------------------------------------------------------------------------
 void check(bool aValid, const char *aReason = "Invalid model geometry")
 {
    if (!aValid)
@@ -28,6 +45,16 @@ void check(bool aValid, const char *aReason = "Invalid model geometry")
       throw std::runtime_error(aReason);
    }
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Parse a bounded coordinate or transform coefficient.
+ *
+ * @param aValue Numeric XML field.
+ * @return Finite floating-point component.
+ * @throws std::runtime_error If the geometry or its metadata fails validation.
+ */
+//------------------------------------------------------------------------------
 template <typename Text> float number(const Text &aValue)
 {
    bool tOk = false;
@@ -35,6 +62,16 @@ template <typename Text> float number(const Text &aValue)
    check(tOk && std::isfinite(tValue) && std::abs(tValue) < 1e9);
    return tValue;
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Read an object reference or triangle vertex index.
+ *
+ * @param aValue XML identifier or index.
+ * @return Nonnegative integer parsed from the field.
+ * @throws std::runtime_error If the geometry or its metadata fails validation.
+ */
+//------------------------------------------------------------------------------
 template <typename Text> int indexOf(const Text &aValue)
 {
    bool tOk = false;
@@ -46,6 +83,15 @@ struct Instance
 {
    int mId;
    QMatrix4x4 mTransform;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Read the referenced object and its optional placement transform.
+    *
+    * @param aAttr Attributes of the current XML element.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    explicit Instance(const Attributes &aAttr) : mId(indexOf(aAttr.value("objectid").toString()))
    {
       QString tText = aAttr.value("transform").toString().simplified();
@@ -68,6 +114,16 @@ struct Part
    QVector<Face> mFaces;
    QVector<Instance> mComponents;
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Find the extruder setting attached to an object or volume.
+ *
+ * @param aNode Object or volume metadata element.
+ * @return Tool ID, or zero when the setting is inherited.
+ * @throws std::runtime_error If the geometry or its metadata fails validation.
+ */
+//------------------------------------------------------------------------------
 int toolOf(const QDomElement &aNode)
 {
    int tTool = 0;
@@ -94,12 +150,36 @@ class PaintTree
    PaintCodec::Format mFormat;
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Bind one triangle's encoded tree to the shared leaf numbering for this mesh.
+    *
+    * @param aText Encoded paint tree with its root at the right.
+    * @param aBase Inherited tool, negative for a hidden volume.
+    * @param aFaces Receives visible leaf triangles.
+    * @param aCount Running XML leaf count including hidden surfaces.
+    * @param aPainted Receives explicit tool IDs, including paint on hidden volumes.
+    * @param aFormat Encoding used for leaf tool IDs.
+    */
+   //------------------------------------------------------------------------------
    PaintTree(const QString &aText, int aBase, QVector<Face> &aFaces, int &aCount, QSet<int> &aPainted,
              PaintCodec::Format aFormat)
        : mText(aText), mCursor(aText.size()), mBase(aBase), mFaces(aFaces), mCount(aCount), mPainted(aPainted),
          mFormat(aFormat)
    {
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Expand a subdivision in the same child order used when rewriting the paint string.
+    *
+    * @param aA First corner in object space.
+    * @param aB Second corner in object space.
+    * @param aC Third corner in object space.
+    * @param aDepth Current recursion depth, starting at zero.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    void split(Point aA, Point aB, Point aC, int aDepth = 0)
    {
       check(aDepth < 64, "Paint subdivision is too deep");
@@ -114,6 +194,8 @@ public:
          {
             mPainted.insert(tState);
          }
+         // A hidden leaf still occupies a position in the serialized tree.
+         // Increment before testing visibility to keep later part edits aligned.
          check(++mCount <= tLimit, "Preview exceeds three million triangles");
          if (mBase >= 0)
          {
@@ -162,6 +244,14 @@ class Assembly
    int mFaceCount = 0;
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Index object defaults and volume ranges before visiting the mesh.
+    *
+    * @param aConfig Prusa object and volume configuration XML.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    void settings(const QByteArray &aConfig)
    {
       if (!aConfig.isEmpty())
@@ -194,9 +284,17 @@ public:
          }
       }
    }
-   //----------------------------------------------------------------------------
-   /** @brief Resolve the volume override or use the object tool. */
-   //----------------------------------------------------------------------------
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Resolve the volume override or use the object tool.
+    *
+    * @param aPart Mesh owning this triangle.
+    * @param aIndex Zero-based triangle index within the object.
+    * @param aRangeId Receives the start of the matching volume range, or -1.
+    * @return Effective volume or object tool.
+    */
+   //------------------------------------------------------------------------------
    static int triangleTool(const Part &aPart, int aIndex, int &aRangeId)
    {
       int tTool = aPart.mTool;
@@ -217,6 +315,16 @@ public:
       return tTool;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Decode object-local geometry and build references before expanding instances.
+    *
+    * @param aModel Model XML with optional triangle paint.
+    * @param aPainted Receives explicit tool IDs, including paint on hidden volumes.
+    * @param aProgress Optional progress receiver.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    void parse(const QByteArray &aModel, QSet<int> &aPainted, LoadProgress *aProgress)
    {
       mProgress = aProgress;
@@ -300,6 +408,18 @@ public:
       mFaceCount = tCount;
       check(!tXml.hasError() && !mBuild.isEmpty(), "Missing or invalid 3MF build");
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Place a component subtree while preserving the original XML leaf IDs.
+    *
+    * @param aItem Current build instance.
+    * @param aParent Parent transform into world space.
+    * @param aTool Tool inherited from the parent instance.
+    * @param aFaces Receives transformed world-space faces.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    void append(const Instance &aItem, const QMatrix4x4 &aParent, int aTool, QVector<Face> &aFaces)
    {
       check(++mVisits < 100000 && mStack.size() < 64 && !mStack.contains(aItem.mId) && mParts.contains(aItem.mId),
@@ -328,8 +448,19 @@ public:
       {
          append(tChild, tMatrix, tTool, aFaces);
       }
+      // Only the active ancestry is a cycle risk. A sibling can legally reuse
+      // this object with a different placement and the same underlying leaves.
       mStack.remove(aItem.mId);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Expand the build list in order and reject an empty printable scene.
+    *
+    * @param aFaces Receives all visible world-space faces.
+    * @throws std::runtime_error If the geometry or its metadata fails validation.
+    */
+   //------------------------------------------------------------------------------
    void build(QVector<Face> &aFaces)
    {
       aFaces.reserve(mFaceCount);

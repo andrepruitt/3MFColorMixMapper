@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ColorMatch.cpp */
+/**
+ * @file ColorMatch.cpp
+ * @brief Assign existing slots by color distance.
+ *
+ * This path compares OKLab colors and can optimize a one-to-one assignment across the entire palette.
+ * ColorMix.cpp handles the separate problem of searching virtual blends with the mixer's Delta E 2000
+ * metric. Changes to either cost function can affect which tools win close matches.
+ */
 
 #include "Project.hpp"
 #include "Validation.hpp"
@@ -13,6 +20,14 @@ namespace ColorMapper
 using Validation::require;
 namespace
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Undo the sRGB transfer curve before conversion to OKLab.
+ *
+ * @param aChannel Normalized sRGB channel.
+ * @return Linear intensity in the unit interval.
+ */
+//------------------------------------------------------------------------------
 double linear(double aChannel)
 {
    return aChannel <= 0.04045 ? aChannel / 12.92 : std::pow((aChannel + 0.055) / 1.055, 2.4);
@@ -21,6 +36,14 @@ double linear(double aChannel)
 struct Lab
 {
    double mL, mA, mB;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Convert the swatch to OKLab for physical slot assignment.
+    *
+    * @param aColor RGB color to compare.
+    */
+   //------------------------------------------------------------------------------
    explicit Lab(QColor aColor)
    {
       double tR = linear(aColor.redF()), tG = linear(aColor.greenF()), tZ = linear(aColor.blueF());
@@ -31,6 +54,15 @@ struct Lab
       mA = 1.9779984951 * tX - 2.428592205 * tY + .4505937099 * tW;
       mB = .0259040371 * tX + .7827717662 * tY - .808675766 * tW;
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Measure the cost of pairing two swatches.
+    *
+    * @param aT Candidate swatch in the same color space.
+    * @return Euclidean distance in OKLab.
+    */
+   //------------------------------------------------------------------------------
    double distance(const Lab &aT) const
    {
       return std::sqrt((mL - aT.mL) * (mL - aT.mL) + (mA - aT.mA) * (mA - aT.mA) + (mB - aT.mB) * (mB - aT.mB));
@@ -101,10 +133,15 @@ Mapping Project::match(const Palette &aSource, const Palette &aRack)
       for (int tJ = 1; tJ <= tM; ++tJ)
       {
          const int tTool = tTools.at(tJ - 1);
+         // The small penalty favors preserving tool numbers on a color tie.
+         // Rows are compact indices, so compare the original IDs here.
          tCosts[tI][tJ] = tColor.distance(Lab(aRack.value(tTool))) + (tSource == tTool ? 0 : 1e-10);
       }
    }
 
+   // Row and column potentials let the search compare reduced costs.
+   // Owner maps a column to its assigned row. Previous remembers the path
+   // needed to reassign earlier matches when a cheaper free slot is found.
    QVector<double> tRow(tN + 1), tColumn(tM + 1);
    QVector<int> tOwner(tM + 1), tPrevious(tM + 1);
    for (int tI = 1; tI <= tN; ++tI)

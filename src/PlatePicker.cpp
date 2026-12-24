@@ -30,8 +30,16 @@ enum Role
    Complete
 };
 
-/** Limit both compressed-project expansion and decoded pixels. Never extract
- * files to disk or ask a platform plugin to open an arbitrary URL. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Limit both compressed-project expansion and decoded pixels. Never extract files to disk or ask a
+ *    platform plugin to open an arbitrary URL.
+ *
+ * @param aZip Borrowed archive handle that remains open for this operation.
+ * @param aName Lowercase archive member path.
+ * @return Decoded thumbnail, or a null image when unavailable.
+ */
+//------------------------------------------------------------------------------
 QImage embedded(zip_t *aZip, const QString &aName)
 {
    zip_stat_t tStat;
@@ -79,6 +87,16 @@ class ThumbnailWorker final : public QThread, private LoadProgress
    struct Stop
    {
    };
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Check cancellation while rendering missing thumbnails.
+    *
+    * @param 1 Progress percentage, ignored during thumbnail generation.
+    * @param 2 Stage label, ignored during thumbnail generation.
+    * @throws Stop If the dialog has requested interruption.
+    */
+   //------------------------------------------------------------------------------
    void report(int, const QString &) override
    {
       if (isInterruptionRequested())
@@ -87,6 +105,11 @@ class ThumbnailWorker final : public QThread, private LoadProgress
       }
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Load embedded images first and render geometry only for plates still missing a picture.
+    */
+   //------------------------------------------------------------------------------
    void run() override
    {
       try
@@ -154,15 +177,36 @@ class ThumbnailWorker final : public QThread, private LoadProgress
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Copy the path and candidate image names before starting background work.
+    *
+    * @param aProject Project containing the plate inventory.
+    */
+   //------------------------------------------------------------------------------
    explicit ThumbnailWorker(const Project &aProject) : mPath(aProject.mPath), mImages(aProject.mPlateImages)
    {
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Stop thumbnail generation before destroying the thread.
+    */
+   //------------------------------------------------------------------------------
    ~ThumbnailWorker() override
    {
       requestInterruption();
       wait();
    }
 signals:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Deliver a completed plate image to the GUI thread.
+    *
+    * @param aPlate Actual plate ID from the archive, independent of its gallery position.
+    * @param aImage Plate image produced by the thumbnail worker.
+    */
+   //------------------------------------------------------------------------------
    void ready(int aPlate, const QImage &aImage);
 };
 
@@ -170,10 +214,30 @@ class PlateTile final : public QStyledItemDelegate
 {
 public:
    using QStyledItemDelegate::QStyledItemDelegate;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Reserve a uniform card size for every plate.
+    *
+    * @param 1 Item display options, unused for the fixed card size.
+    * @param 2 Item index, unused for the fixed card size.
+    * @return Card size in logical pixels.
+    */
+   //------------------------------------------------------------------------------
    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override
    {
       return QSize(264, 220);
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Draw the plate image, selection border and object count.
+    *
+    * @param aP Painter supplied by the item view.
+    * @param aOption Card bounds and selection state.
+    * @param aIndex Plate row containing the thumbnail and count.
+    */
+   //------------------------------------------------------------------------------
    void paint(QPainter *aP, const QStyleOptionViewItem &aOption, const QModelIndex &aIndex) const override
    {
       aP->save();
@@ -228,6 +292,14 @@ class PlatePicker final : public QDialog
    QMap<int, QListWidgetItem *> mItems;
    ThumbnailWorker mWorker;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Update the card identified by its archive plate ID.
+    *
+    * @param aPlate Actual plate ID from the archive, independent of its gallery position.
+    * @param aImage Plate image produced by the thumbnail worker.
+    */
+   //------------------------------------------------------------------------------
    void showImage(int aPlate, const QImage &aImage)
    {
       QListWidgetItem *tItem = mItems.value(aPlate);
@@ -237,6 +309,12 @@ class PlatePicker final : public QDialog
          tItem->setData(Complete, true);
       }
    }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Complete the gallery update when thumbnail generation ends.
+    */
+   //------------------------------------------------------------------------------
    void finishImages()
    {
       for (QListWidgetItem *tItem : mItems)
@@ -246,6 +324,14 @@ class PlatePicker final : public QDialog
    }
 
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Present the occupied plates and start asynchronous thumbnail loading.
+    *
+    * @param aParent Owning widget.
+    * @param aProject Plate inventory from the initial project scan.
+    */
+   //------------------------------------------------------------------------------
    PlatePicker(QWidget *aParent, const Project &aProject) : QDialog(aParent), mWorker(aProject)
    {
       setWindowTitle("Choose a build plate");
@@ -297,6 +383,13 @@ public:
       mWorker.start();
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Resolve the selected row to the ID used in the archive.
+    *
+    * @return Actual plate ID, or zero when no row is selected.
+    */
+   //------------------------------------------------------------------------------
    int selectedPlate() const
    {
       return mList->currentItem() ? mList->currentItem()->data(Number).toInt() : 0;

@@ -13,12 +13,15 @@ namespace ColorMapper
 {
 struct ToolSlot
 {
+   //------------------------------------------------------------------------------
    /**
-    * Initialize ToolSlot for one filament position.
+    * @brief Initialize ToolSlot for one filament position.
+    *
     * @param aNumber One-based tool number.
-    * @param aCode Encoded tool value.
+    * @param aCode Prusa whole-triangle paint code for this tool.
     * @param aColor Filament RGB value.
     */
+   //------------------------------------------------------------------------------
    ToolSlot(int aNumber, QString aCode, QColor aColor);
    int mNumber;   // 1-based source ID or INDX slot
    QString mCode; // PrusaSlicer mmu_segmentation whole-triangle code

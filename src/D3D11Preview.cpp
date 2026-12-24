@@ -81,6 +81,16 @@ uint visibleFace(VertexOut input) : SV_Target0
 }
 )HLSL";
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Compile one stage of the embedded HLSL program.
+ *
+ * @param aEntry Shader entry point.
+ * @param aProfile Shader model profile.
+ * @param aCode Receives the compiled bytecode.
+ * @return True when shader bytecode is available.
+ */
+//------------------------------------------------------------------------------
 bool compileShader(const char *aEntry, const char *aProfile, ComPtr<ID3DBlob> &aCode)
 {
    ComPtr<ID3DBlob> tErrors;
@@ -111,6 +121,13 @@ struct D3D11Preview::State
    ComPtr<ID3D11Texture2D> mStaging;
    QSize mSize;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Create the offscreen rendering pipeline.
+    *
+    * @return True when the backend is ready for a mesh.
+    */
+   //------------------------------------------------------------------------------
    bool initialize()
    {
       const D3D_FEATURE_LEVEL tLevel = D3D_FEATURE_LEVEL_11_0;
@@ -141,7 +158,14 @@ struct D3D11Preview::State
              SUCCEEDED(mDevice->CreateBuffer(&tCamera, nullptr, mCamera.GetAddressOf()));
    }
 
-   /** Upload geometry once per project, avoiding a second CPU mMesh copy. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Cache scene geometry in GPU memory.
+    *
+    * @param aFaces Triangles in scene order.
+    * @return True on successful upload.
+    */
+   //------------------------------------------------------------------------------
    bool upload(const QVector<Face> &aFaces)
    {
       if (aFaces.isEmpty() || aFaces.size() > 3000000)
@@ -181,6 +205,14 @@ struct D3D11Preview::State
       return SUCCEEDED(mDevice->CreateShaderResourceView(tBuffer.Get(), &tView, mMesh.GetAddressOf()));
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Prepare depth and face buffers for the current viewport.
+    *
+    * @param aSize Render target dimensions in pixels.
+    * @return True when the requested dimensions are available.
+    */
+   //------------------------------------------------------------------------------
    bool resize(const QSize &aSize)
    {
       if (aSize == mSize)
@@ -223,6 +255,16 @@ struct D3D11Preview::State
       return true;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Draw the visibility pass and copy the packed result to the CPU.
+    *
+    * @param aCamera Projection and lighting data for this frame.
+    * @param aCount Number of vertices, three per triangle.
+    * @param aPixels Output buffer for packed face IDs and brightness.
+    * @return True when the output is ready for recoloring.
+    */
+   //------------------------------------------------------------------------------
    bool render(const CameraData &aCamera, UINT aCount, quint32 *aPixels)
    {
       mContext->UpdateSubresource(mCamera.Get(), 0, nullptr, &aCamera, 0, 0);

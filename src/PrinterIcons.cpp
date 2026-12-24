@@ -6,9 +6,15 @@
 
 namespace ColorMapper
 {
-//----------------------------------------------------------------------------
-/** @brief Draw the feeder or printer body beside the tool count. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw the feeder or printer body beside the tool count.
+ *
+ * @param aPainter Painter already scaled to icon coordinates.
+ * @param aModel Printer shape and physical slot count.
+ * @param aAccent Highlight color for the selected family.
+ */
+//------------------------------------------------------------------------------
 static void drawPrinter(QPainter &aPainter, const PrinterPreset &aModel, const QColor &aAccent)
 {
    const bool tFeed = aModel.mShape == PrinterPreset::Feeder || aModel.mShape == PrinterPreset::Cabinet;

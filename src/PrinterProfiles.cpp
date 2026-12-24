@@ -162,9 +162,14 @@ bool PrinterProfiles::save(QSettings &aSettings) const
    return aSettings.status() == QSettings::NoError;
 }
 
-//----------------------------------------------------------------------------
-/** @brief Restore compatible printer settings and valid spool colors. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore compatible printer settings and valid spool colors.
+ *
+ * @param aEntry Destination initialized with the default palette.
+ * @param aItem Stored settings for one printer.
+ */
+//------------------------------------------------------------------------------
 static void restoreProfile(PrinterProfile &aEntry, const QVariantMap &aItem)
 {
    for (const PrinterPreset &tPreset : printerPresets())

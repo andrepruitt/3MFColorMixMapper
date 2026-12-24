@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Optics.cpp */
+/**
+ * @file Optics.cpp
+ * @brief Translate optional filament measurements into relative visibility.
+ *
+ * The project supplies layer height and may also describe the author's spools. A printer profile
+ * describes the spools currently loaded. Missing measurements leave a spool neutral. The adjustment is
+ * a preview estimate and does not change the layer height or tool schedule in the file.
+ */
 #include "Project.hpp"
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -10,7 +17,14 @@ namespace ColorMapper
 {
 namespace
 {
-/** Convert a class or a fractional/percent opacity to a unit interval. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Convert a class or a fractional/percent opacity to a unit interval.
+ *
+ * @param aValue Class name, fraction or percentage from the profile or archive.
+ * @return Opacity from zero to one, or -1 for unrecognized input.
+ */
+//------------------------------------------------------------------------------
 double opacity(QString aValue)
 {
    aValue = aValue.trimmed().toLower();
@@ -56,6 +70,8 @@ void FilamentOptics::read(const QString &aKey, const QString &aValue)
    {
       return;
    }
+   // Preserve empty columns. For example, the third value in "1;;3" belongs
+   // to tool 3 even though tool 2 has no measurement.
    const QStringList tList = aValue.split(QRegularExpression("[;,]"));
    for (int tIndex = 0; tIndex < tList.size() && tIndex < Project::MaxDestinations; ++tIndex)
    {
@@ -75,6 +91,8 @@ void FilamentOptics::read(const QString &aKey, const QString &aValue)
 OpticalWeights FilamentOptics::weights(const Palette &aRack, const QJsonObject &aDetails) const
 {
    OpticalWeights tResult;
+   // Use the same 0.15 mm assumption shown by the recipe editor when the
+   // project does not supply a usable layer height.
    const double tHeight = mHeight > 0 ? mHeight : .15;
    for (int tId : aRack.keys())
    {

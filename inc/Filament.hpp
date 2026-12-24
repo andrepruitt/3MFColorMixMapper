@@ -15,18 +15,56 @@ enum
    MaxBytes = 16 * 1024 * 1024,
    MaxText = 160
 };
-/** Validate optional per-slot profile details, including hidden slots. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate optional spool metadata, including slots hidden by the current tool count.
+ *
+ * @param aSlots Filament records keyed by one-based slot number.
+ * @return True when every supplied record has a valid slot and supported fields.
+ */
+//------------------------------------------------------------------------------
 bool valid(const QJsonObject &aSlots);
 /** Validated local snapshot of one upstream catalog. */
 struct Catalog
 {
    QDateTime mDate;
    QVector<QJsonObject> mRows;
-   /** Decode a complete version-one snapshot or throw without changing the cache. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Validate the source, schema, timestamp and filament records before changing the local cache.
+    *
+    * @param aData Complete JSON snapshot in UTF-8.
+    * @param aSource Expected identifier of the upstream catalog.
+    * @return Validated snapshot with its upstream revision date.
+    * @throws std::runtime_error The snapshot does not pass catalog validation.
+    */
+   //------------------------------------------------------------------------------
    static Catalog parse(const QByteArray &aData, const QString &aSource);
-   /** Compare upstream revisions and write newer snapshots atomically. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Replace a missing, damaged or older catalog only after validating the complete candidate.
+    *
+    * @param aPath Local catalog filename.
+    * @param aSource Expected identifier of the upstream catalog.
+    * @param aData Complete JSON snapshot in UTF-8.
+    * @return True after replacement, false if the cached version is already as recent.
+    * @throws std::runtime_error The candidate is invalid or the atomic write fails.
+    */
+   //------------------------------------------------------------------------------
    static bool install(const QString &aPath, const QString &aSource, const QByteArray &aData);
-   /** Read a size-limited local database file. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Read a local catalog subject to the configured byte limit.
+    *
+    * @param aPath Local catalog filename.
+    * @return Raw bytes to pass to parse().
+    * @throws std::runtime_error The file cannot be opened or exceeds the size limit.
+    */
+   //------------------------------------------------------------------------------
    static QByteArray read(const QString &aPath);
 };
 } // namespace Filament

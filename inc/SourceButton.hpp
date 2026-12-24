@@ -17,38 +17,60 @@ class SourceButton : public QPushButton
 {
    QPushButton *mSwatch;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Format the source identity shown alongside the color swatch.
+    *
     * @return Display label for the specified source tool.
     */
+   //------------------------------------------------------------------------------
    QString sourceLabel() const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Reserve horizontal space for the source tool label.
+    *
     * @return Width in pixels reserved for the tool number.
     */
+   //------------------------------------------------------------------------------
    int numberWidth() const;
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize SourceButton for selecting or editing a source tool.
+    * @brief Initialize SourceButton for selecting or editing a source tool.
+    *
     * @param aParent Owning Qt widget.
     */
+   //------------------------------------------------------------------------------
    explicit SourceButton(QWidget *aParent);
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Access the color editor button independently of the tool selection.
+    *
     * @return Independently clickable source color button.
     */
+   //------------------------------------------------------------------------------
    QPushButton *swatch() const;
 
 protected:
+   //------------------------------------------------------------------------------
    /**
-    * Reposition the swatch after a row size change.
+    * @brief Reposition the swatch after a row size change.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void resizeEvent(QResizeEvent *aEvent) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Draw the visible area requested by Qt.
+    * @brief Draw the visible area requested by Qt.
+    *
+    * @param 1 Qt event supplied by the widget framework.
     */
+   //------------------------------------------------------------------------------
    void paintEvent(QPaintEvent *) override;
 };
 } // namespace Studio

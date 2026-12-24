@@ -9,7 +9,11 @@
 
 namespace ColorMapper
 {
-/** Copy previous preferences on first launch. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Copy previous preferences on first launch.
+ */
+//------------------------------------------------------------------------------
 void migrateSettings();
 } // namespace ColorMapper
 

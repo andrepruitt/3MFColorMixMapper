@@ -1,6 +1,13 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file StudioExport.cpp */
+/**
+ * @file StudioExport.cpp
+ * @brief Write the normalized geometry and printer settings as a fresh Prusa package.
+ *
+ * Conversion creates a new set of relationships. Copying the original slicer's manifest would leave
+ * references to model members that no longer exist. The native Prusa path in Project.cpp instead edits
+ * the existing archive.
+ */
 
 #include "ColorMix.hpp"
 #include "StudioImport.hpp"

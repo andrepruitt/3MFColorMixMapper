@@ -76,6 +76,13 @@ struct MetalPreview::State
    NSUInteger mPitch = 0;
    bool mFailed = false;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Create the offscreen rendering pipeline.
+    *
+    * @return True when the backend is ready for a mesh.
+    */
+   //------------------------------------------------------------------------------
    bool initialize()
    {
       mDevice = MTLCreateSystemDefaultDevice();
@@ -112,7 +119,14 @@ struct MetalPreview::State
       return mQueue && mDepthTest;
    }
 
-   /** Upload only when the project changes. Vertex order is the original face ID. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Cache scene geometry in GPU memory.
+    *
+    * @param aFaces Triangles in scene order.
+    * @return True on successful upload.
+    */
+   //------------------------------------------------------------------------------
    bool upload(const QVector<Face> &aFaces)
    {
       const NSUInteger tBytes = NSUInteger(aFaces.size()) * 9 * sizeof(float);
@@ -138,8 +152,15 @@ struct MetalPreview::State
       return true;
    }
 
-   /** Private render targets and a row-aligned shared buffer also work on
-   * discrete GPUs. Never read a private texture directly from the CPU. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Prepare depth and face buffers for the current viewport.
+    *
+    * @param aWidth Render width in pixels.
+    * @param aHeight Render height in pixels.
+    * @return True when the requested dimensions are available.
+    */
+   //------------------------------------------------------------------------------
    bool resize(NSUInteger aWidth, NSUInteger aHeight)
    {
       if (mIds && mIds.width == aWidth && mIds.height == aHeight)
@@ -167,6 +188,16 @@ struct MetalPreview::State
       return mIds && mDepth && mReadback;
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Draw the visibility pass and copy the packed result to the CPU.
+    *
+    * @param aCamera Projection and lighting data for this frame.
+    * @param aCount Number of vertices, three per triangle.
+    * @param aPixels Output buffer for packed face IDs and brightness.
+    * @return True when the output is ready for recoloring.
+    */
+   //------------------------------------------------------------------------------
    bool render(const CameraData &aCamera, NSUInteger aCount, quint32 *aPixels)
    {
       id<MTLCommandBuffer> tCommands = [mQueue commandBuffer];

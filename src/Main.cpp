@@ -4,12 +4,16 @@
 
 #include "MainWindow.hpp"
 #include "Preferences.hpp"
+
+//------------------------------------------------------------------------------
 /**
- * Open the application and optionally load the first file argument.
- * @param aArgumentCount Number of command line arguments.
- * @param aArguments Executable name and optional input path.
+ * @brief Open the application and optionally load the first file argument.
+ *
+ * @param aArgumentCount Number of command-line arguments.
+ * @param aArguments Argument vector supplied by the operating system.
  * @return Qt event loop exit status.
  */
+//------------------------------------------------------------------------------
 int main(int aArgumentCount, char *aArguments[])
 {
    QApplication tApp(aArgumentCount, aArguments);

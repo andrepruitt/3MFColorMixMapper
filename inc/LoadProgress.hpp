@@ -13,15 +13,21 @@ namespace ColorMapper
 class LoadProgress
 {
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Release resources owned by LoadProgress.
+    * @brief Release resources owned by LoadProgress.
     */
+   //------------------------------------------------------------------------------
    virtual ~LoadProgress() = default;
+
+   //------------------------------------------------------------------------------
    /**
-    * Report progress and honor any pending interruption.
+    * @brief Report progress and honor any pending interruption.
+    *
     * @param aPercent Progress from 0 to 100.
     * @param aStage Description of the current operation.
     */
+   //------------------------------------------------------------------------------
    virtual void report(int aPercent, const QString &aStage) = 0;
 };
 } // namespace ColorMapper

@@ -21,36 +21,54 @@ enum Format
    Studio
 };
 
+//------------------------------------------------------------------------------
 /**
- * @param aText Text to process.
+ * @brief Interpret Prusa painting metadata before decoding any leaves.
+ *
+ * @param aText Contents of the MmPaintingVersion metadata element.
  * @return Paint encoding selected by the version metadata.
+ * @throws std::runtime_error The version is not 0, 1 or 2.
  */
+//------------------------------------------------------------------------------
 Format version(const QString &aText);
 
+//------------------------------------------------------------------------------
 /**
- * @param aText Text to process.
+ * @brief Consume one hexadecimal digit from the right end of the unread prefix.
+ *
+ * @param aText Entire encoded triangle tree.
  * @param aCursor Current digit position, updated during decoding.
  * @return Next hexadecimal digit read from the encoded tree.
+ * @throws std::runtime_error The next digit is missing or is not hexadecimal.
  */
+//------------------------------------------------------------------------------
 int digit(const QString &aText, int &aCursor);
 
+//------------------------------------------------------------------------------
 /**
- * Decode a leaf after its first digit. Old Mapper projects used EC and FC
- * for 17 and 18. Prusa painting version 2 reserves EC for a following byte.
+ * @brief Decode a terminal paint node after its first digit. Legacy EC and FC represent tools 17 and 18.
+ *    Version 2 uses EC to introduce an extension byte.
+ *
  * @param aCode Encoded tool value.
- * @param aText Text to process.
+ * @param aText Entire encoded triangle tree.
  * @param aCursor Current digit position, updated during decoding.
  * @param aFormat Paint encoding version.
- * @return Decoded tool ID.
+ * @return Tool number from 1 through 255, or zero for inherited paint.
+ * @throws std::runtime_error The extension is truncated, malformed or exceeds tool 255.
  */
+//------------------------------------------------------------------------------
 int leaf(int aCode, const QString &aText, int &aCursor, Format aFormat);
 
+//------------------------------------------------------------------------------
 /**
- * Append in traversal order. The caller reverses the complete tree once.
+ * @brief Append one leaf in traversal order. Reverse the complete tree once before writing XML.
+ *
  * @param aResult Destination paint string.
- * @param aTool One-based tool ID.
- * @param aExtended Set when extended encoding is needed.
+ * @param aTool Zero for inherited paint or a destination ID from 1 through 255.
+ * @param aExtended Accumulated flag. Set to true for tools above 16 and never cleared here.
+ * @throws std::runtime_error The destination is outside the supported range.
  */
+//------------------------------------------------------------------------------
 void append(QString &aResult, int aTool, bool &aExtended);
 } // namespace PaintCodec
 } // namespace ColorMapper

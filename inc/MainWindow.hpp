@@ -93,51 +93,94 @@ class MainWindow : public QWidget
    QLabel *mChecks = nullptr;
    QTableWidget *mAssignments = nullptr;
 
+   //------------------------------------------------------------------------------
    /**
-    * Build the stage selector and connect it to the shared document.
+    * @brief Build the stage selector and connect it to the shared document.
+    *
     * @param aLayout Main window layout.
     */
+   //------------------------------------------------------------------------------
    void buildSteps(QVBoxLayout *aLayout);
+
+   //------------------------------------------------------------------------------
    /**
-    * Add the export summary and persistent action bar.
+    * @brief Add the export summary and persistent action bar.
+    *
     * @param aPanel Inspector layout.
     */
+   //------------------------------------------------------------------------------
    void buildReview(QVBoxLayout *aPanel);
+
+   //------------------------------------------------------------------------------
    /**
-    * Change the inspector without replacing the document, camera or history.
+    * @brief Change the inspector without replacing the document, camera or history.
+    *
     * @param aStage Requested workflow stage.
     */
+   //------------------------------------------------------------------------------
    void setStage(Stage aStage);
-   /** Follow the active navigation button or the primary action. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Follow the active navigation button or the primary action.
+    */
+   //------------------------------------------------------------------------------
    void navigate();
-   /** Update the review table and export checks from the live preview state. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Update the review table and export checks from the live preview state.
+    */
+   //------------------------------------------------------------------------------
    void refreshReview();
-   /** Review a complete mapping or focus the first incomplete row. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Review a complete mapping or focus the first incomplete row.
+    */
+   //------------------------------------------------------------------------------
    void reviewProject();
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Initialize MainWindow for editing 3MF projects.
+    * @brief Initialize MainWindow for editing 3MF projects.
+    *
     * @param aParent Owning Qt widget.
     */
+   //------------------------------------------------------------------------------
    explicit MainWindow(QWidget *aParent = nullptr);
 
 private:
-   /** Restore the window before its first show. Qt adjusts the geometry
-   * for the available screens and scales the pane sizes to fit. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the window before its first show. Qt adjusts the geometry for the available screens
+    *    and scales the pane sizes to fit.
+    */
+   //------------------------------------------------------------------------------
    void restoreWindowLayout();
 
-   /** Save the last two-pane layout even when closing in enlarged mode. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Save the last two-pane layout even when closing in enlarged mode.
+    */
+   //------------------------------------------------------------------------------
    void saveWindowLayout();
 
+   //------------------------------------------------------------------------------
    /**
-    * Seed the color picker with filament swatches.
+    * @brief Seed the color picker with filament swatches.
     */
+   //------------------------------------------------------------------------------
    static void populatePrusamentCustomColors();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Create a control for opening a palette editor.
+    *
     * @return Button for opening the corresponding swatch editor.
     */
+   //------------------------------------------------------------------------------
    static QPushButton *editButton();
 
    QLabel *mCount = nullptr;
@@ -156,240 +199,371 @@ private:
    QAction *mExportAll = nullptr;
    QAction *mImportProfiles = nullptr;
 
+   //------------------------------------------------------------------------------
    /**
-    * Show the application version, purpose and developer.
+    * @brief Show the application version, purpose and developer.
     */
+   //------------------------------------------------------------------------------
    void showAbout();
 
-   /** Rebuild from the authoritative state after edits, undo and redo. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Rebuild from the authoritative state after edits, undo and redo.
+    */
+   //------------------------------------------------------------------------------
    void syncProfileList();
 
+   //------------------------------------------------------------------------------
    /**
-    * Import or export profiles chosen from the profile menu.
+    * @brief Import or export profiles chosen from the profile menu.
+    *
     * @param aAction Menu command selected by the user.
     */
+   //------------------------------------------------------------------------------
    void transferProfiles(QAction *aAction);
 
+   //------------------------------------------------------------------------------
    /**
-    * Stage the entire change until all prompts have been accepted.
+    * @brief Stage the entire change until all prompts have been accepted.
+    *
     * @param aAction Menu command selected by the user.
     */
+   //------------------------------------------------------------------------------
    void manageProfile(QAction *aAction);
 
+   //------------------------------------------------------------------------------
    /**
-    * Activate the requested printer after checking affected assignments.
+    * @brief Activate the requested printer after checking affected assignments.
+    *
     * @param aIndex Zero-based selection index.
     */
+   //------------------------------------------------------------------------------
    void switchProfile(int aIndex);
 
+   //------------------------------------------------------------------------------
    /**
-    * Use the same loss checks for new profiles, deletions and ordinary switches.
+    * @brief Use the same loss checks for new profiles, deletions and ordinary switches.
+    *
     * @param aProfiles Saved printers and active index.
     * @param aDelete Name of the profile being removed.
     */
+   //------------------------------------------------------------------------------
    void applyProfileChange(const PrinterProfiles &aProfiles, const QString &aDelete = QString());
 
-   /** Show the scope before a spool click can make an edit. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Show the scope before a spool click can make an edit.
+    */
+   //------------------------------------------------------------------------------
    void updatePrompt();
-   /** Edit the current printer’s loaded spools as a single undoable change. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Edit the current printer’s loaded spools as a single undoable change.
+    */
+   //------------------------------------------------------------------------------
    void editFilaments();
    QAction *mOpticalMode = nullptr;
-   /** Refresh swatches and both views without remapping manual assignments. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Refresh swatches and both views without remapping manual assignments.
+    */
+   //------------------------------------------------------------------------------
    void changeOptics();
 
    QAction *mAuthorColors = nullptr;
    QAction *mFileColors = nullptr;
 
-   /** Inspect the original file without changing the editable source or printer palettes. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Inspect the original file without changing the editable source or printer palettes.
+    */
+   //------------------------------------------------------------------------------
    void showFileColors();
    int mKnownColors = 0;
 
-   /** The file palette is immutable. A restored plate draft can differ from it. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief The file palette is immutable. A restored plate draft can differ from it.
+    */
+   //------------------------------------------------------------------------------
    void restoreAuthorColors();
 
    QPushButton *mMixButton = nullptr;
    QScrollArea *mMixStrip = nullptr;
    QList<QPushButton *> mMixButtons;
 
+   //------------------------------------------------------------------------------
    /**
-    * Open the recipe editor and commit accepted changes.
+    * @brief Open the recipe editor and commit accepted changes.
     */
+   //------------------------------------------------------------------------------
    void editMixes();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Describe an imported recipe in the author's tool numbering.
+    *
     * @param aTool One-based tool ID.
     * @return Source blend description or an empty string for physical tools.
     */
+   //------------------------------------------------------------------------------
    QString originalMixTip(int aTool) const;
 
+   //------------------------------------------------------------------------------
    /**
-    * Rebuild virtual tool buttons for the current recipes.
+    * @brief Rebuild virtual tool buttons for the current recipes.
+    *
     * @param aColors Palette indexed by tool ID.
     */
+   //------------------------------------------------------------------------------
    void refreshMixButtons(const Palette &aColors);
 
    PrinterButton *mTarget = nullptr;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Resolve the printer identity supplied by the loaded project.
+    *
     * @return Printer identity recorded by the source project.
     */
+   //------------------------------------------------------------------------------
    QString originalPrinter() const;
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Resolve the printer preset represented by the main window.
+    *
     * @return Printer preset currently shown on the main screen.
     */
+   //------------------------------------------------------------------------------
    QString displayedPreset() const;
 
+   //------------------------------------------------------------------------------
    /**
-    * Update the model image and nozzle label.
+    * @brief Update the model image and nozzle label.
     */
+   //------------------------------------------------------------------------------
    void refreshPrinterTarget();
 
+   //------------------------------------------------------------------------------
    /**
-    * Prompt for a printer model and nozzle size.
+    * @brief Prompt for a printer model and nozzle size.
     */
+   //------------------------------------------------------------------------------
    void chooseTarget();
 
+   //------------------------------------------------------------------------------
    /**
-    * Edit source and printer palettes as a single operation.
+    * @brief Edit source and printer palettes as a single operation.
     */
+   //------------------------------------------------------------------------------
    void editSetup();
 
-   /** Restore the dropdown without triggering another match during undo or redo. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore the dropdown without triggering another match during undo or redo.
+    */
+   //------------------------------------------------------------------------------
    void syncMatchMode();
 
+   //------------------------------------------------------------------------------
    /**
-    * Refresh the window after a profile or palette change.
+    * @brief Refresh the window after a profile or palette change.
     */
+   //------------------------------------------------------------------------------
    void syncSetup();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Intercept child events that require coordination with the main window.
+    *
     * @param aObject Watched child object.
     * @param aEvent Qt event being processed.
     * @return True when the window handled the child event.
     */
+   //------------------------------------------------------------------------------
    bool eventFilter(QObject *aObject, QEvent *aEvent) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Synchronize the tool icon, label and color description.
+    * @brief Synchronize the tool icon, label and color description.
+    *
     * @param aSlot Tool row to update.
     * @param aPrinter True for the printer side.
     */
+   //------------------------------------------------------------------------------
    void updateButtonAppearance(ToolSlot &aSlot, bool aPrinter);
 
+   //------------------------------------------------------------------------------
    /**
-    * Build rows only for referenced tools. A separate scrollbar keeps the
-    * printer buttons available while scrolling a long list of sources.
+    * @brief Build rows only for referenced tools. A separate scrollbar keeps the printer buttons
+    *    available while scrolling a long list of sources.
+    *
     * @param aUsedToolNumbers Referenced source IDs.
     */
+   //------------------------------------------------------------------------------
    void setVisibleSourceTools(const QSet<int> &aUsedToolNumbers);
 
+   //------------------------------------------------------------------------------
    /**
-    * Persist the active printer and loaded colors.
+    * @brief Persist the active printer and loaded colors.
     */
+   //------------------------------------------------------------------------------
    void savePrinterRack();
 
+   //------------------------------------------------------------------------------
    /**
-    * Rebuild available destinations for every source row.
+    * @brief Rebuild available destinations for every source row.
+    *
     * @param aResetToIdentity Whether to restore the initial mapping.
     */
+   //------------------------------------------------------------------------------
    void refreshTargetDropdowns(bool aResetToIdentity = false);
 
+   //------------------------------------------------------------------------------
    /**
-    * Apply a color edit, undo or redo to the controls and persistent spool rack.
-    * refreshTargetDropdowns blocks combo signals and preserves the tool numbers.
+    * @brief Apply a color edit, undo or redo to the controls and persistent spool rack.
+    *    refreshTargetDropdowns blocks combo signals and preserves the tool numbers.
+    *
     * @param aTool One-based tool ID.
     * @param aPrinter True for the printer side.
     * @param aColor Filament RGB value.
     */
+   //------------------------------------------------------------------------------
    void syncSwatch(int aTool, bool aPrinter, const QColor &aColor);
 
+   //------------------------------------------------------------------------------
    /**
-    * Edit one color without changing its tool ID.
+    * @brief Edit one color without changing its tool ID.
+    *
     * @param aIndex Zero-based selection index.
     * @param aPrinter True for the printer side.
     */
+   //------------------------------------------------------------------------------
    void editSwatch(int aIndex, bool aPrinter);
+
+   //------------------------------------------------------------------------------
    /**
-    * Open the clicked printer slot in the color chooser.
+    * @brief Open the clicked printer slot in the color chooser.
     */
+   //------------------------------------------------------------------------------
    void editPrinter();
+
+   //------------------------------------------------------------------------------
    /**
-    * Open the clicked source swatch in the color chooser.
+    * @brief Open the clicked source swatch in the color chooser.
     */
+   //------------------------------------------------------------------------------
    void editSource();
 
    QAction *mClear = nullptr;
+
+   //------------------------------------------------------------------------------
    /**
-    * Keep tool selection separate from editing the adjacent swatch.
+    * @brief Keep tool selection separate from editing the adjacent swatch.
+    *
     * @param aNumber One-based tool number.
     * @param aPrinter True for the printer side.
     * @return Selectable tool control.
     */
+   //------------------------------------------------------------------------------
    QPushButton *toolButton(int aNumber, bool aPrinter);
 
    QLabel *mPrinterGroup = nullptr;
    int mPendingSource = 0;
    QPushButton *mPartOnly = nullptr;
    QAction *mResetParts = nullptr;
+
+   //------------------------------------------------------------------------------
    /**
-    * Explain why a linked mesh cannot be changed independently.
+    * @brief Explain why a linked mesh cannot be changed independently.
     */
+   //------------------------------------------------------------------------------
    void linkedPart();
 
-   /** Clear any pending click and show the full preview after a history step.
-   * The part being restored may differ from the current selection. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Clear any pending click and show the full preview after a history step. The part being
+    *    restored may differ from the current selection.
+    */
+   //------------------------------------------------------------------------------
    void undoEdit();
+
+   //------------------------------------------------------------------------------
    /**
-    * Reapply the next command and clear the pending selection.
+    * @brief Reapply the next command and clear the pending selection.
     */
+   //------------------------------------------------------------------------------
    void redoEdit();
+
+   //------------------------------------------------------------------------------
    /**
-    * Clear local overrides while preserving whole-tool assignments.
+    * @brief Clear local overrides while preserving whole-tool assignments.
     */
+   //------------------------------------------------------------------------------
    void resetParts();
 
+   //------------------------------------------------------------------------------
    /**
-    * Arm one spool assignment from Original or a whole-tool row.
+    * @brief Arm one spool assignment from Original or a whole-tool row.
+    *
     * @param aSource Source tool ID.
     */
+   //------------------------------------------------------------------------------
    void beginAssignment(int aSource);
 
+   //------------------------------------------------------------------------------
    /**
-    * Disarm the pending source click.
+    * @brief Disarm the pending source click.
     */
+   //------------------------------------------------------------------------------
    void cancelAssignment();
 
+   //------------------------------------------------------------------------------
    /**
-    * Synchronize tool selection after a model click.
+    * @brief Synchronize tool selection after a model click.
+    *
     * @param aNumber One-based tool number.
     * @param aPrinter True for the printer side.
     */
+   //------------------------------------------------------------------------------
    void selectionPicked(int aNumber, bool aPrinter);
 
+   //------------------------------------------------------------------------------
    /**
-    * Interpret a tool button press using the current assignment scope.
+    * @brief Interpret a tool button press using the current assignment scope.
     */
+   //------------------------------------------------------------------------------
    void chooseTool();
 
+   //------------------------------------------------------------------------------
    /**
-    * Remove highlighting from the list and both previews.
+    * @brief Remove highlighting from the list and both previews.
     */
+   //------------------------------------------------------------------------------
    void clearSelection();
 
+   //------------------------------------------------------------------------------
    /**
-    * Link both sides without changing the keyboard selection.
+    * @brief Link both sides without changing the keyboard selection.
+    *
     * @param aButton Button to highlight.
     * @param aSelected Current selection.
     * @param aLinked Whether the tool is linked to the selection.
     */
+   //------------------------------------------------------------------------------
    void markButton(QPushButton *aButton, bool aSelected, bool aLinked);
 
+   //------------------------------------------------------------------------------
    /**
-    * Mark the chosen row and its linked printer slots.
+    * @brief Mark the chosen row and its linked printer slots.
+    *
     * @param aNumber One-based tool number.
     * @param aPrinter True for the printer side.
     */
+   //------------------------------------------------------------------------------
    void showSelection(int aNumber, bool aPrinter);
 
    Comparison *mComparison = nullptr;
@@ -397,109 +571,171 @@ private:
    QScrollArea *mTools = nullptr;
    QSplitter *mSplitter = nullptr;
    QList<int> mNormalSizes;
+
+   //------------------------------------------------------------------------------
    /**
-    * Toggle the tool panel while retaining splitter sizes.
+    * @brief Toggle the tool panel while retaining splitter sizes.
+    *
     * @param aExpanded Whether to hide the side panel.
     */
+   //------------------------------------------------------------------------------
    void expandPreview(bool aExpanded);
-   /** Restore all controls without recording a second command for each row. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Restore all controls without recording a second command for each row.
+    */
+   //------------------------------------------------------------------------------
    void syncDropdowns();
 
+   //------------------------------------------------------------------------------
    /**
-    * Whole-tool clicks and dropdowns share the same history path. The
-    * comparison still holds the old value when currentIndexChanged fires.
+    * @brief Whole-tool clicks and dropdowns share the same history path. The comparison still holds the
+    *    old value when currentIndexChanged fires.
+    *
     * @param aSource Source tool ID.
     * @param aTarget Destination tool ID.
     */
+   //------------------------------------------------------------------------------
    void mapSource(int aSource, int aTarget);
 
+   //------------------------------------------------------------------------------
    /**
-    * Apply a dropdown destination to its source.
+    * @brief Apply a dropdown destination to its source.
+    *
     * @param aIndex Zero-based selection index.
     */
+   //------------------------------------------------------------------------------
    void selectionChanged(int aIndex);
 
-   /** Initialize a project or refresh swatches without adding a history entry. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Initialize a project or refresh swatches without adding a history entry.
+    */
+   //------------------------------------------------------------------------------
    void updatePreview();
    Project mProject;
+
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the active physical slots in printer order.
+    *
     * @return Physical filament colors keyed by one-based slot number.
     */
+   //------------------------------------------------------------------------------
    Palette rack() const;
+
+   //------------------------------------------------------------------------------
    /**
-    * Restore opening assignments and refresh the controls.
+    * @brief Restore opening assignments and refresh the controls.
     */
+   //------------------------------------------------------------------------------
    void resetMapping();
 
+   //------------------------------------------------------------------------------
    /**
-    * Reset and rematch after a change of policy.
+    * @brief Reset and rematch after a change of policy.
     */
+   //------------------------------------------------------------------------------
    void matchModeChanged();
 
+   //------------------------------------------------------------------------------
    /**
-    * Match the edited palette to the printer rack.
+    * @brief Match the edited palette to the printer rack.
     */
+   //------------------------------------------------------------------------------
    void autoMatchClosestColors();
 
+   //------------------------------------------------------------------------------
    /**
-    * Execute the selected matching policy and report any conflicts.
+    * @brief Execute the selected matching policy and report any conflicts.
+    *
     * @param aReset Whether to restore the opening state first.
     */
+   //------------------------------------------------------------------------------
    void runMatch(bool aReset);
+
+   //------------------------------------------------------------------------------
    /**
-    * A saved folder may have been moved or its drive disconnected.
+    * @brief A saved folder may have been moved or its drive disconnected.
+    *
     * @param aKey Settings key for this dialog.
     * @return Most recent accessible folder.
     */
+   //------------------------------------------------------------------------------
    QString dialogDirectory(const QString &aKey) const;
 
+   //------------------------------------------------------------------------------
    /**
-    * Update only the dialog whose operation completed successfully.
+    * @brief Update only the dialog whose operation completed successfully.
+    *
     * @param aKey Settings key for this dialog.
     * @param aFile Selected file path.
     */
+   //------------------------------------------------------------------------------
    static void rememberDirectory(const QString &aKey, const QString &aFile);
 
+   //------------------------------------------------------------------------------
    /**
-    * Choose a 3MF archive and start loading it.
+    * @brief Choose a 3MF archive and start loading it.
     */
+   //------------------------------------------------------------------------------
    void browseInputFile();
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Check dropped URLs before starting a project load.
+    *
     * @param aData Input data.
     * @return Local 3MF path or an empty string for an unsupported drop.
     */
+   //------------------------------------------------------------------------------
    static QString droppedProject(const QMimeData *aData);
 
 protected:
+   //------------------------------------------------------------------------------
    /**
-    * Save the window layout before closing.
+    * @brief Save the window layout before closing.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void closeEvent(QCloseEvent *aEvent) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Accept a supported project when the window is idle.
+    * @brief Accept a supported project when the window is idle.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void dragEnterEvent(QDragEnterEvent *aEvent) override;
+
+   //------------------------------------------------------------------------------
    /**
-    * Open the dropped project.
+    * @brief Open the dropped project.
+    *
     * @param aEvent Qt event being processed.
     */
+   //------------------------------------------------------------------------------
    void dropEvent(QDropEvent *aEvent) override;
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Release resources owned by MainWindow.
+    * @brief Release resources owned by MainWindow.
     */
+   //------------------------------------------------------------------------------
    ~MainWindow() override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Start reading a new project without blocking the GUI.
+    * @brief Start reading a new project without blocking the GUI.
+    *
     * @param aName Input archive path.
     * @param aFromDialog Whether to remember the chosen directory.
     */
+   //------------------------------------------------------------------------------
    void openProject(const QString &aName, bool aFromDialog = false);
 
 private:
@@ -516,31 +752,42 @@ private:
    bool mSwitchingPlate = false;
    QByteArray mExpectedDigest;
 
+   //------------------------------------------------------------------------------
    /**
-    * List occupied plates and mark the current one.
+    * @brief List occupied plates and mark the current one.
     */
+   //------------------------------------------------------------------------------
    void populatePlateMenu();
 
+   //------------------------------------------------------------------------------
    /**
-    * Request a single occupied plate from the open project.
+    * @brief Request a single occupied plate from the open project.
+    *
     * @param aProject Project being processed.
-    * @param aPlate Build plate ID or selection mode.
+    * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
     */
+   //------------------------------------------------------------------------------
    void loadPlate(const Project &aProject, int aPlate);
 
+   //------------------------------------------------------------------------------
    /**
-    * Switch plates while retaining the current draft.
+    * @brief Switch plates while retaining the current draft.
+    *
     * @param aAction Menu command selected by the user.
     */
+   //------------------------------------------------------------------------------
    void switchPlate(QAction *aAction);
 
+   //------------------------------------------------------------------------------
    /**
-    * Keep drafts only for this open archive. Never carry leaf IDs to a
-    * different file, even if its plate names or path happen to match.
-    * @param aPlate Build plate ID or selection mode.
+    * @brief Keep drafts only for this open archive. Never carry leaf IDs to a different file, even if its
+    *    plate names or path happen to match.
+    *
+    * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
     * @param aDraft Staged changes.
     * @return True if the plate draft can be restored.
     */
+   //------------------------------------------------------------------------------
    bool prepareDraft(int aPlate, PlateDraft &aDraft);
 
    ProjectWorker mWorker;
@@ -555,39 +802,62 @@ private:
    bool mSaving = false;
    QTimer mDismiss;
 
+   //------------------------------------------------------------------------------
    /**
-    * Initialize progress and lock conflicting controls.
+    * @brief Initialize progress and lock conflicting controls.
+    *
     * @param aPath File path.
     * @param aSaving True for a save operation.
     */
+   //------------------------------------------------------------------------------
    void startOperation(const QString &aPath, bool aSaving);
 
+   //------------------------------------------------------------------------------
    /**
-    * Synchronize control availability with file activity.
+    * @brief Synchronize control availability with file activity.
+    *
     * @param aBusy Whether a file operation is running.
     */
+   //------------------------------------------------------------------------------
    void setBusy(bool aBusy);
+
+   //------------------------------------------------------------------------------
    /**
-    * Display the latest worker stage and percentage.
+    * @brief Display the latest worker stage and percentage.
+    *
     * @param aPercent Progress from 0 to 100.
     * @param aStage Description of the current operation.
     */
+   //------------------------------------------------------------------------------
    void showProgress(int aPercent, const QString &aStage);
+
+   //------------------------------------------------------------------------------
    /**
-    * Request cancellation of the active file operation.
+    * @brief Request cancellation of the active file operation.
     */
+   //------------------------------------------------------------------------------
    void cancelOperation();
+
+   //------------------------------------------------------------------------------
    /**
-    * Apply worker results and wait for new geometry when needed.
+    * @brief Handle completion on the GUI thread. A successful load remains busy until the first preview
+    *    frame has been painted.
     */
+   //------------------------------------------------------------------------------
    void finishOperation();
 
-   /** Complete an open only after the new scene has reached both panes. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Complete the load after the two panes have been drawn.
+    */
+   //------------------------------------------------------------------------------
    void finishPreview();
 
+   //------------------------------------------------------------------------------
    /**
-    * Validate the assignments and prompt for a mapped output file.
+    * @brief Validate the assignments and prompt for a mapped output file.
     */
+   //------------------------------------------------------------------------------
    void processFile();
    QLineEdit *mInputPathEdit = nullptr;
    QLabel *mEmptyPlaceholderLabel = nullptr;
@@ -602,9 +872,45 @@ private:
    QList<ToolSlot> mPrinterTools;
    QSet<int> mActiveSourceTools;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Validate a unique name and stage a create, rename or duplicate operation.
+    *
+    * @param aProfiles Working copy of the printer collection.
+    * @param aCurrent Active profile before editing.
+    * @param aCreate True to start a new profile with default colors.
+    * @param aRename True to rename in place. With both flags false the profile is duplicated.
+    */
+   //------------------------------------------------------------------------------
    void editProfile(PrinterProfiles &aProfiles, const PrinterProfile &aCurrent, bool aCreate, bool aRename);
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Reveal the linked rows without changing their assignments.
+    *
+    * @param aNumber One-based tool ID, or zero to clear the selection.
+    * @param aPrinter True for the printer side, false for the source side.
+    */
+   //------------------------------------------------------------------------------
    void scrollToSelection(int aNumber, bool aPrinter);
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Reconcile cancellation with the worker's final commit status.
+    *
+    * @param aError Worker failure text, empty on success or cancellation.
+    */
+   //------------------------------------------------------------------------------
    void finishSave(const QString &aError);
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Transfer the completed project into the window and restore the plate draft.
+    *
+    * @param aLoaded Completed project moved into the window.
+    * @param aDraft Saved mapping, palette and part overrides for the chosen plate.
+    */
+   //------------------------------------------------------------------------------
    void displayProject(Project &aLoaded, const PlateDraft &aDraft);
 };
 } // namespace ColorMapper

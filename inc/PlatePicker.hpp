@@ -11,12 +11,15 @@ namespace ColorMapper
 {
 struct Project;
 
+//------------------------------------------------------------------------------
 /**
- * Show the occupied plates. Return the actual plate ID, or zero on cancel.
+ * @brief Show the occupied plates. Return the actual plate ID, or zero on cancel.
+ *
  * @param aParent Owning Qt widget.
  * @param aProject Project being processed.
  * @return Selected plate ID, or zero on cancel.
  */
+//------------------------------------------------------------------------------
 int choosePlate(QWidget *aParent, const Project &aProject);
 } // namespace ColorMapper
 

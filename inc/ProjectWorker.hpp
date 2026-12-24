@@ -15,39 +15,59 @@ class ProjectWorker : public QThread, private LoadProgress
 {
    Q_OBJECT
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Start a load or save with a private copy of the document state.
-    * @param aPath File path.
-    * @param aProject Project being processed.
+    * @brief Start a load with a default project or a save with an existing project snapshot.
+    *
+    * @param aPath Input filename when loading or destination filename when saving.
+    * @param aProject Empty for a load. A nonempty source path selects a save.
     * @param aMap Source-to-destination assignments.
     * @param aRack Physical slot colors.
     * @param aEdits Per-leaf overrides.
-    * @param aPlate Build plate ID or selection mode.
+    * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
     * @param aMixes Ordered virtual tool recipes.
     */
+   //------------------------------------------------------------------------------
    void begin(const QString &aPath, const Project &aProject = Project(), const Mapping &aMap = Mapping(),
               const Palette &aRack = Palette(), const PartEdits &aEdits = PartEdits(), int aPlate = -1,
               const QJsonArray &aMixes = QJsonArray());
 
+   //------------------------------------------------------------------------------
    /**
+    * @brief Transfer the worker snapshot after the GUI has waited for completion.
+    *
     * @return Completed project transferred to the GUI thread.
     */
+   //------------------------------------------------------------------------------
    Project takeResult();
+
+   //------------------------------------------------------------------------------
    /**
+    * @brief Distinguish a cancellation honored by the worker from a late request.
+    *
     * @return True if the last operation was interrupted.
     */
+   //------------------------------------------------------------------------------
    bool stopped() const;
+
+   //------------------------------------------------------------------------------
    /**
+    * @brief Read the failure message after the worker finishes.
+    *
     * @return Worker error text or an empty string on success.
     */
+   //------------------------------------------------------------------------------
    QString error() const;
 
 signals:
+   //------------------------------------------------------------------------------
    /**
-    * Notify the GUI about completed work.
+    * @brief Notify the GUI about completed work.
+    *
     * @param aPercent Progress from 0 to 100.
     * @param aStage Description of the current operation.
     */
+   //------------------------------------------------------------------------------
    void progress(int aPercent, const QString &aStage);
 
 private:
@@ -65,16 +85,22 @@ private:
    int mLast = -1;
    QString mStage;
 
+   //------------------------------------------------------------------------------
    /**
-    * Report progress and honor any pending interruption.
+    * @brief Check interruption even when the progress percentage has not advanced.
+    *
     * @param aPercent Progress from 0 to 100.
     * @param aStage Description of the current operation.
+    * @throws Canceled If the worker has received an interruption request.
     */
+   //------------------------------------------------------------------------------
    void report(int aPercent, const QString &aStage) override;
 
+   //------------------------------------------------------------------------------
    /**
-    * Perform the requested archive operation on the worker thread.
+    * @brief Perform the requested archive operation on the worker thread.
     */
+   //------------------------------------------------------------------------------
    void run() override;
 };
 } // namespace ColorMapper
