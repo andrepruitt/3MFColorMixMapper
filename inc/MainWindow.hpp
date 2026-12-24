@@ -601,6 +601,11 @@ private:
    QList<ToolSlot> mSourceTools;
    QList<ToolSlot> mPrinterTools;
    QSet<int> mActiveSourceTools;
+
+   void editProfile(PrinterProfiles &aProfiles, const PrinterProfile &aCurrent, bool aCreate, bool aRename);
+   void scrollToSelection(int aNumber, bool aPrinter);
+   void finishSave(const QString &aError);
+   void displayProject(Project &aLoaded, const PlateDraft &aDraft);
 };
 } // namespace ColorMapper
 

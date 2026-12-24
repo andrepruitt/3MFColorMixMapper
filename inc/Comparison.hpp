@@ -403,6 +403,11 @@ private:
    QImage mLeft, mRight;
    bool mDirty = true, mColorsDirty = true;
    QSet<int> mVisibleTools;
+
+   void buildShades(QVector<QRgb> (&aLut)[2][2], const Palette &aTargets, const QVector<QColor> &aPalette);
+   void prepareBackdrop(int aWidth);
+   void drawFrame(QPainter &aPainter, int aPane, int aX, int aWidth);
+   void drawSelection(QPainter &aPainter, int aPane, int aX, int aWidth);
 };
 } // namespace ColorMapper
 

@@ -173,6 +173,80 @@ void MainWindow::cancelOperation()
    mWorker.requestInterruption();
 }
 
+//----------------------------------------------------------------------------
+/** @brief Report the worker outcome after the atomic commit decision. */
+//----------------------------------------------------------------------------
+void MainWindow::finishSave(const QString &aError)
+{
+   // A cancellation request can arrive after the atomic commit. The
+   // worker knows whether it actually stopped before replacing the file.
+   if (mWorker.stopped())
+   {
+      mStatusLabel->setText("Save canceled. The destination was left unchanged.");
+   }
+   else if (!aError.isEmpty())
+   {
+      mStatusLabel->setText("Could not save " + mFileName);
+   }
+   else
+   {
+      rememberDirectory("dialogs/saveDirectory", mOutput);
+      mProgress->setValue(100);
+      mStatusLabel->setText("Saved " + mOutput +
+                            " — verify the printer profile, materials and sliced preview in PrusaSlicer.");
+   }
+   setBusy(false);
+   if (!aError.isEmpty())
+   {
+      QMessageBox::critical(this, "Save failed", aError);
+   }
+}
+
+//----------------------------------------------------------------------------
+/** @brief Install the loaded scene and restore the selected plate draft. */
+//----------------------------------------------------------------------------
+void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
+{
+   // The worker has finished. Publish the rendering stage before the
+   // GUI thread starts preparing the new scene and its first frame.
+   mWaitingForPreview = true;
+   mStop->setEnabled(false);
+   showProgress(99, aLoaded.mScene.mFaces.isEmpty() ? "Preparing preview notice"
+                                                    : "Rendering original and mapped previews");
+   mProgress->repaint();
+   mStatusLabel->repaint();
+   mProject = std::move(aLoaded);
+   mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
+   refreshPrinterTarget();
+   populatePlateMenu();
+   if (mOpenedFromDialog)
+   {
+      rememberDirectory("dialogs/openDirectory", mProject.mPath);
+   }
+   cancelAssignment();
+   mInputPathEdit->setText(QFileInfo(mProject.mPath).fileName());
+   mInputPathEdit->setToolTip(mProject.mPath);
+   const QJsonArray tRecipes =
+       mSwitchingPlate ? aDraft.mMixes
+                       : ColorMix::fit(mProject, mProject.mColors, rack(), mProject.mMixes, mComparison->optics());
+   mComparison->initializeMixes(ColorMix::valid(tRecipes, mToolCount) ? tRecipes : QJsonArray());
+   setVisibleSourceTools(mProject.mUsed);
+   refreshTargetDropdowns(true);
+   for (ToolSlot &tSlot : mSourceTools)
+   {
+      if (!aDraft.mMap.contains(tSlot.mNumber))
+      {
+         continue;
+      }
+      tSlot.mColor = aDraft.mSources.value(tSlot.mNumber);
+      updateButtonAppearance(tSlot, false);
+      QSignalBlocker tBlock(tSlot.mTargetCombo);
+      tSlot.mTargetCombo->setCurrentIndex(aDraft.mMap.value(tSlot.mNumber) - 1);
+   }
+   mComparison->setScene(mProject.mScene, aDraft.mEdits);
+   updatePreview();
+}
+
 void MainWindow::finishOperation()
 {
    mWorker.wait();
@@ -180,28 +254,7 @@ void MainWindow::finishOperation()
    QString tError = mWorker.error();
    if (mSaving)
    {
-      // A cancellation request can arrive after the atomic commit. The
-      // worker knows whether it actually stopped before replacing the file.
-      if (mWorker.stopped())
-      {
-         mStatusLabel->setText("Save canceled. The destination was left unchanged.");
-      }
-      else if (!tError.isEmpty())
-      {
-         mStatusLabel->setText("Could not save " + mFileName);
-      }
-      else
-      {
-         rememberDirectory("dialogs/saveDirectory", mOutput);
-         mProgress->setValue(100);
-         mStatusLabel->setText("Saved " + mOutput +
-                               " — verify the printer profile, materials and sliced preview in PrusaSlicer.");
-      }
-      setBusy(false);
-      if (!tError.isEmpty())
-      {
-         QMessageBox::critical(this, "Save failed", tError);
-      }
+      finishSave(tError);
       return;
    }
    if (!mExpectedDigest.isEmpty() && !mCanceled && tError.isEmpty() && tLoaded.mDigest != mExpectedDigest)
@@ -228,44 +281,7 @@ void MainWindow::finishOperation()
    }
    if (!mCanceled && tError.isEmpty())
    {
-      // The worker has finished. Publish the rendering stage before the
-      // GUI thread starts preparing the new scene and its first frame.
-      mWaitingForPreview = true;
-      mStop->setEnabled(false);
-      showProgress(99, tLoaded.mScene.mFaces.isEmpty() ? "Preparing preview notice"
-                                                       : "Rendering original and mapped previews");
-      mProgress->repaint();
-      mStatusLabel->repaint();
-      mProject = std::move(tLoaded);
-      mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
-      refreshPrinterTarget();
-      populatePlateMenu();
-      if (mOpenedFromDialog)
-      {
-         rememberDirectory("dialogs/openDirectory", mProject.mPath);
-      }
-      cancelAssignment();
-      mInputPathEdit->setText(QFileInfo(mProject.mPath).fileName());
-      mInputPathEdit->setToolTip(mProject.mPath);
-      const QJsonArray tRecipes =
-          mSwitchingPlate ? tDraft.mMixes
-                          : ColorMix::fit(mProject, mProject.mColors, rack(), mProject.mMixes, mComparison->optics());
-      mComparison->initializeMixes(ColorMix::valid(tRecipes, mToolCount) ? tRecipes : QJsonArray());
-      setVisibleSourceTools(mProject.mUsed);
-      refreshTargetDropdowns(true);
-      for (ToolSlot &tSlot : mSourceTools)
-      {
-         if (!tDraft.mMap.contains(tSlot.mNumber))
-         {
-            continue;
-         }
-         tSlot.mColor = tDraft.mSources.value(tSlot.mNumber);
-         updateButtonAppearance(tSlot, false);
-         QSignalBlocker tBlock(tSlot.mTargetCombo);
-         tSlot.mTargetCombo->setCurrentIndex(tDraft.mMap.value(tSlot.mNumber) - 1);
-      }
-      mComparison->setScene(mProject.mScene, tDraft.mEdits);
-      updatePreview();
+      displayProject(tLoaded, tDraft);
       return;
    }
    mStatusLabel->setText(mCanceled ? "Load canceled." : "Could not load " + mFileName);

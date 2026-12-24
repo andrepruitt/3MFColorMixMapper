@@ -194,6 +194,29 @@ public:
          }
       }
    }
+   //----------------------------------------------------------------------------
+   /** @brief Resolve the volume override or use the object tool. */
+   //----------------------------------------------------------------------------
+   static int triangleTool(const Part &aPart, int aIndex, int &aRangeId)
+   {
+      int tTool = aPart.mTool;
+
+      QMap<int, QPair<int, int>>::const_iterator tRange = aPart.mVolumes.upperBound(aIndex);
+      if (tRange != aPart.mVolumes.constBegin())
+      {
+         --tRange;
+         if (aIndex <= tRange.value().first)
+         {
+            aRangeId = tRange.key();
+            if (tRange.value().second)
+            {
+               tTool = tRange.value().second;
+            }
+         }
+      }
+      return tTool;
+   }
+
    void parse(const QByteArray &aModel, QSet<int> &aPainted, LoadProgress *aProgress)
    {
       mProgress = aProgress;
@@ -253,21 +276,8 @@ public:
          }
          else if (tXml.name() == QLatin1String("triangle") && tPart)
          {
-            int tTool = tPart->mTool;
             int tRangeId = -1;
-            QMap<int, QPair<int, int>>::const_iterator tRange = tPart->mVolumes.upperBound(tIndex);
-            if (tRange != tPart->mVolumes.constBegin())
-            {
-               --tRange;
-               if (tIndex <= tRange.value().first)
-               {
-                  tRangeId = tRange.key();
-                  if (tRange.value().second)
-                  {
-                     tTool = tRange.value().second;
-                  }
-               }
-            }
+            const int tTool = triangleTool(*tPart, tIndex, tRangeId);
             ++tIndex;
             // Keep XML leaf numbers in sync even for hidden modifier volumes.
             if (tRangeId != tLastRange)

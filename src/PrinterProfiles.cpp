@@ -162,6 +162,39 @@ bool PrinterProfiles::save(QSettings &aSettings) const
    return aSettings.status() == QSettings::NoError;
 }
 
+//----------------------------------------------------------------------------
+/** @brief Restore compatible printer settings and valid spool colors. */
+//----------------------------------------------------------------------------
+static void restoreProfile(PrinterProfile &aEntry, const QVariantMap &aItem)
+{
+   for (const PrinterPreset &tPreset : printerPresets())
+   {
+      if (aItem.value("model").toString() == tPreset.mKey && tPreset.mCount == aEntry.mCount)
+      {
+         aEntry.mPreset = tPreset.mKey;
+      }
+   }
+   const QString tId = aItem.value("targetId").toString();
+   if (!tId.isEmpty() && PrinterTarget::count(tId) == aEntry.mCount)
+   {
+      aEntry.mTargetId = tId;
+   }
+   const QJsonObject tDetails = QJsonObject::fromVariantMap(aItem.value("filaments").toMap());
+   if (Filament::valid(tDetails))
+   {
+      aEntry.mFilaments = tDetails;
+   }
+   const QStringList tColors = aItem.value("colors").toStringList();
+   for (int tJ = 0; tJ < tColors.size() && tJ < Project::MaxTools; ++tJ)
+   {
+      const QColor tColor(tColors.at(tJ));
+      if (tColor.isValid())
+      {
+         aEntry.mColors[tJ + 1] = tColor;
+      }
+   }
+}
+
 void PrinterProfiles::load(QSettings &aSettings, const Palette &aDefaults)
 {
    mPrinters.clear();
@@ -177,32 +210,7 @@ void PrinterProfiles::load(QSettings &aSettings, const Palette &aDefaults)
       {
          continue;
       }
-      for (const PrinterPreset &tPreset : printerPresets())
-      {
-         if (tItem.value("model").toString() == tPreset.mKey && tPreset.mCount == tEntry.mCount)
-         {
-            tEntry.mPreset = tPreset.mKey;
-         }
-      }
-      const QString tId = tItem.value("targetId").toString();
-      if (!tId.isEmpty() && PrinterTarget::count(tId) == tEntry.mCount)
-      {
-         tEntry.mTargetId = tId;
-      }
-      const QJsonObject tDetails = QJsonObject::fromVariantMap(tItem.value("filaments").toMap());
-      if (Filament::valid(tDetails))
-      {
-         tEntry.mFilaments = tDetails;
-      }
-      const QStringList tColors = tItem.value("colors").toStringList();
-      for (int tJ = 0; tJ < tColors.size() && tJ < Project::MaxTools; ++tJ)
-      {
-         const QColor tColor(tColors.at(tJ));
-         if (tColor.isValid())
-         {
-            tEntry.mColors[tJ + 1] = tColor;
-         }
-      }
+      restoreProfile(tEntry, tItem);
       if (tI == tData.value("active").toInt())
       {
          mActive = mPrinters.size();

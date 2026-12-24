@@ -161,6 +161,105 @@ QString paint(const QString &aText, Project &aProject, const Mapping *aMap, cons
    return tResult;
 }
 
+struct PaintPass
+{
+   Project &mProject;
+   const Mapping *mMap;
+   const PartEdits &mEdits;
+   bool mChanged;
+   PaintCodec::Format mFormat;
+   bool mExtended;
+   int mLeaf;
+};
+
+//----------------------------------------------------------------------------
+/** @brief Translate painted leaves and preserve the other XML attributes. */
+//----------------------------------------------------------------------------
+bool copyPaintAttributes(const QXmlStreamAttributes &aAttributes, bool aTriangle, const QString &aKey,
+                         PaintPass &aPaint, QXmlStreamWriter &aWriter)
+{
+   bool tHasPaint = false;
+   for (const QXmlStreamAttribute &tAttr : aAttributes)
+   {
+      require(tAttr.qualifiedName() != QLatin1String("paint_color"),
+              "Convert this slicer's paint to PrusaSlicer format first.");
+      if (!aPaint.mMap && (!aTriangle || tAttr.qualifiedName() != aKey))
+      {
+         continue;
+      }
+      QString tKey = tAttr.qualifiedName().toString();
+      QString tValue = tAttr.value().toString();
+      if (aTriangle && tKey == aKey)
+      {
+         tHasPaint = true;
+         QString tNew = paint(tValue.isEmpty() ? QString("0") : tValue, aPaint.mProject, aPaint.mMap, aPaint.mEdits,
+                              aPaint.mLeaf, aPaint.mFormat, aPaint.mExtended);
+         aPaint.mChanged |= aPaint.mMap && tNew != tValue;
+         tValue = tNew;
+      }
+      if (aPaint.mMap)
+      {
+         aWriter.writeAttribute(tKey, tValue);
+      }
+   }
+   return tHasPaint;
+}
+
+//----------------------------------------------------------------------------
+/** @brief Count an inherited leaf or emit its explicit override. */
+//----------------------------------------------------------------------------
+void inheritedTriangle(PaintPass &aPaint, QXmlStreamWriter &aWriter, const QString &aKey)
+{
+   // One inherited leaf. Add explicit paint only to edited faces.
+   if (aPaint.mEdits.contains(aPaint.mLeaf + 1))
+   {
+      aWriter.writeAttribute(aKey, paint("0", aPaint.mProject, aPaint.mMap, aPaint.mEdits, aPaint.mLeaf, aPaint.mFormat,
+                                         aPaint.mExtended));
+      aPaint.mChanged = true;
+   }
+   else
+   {
+      ++aPaint.mLeaf;
+   }
+}
+
+//----------------------------------------------------------------------------
+/** @brief Start a model element and declare the paint namespace for edited meshes. */
+//----------------------------------------------------------------------------
+bool beginModelElement(const QXmlStreamReader &aReader, QXmlStreamWriter &aWriter, const PaintPass &aPaint)
+{
+   if (aPaint.mMap)
+   {
+      aWriter.writeStartElement(aReader.qualifiedName().toString());
+   }
+   const bool tTriangle = aReader.qualifiedName() == QLatin1String("triangle") ||
+                          aReader.qualifiedName().endsWith(QLatin1String(":triangle"));
+
+   if (!aPaint.mEdits.isEmpty() &&
+       (aReader.qualifiedName() == QLatin1String("model") ||
+        aReader.qualifiedName().endsWith(QLatin1String(":model"))) &&
+       !aReader.attributes().hasAttribute("xmlns:slic3rpe"))
+   {
+      aWriter.writeAttribute("xmlns:slic3rpe", "http://schemas.slic3r.org/3mf/2017/06");
+   }
+   return tTriangle;
+}
+
+//----------------------------------------------------------------------------
+/** @brief Insert the final painting version only when rewriting a changed mesh. */
+//----------------------------------------------------------------------------
+QByteArray finishModel(const QByteArray &aData, QByteArray &aOutput, const PaintPass &aPaint, bool aVersionSeen,
+                       int aOffset)
+{
+   if (aPaint.mChanged && (aVersionSeen || aPaint.mExtended || !aPaint.mEdits.isEmpty()))
+   {
+      require(aOffset >= 0, "Missing model root.");
+      aOutput.insert(aOffset, aPaint.mExtended ? "<metadata name=\"slic3rpe:MmPaintingVersion\">2</metadata>"
+                                               : "<metadata name=\"slic3rpe:MmPaintingVersion\">1</metadata>");
+   }
+   return aPaint.mChanged ? aOutput : aData;
+}
+
 /** Stream the mesh without constructing a DOM for millions of vertices.
  * Preserve original qualified names, including extension namespace declarations. */
 QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap, const PartEdits &aEdits,
@@ -174,12 +273,10 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
       tOutput.reserve(aData.size());
    }
    QXmlStreamWriter tWriter(&tOutput);
-   bool tChanged = false;
-   PaintCodec::Format tFormat = PaintCodec::Legacy;
-   bool tExtended = false;
+   PaintPass tPaint{aProject, aMap, aEdits, false, PaintCodec::Legacy, false, 0};
    bool tVersionSeen = false;
    int tMetadataOffset = -1;
-   int tLeaf = 0;
+
    int tEvents = 0;
    while (!tReader.atEnd())
    {
@@ -197,49 +294,15 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
          if (tReader.name() == QLatin1String("metadata") &&
              tAttrs.value("name") == QLatin1String("slic3rpe:MmPaintingVersion"))
          {
-            require(!tVersionSeen && !tLeaf, "Duplicate or misplaced painting version.");
+            require(!tVersionSeen && !tPaint.mLeaf, "Duplicate or misplaced painting version.");
             tVersionSeen = true;
-            tFormat = PaintCodec::version(tReader.readElementText());
+            tPaint.mFormat = PaintCodec::version(tReader.readElementText());
             continue;
          }
-         if (aMap)
-         {
-            tWriter.writeStartElement(tReader.qualifiedName().toString());
-         }
-         const bool tTriangle = tReader.qualifiedName() == QLatin1String("triangle") ||
-                                tReader.qualifiedName().endsWith(QLatin1String(":triangle"));
+         const bool tTriangle = beginModelElement(tReader, tWriter, tPaint);
          static const QString tPaintKey = QStringLiteral("slic3rpe:mmu_segmentation");
-         if (!aEdits.isEmpty() &&
-             (tReader.qualifiedName() == QLatin1String("model") ||
-              tReader.qualifiedName().endsWith(QLatin1String(":model"))) &&
-             !tAttrs.hasAttribute("xmlns:slic3rpe"))
-         {
-            tWriter.writeAttribute("xmlns:slic3rpe", "http://schemas.slic3r.org/3mf/2017/06");
-         }
-         bool tHasPaint = false;
-         for (const QXmlStreamAttribute &tAttr : tAttrs)
-         {
-            require(tAttr.qualifiedName() != QLatin1String("paint_color"),
-                    "Convert this slicer's paint to PrusaSlicer format first.");
-            if (!aMap && (!tTriangle || tAttr.qualifiedName() != tPaintKey))
-            {
-               continue;
-            }
-            QString tKey = tAttr.qualifiedName().toString();
-            QString tValue = tAttr.value().toString();
-            if (tTriangle && tKey == tPaintKey)
-            {
-               tHasPaint = true;
-               QString tNew =
-                   paint(tValue.isEmpty() ? QString("0") : tValue, aProject, aMap, aEdits, tLeaf, tFormat, tExtended);
-               tChanged |= aMap && tNew != tValue;
-               tValue = tNew;
-            }
-            if (aMap)
-            {
-               tWriter.writeAttribute(tKey, tValue);
-            }
-         }
+
+         const bool tHasPaint = copyPaintAttributes(tAttrs, tTriangle, tPaintKey, tPaint, tWriter);
          if (aMap && tMetadataOffset < 0)
          {
             // Close the root start tag. The required version is only known after
@@ -249,16 +312,7 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
          }
          if (tTriangle && !tHasPaint)
          {
-            // One inherited leaf. Add explicit paint only to edited faces.
-            if (aEdits.contains(tLeaf + 1))
-            {
-               tWriter.writeAttribute(tPaintKey, paint("0", aProject, aMap, aEdits, tLeaf, tFormat, tExtended));
-               tChanged = true;
-            }
-            else
-            {
-               ++tLeaf;
-            }
+            inheritedTriangle(tPaint, tWriter, tPaintKey);
          }
       }
       else if (aMap && !tReader.hasError())
@@ -267,13 +321,7 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
       }
    }
    require(!tReader.hasError() && !tWriter.hasError(), "Model XML error: " + tReader.errorString());
-   if (tChanged && (tVersionSeen || tExtended || !aEdits.isEmpty()))
-   {
-      require(tMetadataOffset >= 0, "Missing model root.");
-      tOutput.insert(tMetadataOffset, tExtended ? "<metadata name=\"slic3rpe:MmPaintingVersion\">2</metadata>"
-                                                : "<metadata name=\"slic3rpe:MmPaintingVersion\">1</metadata>");
-   }
-   return tChanged ? tOutput : aData;
+   return finishModel(aData, tOutput, tPaint, tVersionSeen, tMetadataOffset);
 }
 
 /** Remap object, volume and feature overrides, preserving zero/inherit. */
@@ -345,6 +393,62 @@ Palette readPalette(const QString &aValue)
    return tColors;
 }
 
+//----------------------------------------------------------------------------
+/** @brief Extend or trim nozzle diameters to the physical rack size. */
+//----------------------------------------------------------------------------
+QString nozzleList(const QString &aValue, int aCount)
+{
+   QStringList tSizes = aValue.split(',');
+   if (aValue.isEmpty())
+   {
+      tSizes[0] = "0.4";
+   }
+   while (tSizes.size() < aCount)
+   {
+      tSizes.append(tSizes.first());
+   }
+   return tSizes.mid(0, aCount).join(',');
+}
+
+//----------------------------------------------------------------------------
+/** @brief Record and translate positive feature tool assignments. */
+//----------------------------------------------------------------------------
+void mapFeature(QString &aLine, const QRegularExpressionMatch &aMatch, Project &aProject, const Mapping *aMap)
+{
+   bool tOk = false;
+   int tOld = aMatch.captured(3).trimmed().toInt(&tOk);
+   if (tOk && tOld > 0)
+   {
+      int tNew = translate(tOld, aProject, aMap);
+      aProject.mFeatureTools.insert(tOld);
+      if (aMap)
+      {
+         aLine = aMatch.captured(1) + QString::number(tNew);
+      }
+   }
+}
+
+//----------------------------------------------------------------------------
+/** @brief Supply omitted nozzle and filament lists for the output rack. */
+//----------------------------------------------------------------------------
+void appendMissingSettings(QStringList &aLines, const QStringList &aHex, const Palette *aRack, bool aMixing,
+                           bool aNozzles, bool aFound)
+{
+   if (aRack && aMixing && !aNozzles)
+   {
+      QStringList tSizes;
+      for (int tI = 0; tI < aRack->size(); ++tI)
+      {
+         tSizes << "0.4";
+      }
+      aLines << "; nozzle_diameter = " + tSizes.join(',') << "";
+   }
+   if (aRack && !aFound)
+   {
+      aLines << "; filament_colour = " + aHex.join(';') << "";
+   }
+}
+
 /** Read both lists independently so line order cannot affect the displayed swatches. */
 QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *aMap, const Palette *aRack, bool aMixing)
 {
@@ -396,16 +500,7 @@ QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *a
       }
       else if (aMixing && aRack && tKey == "nozzle_diameter")
       {
-         QStringList tSizes = tValue.split(',');
-         if (tValue.isEmpty())
-         {
-            tSizes[0] = "0.4";
-         }
-         while (tSizes.size() < aRack->size())
-         {
-            tSizes.append(tSizes.first());
-         }
-         tLine = tMatch.captured(1) + tSizes.mid(0, aRack->size()).join(',');
+         tLine = tMatch.captured(1) + nozzleList(tValue, aRack->size());
          tNozzles = true;
       }
       else if (QStringList{"perimeter_extruder", "infill_extruder", "solid_infill_extruder",
@@ -413,32 +508,10 @@ QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *a
                            "extruder"}
                    .contains(tKey))
       {
-         bool tOk = false;
-         int tOld = tValue.toInt(&tOk);
-         if (tOk && tOld > 0)
-         {
-            int tNew = translate(tOld, aProject, aMap);
-            aProject.mFeatureTools.insert(tOld);
-            if (aMap)
-            {
-               tLine = tMatch.captured(1) + QString::number(tNew);
-            }
-         }
+         mapFeature(tLine, tMatch, aProject, aMap);
       }
    }
-   if (aRack && aMixing && !tNozzles)
-   {
-      QStringList tSizes;
-      for (int tI = 0; tI < aRack->size(); ++tI)
-      {
-         tSizes << "0.4";
-      }
-      tLines << "; nozzle_diameter = " + tSizes.join(',') << "";
-   }
-   if (aRack && !tFound)
-   {
-      tLines << "; filament_colour = " + tHex.join(';') << "";
-   }
+   appendMissingSettings(tLines, tHex, aRack, aMixing, tNozzles, tFound);
    return aRack ? tLines.join("\n").toUtf8() : aData;
 }
 
@@ -455,278 +528,420 @@ void verifyPrinter(const Project &aSaved, const QString &aTarget)
            "Target printer verification failed.");
 }
 
-/** Keep replacement buffers alive until libzip has finished writing the copy. */
-Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palette *aRack = nullptr,
-                bool aPreview = false, const PartEdits &aEdits = PartEdits(), LoadProgress *aProgress = nullptr,
-                int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
-                const OpticalWeights &aWeights = OpticalWeights())
+struct ArchivePass
 {
-   const QString tMixPath = "Metadata/Prusa_Slicer_full_spectrum.json";
-   QByteArray tRecipes;
-   Project tProject;
-   QList<QByteArray> tBuffers;
+   //----------------------------------------------------------------------------
+   /** @brief Bind the options for a single archive operation. */
+   //----------------------------------------------------------------------------
+   ArchivePass(const Mapping *aMap, const Palette *aRack, bool aPreview, const PartEdits &aEdits,
+               LoadProgress *aProgress, const QJsonArray &aMixes, const QString &aTarget,
+               const OpticalWeights &aWeights)
+       : mMap(aMap), mRack(aRack), mPreview(aPreview), mEdits(aEdits), mProgress(aProgress), mMixes(aMixes),
+         mTarget(aTarget), mWeights(aWeights)
+   {
+   }
+   const Mapping *mMap;
+   const Palette *mRack;
+   bool mPreview;
+   const PartEdits &mEdits;
+   LoadProgress *mProgress;
+   const QJsonArray &mMixes;
+   const QString &mTarget;
+   const OpticalWeights &mWeights;
+   const QString mMixPath = "Metadata/Prusa_Slicer_full_spectrum.json";
+   QByteArray mRecipes;
+   Project mProject;
+   QList<QByteArray> mBuffers;
 #if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 3)
-   ArchiveProgress tArchive;
+   ArchiveProgress mArchive;
 #endif
-   std::unique_ptr<zip_t, decltype(&zip_discard)> tZip(
-       zip_open(aPath.toUtf8().constData(), aMap ? 0 : ZIP_RDONLY, nullptr), zip_discard);
-   require(bool(tZip), "Cannot open this 3MF as a ZIP archive.");
-   if (aPreview && !aMap && StudioImport::read(tZip.get(), tProject, aProgress, aPlate))
-   {
-      if (tProject.needsPlate())
-      {
-         return tProject;
-      }
-      assignments(tProject.mConvertedParts, tProject, nullptr);
-      ProgressRange tPreview(aProgress, 35, 98);
-      tProject.mScene.read(tProject.mConvertedModel, tProject.mConvertedParts, &tPreview);
-      require(tProject.mScene.mWarning.isEmpty(), "Cannot convert 3MF geometry or paint. " + tProject.mScene.mWarning);
-      tProject.mPaintTools = tProject.mScene.mPaintedTools;
-      tProject.mUsed.unite(tProject.mPaintTools);
-      return tProject;
-   }
-   bool tModel = false;
-   QByteArray tMeshData, tConfigData;
-   int tMeshes = 0;
-   Project tSettings;
-   QSet<QString> tNames;
-   qint64 tBudget = 1024LL * 1024 * 1024;
-   qint64 tTotal = 0, tRead = 0;
-   // Inspect headers first so decompression progress is weighted by bytes.
-   for (zip_int64_t tI = 0; tI < zip_get_num_entries(tZip.get(), 0); ++tI)
-   {
-      zip_stat_t tInfo;
-      require(zip_stat_index(tZip.get(), tI, 0, &tInfo) == 0, "Unreadable ZIP entry.");
-      const QString tName = QString::fromUtf8(tInfo.name).toLower();
-      const bool tMesh = tName.endsWith(".model");
-      if (tMesh)
-      {
-         ++tMeshes;
-      }
-      if (!aMixes.isEmpty() && tName == "[content_types].xml")
-      {
-         require(tInfo.size <= 1024 * 1024, "Oversized content type manifest.");
-      }
-      if (tName == tMixPath.toLower())
-      {
-         require(tInfo.size <= 1024 * 1024, "Oversized ColorMix configuration.");
-      }
-      if (tMesh || tName == tMixPath.toLower() || tName == "metadata/slic3r_pe.config" ||
-          tName == "metadata/slic3r_pe_model.config")
-      {
-         require(tInfo.size <= quint64(tBudget - tTotal), "Model and configuration data exceed 1 GiB.");
-         tTotal += tInfo.size;
-      }
-   }
-   const bool tSinglePreview = aPreview && tMeshes == 1 && !aMap;
-   ProgressRange tPass(aProgress, 0, aMap ? 80 : (tSinglePreview ? 100 : 97));
-   for (zip_int64_t tI = 0; tI < zip_get_num_entries(tZip.get(), 0); ++tI)
-   {
-      zip_stat_t tStat;
-      require(zip_stat_index(tZip.get(), tI, 0, &tStat) == 0, "Unreadable ZIP entry.");
-      QString tName = QString::fromUtf8(tStat.name).toLower();
-      require(!tNames.contains(tName), "Duplicate archive entry: " + tName);
-      tNames.insert(tName);
-      bool tMesh = tName.endsWith(".model");
-      bool tConfig = tName == "metadata/slic3r_pe.config";
-      bool tParts = tName == "metadata/slic3r_pe_model.config";
-      require(!tName.endsWith(".gcode") && !tName.startsWith("_xmlsignatures/"), "Use an unsigned, unsliced project.");
-      if (aMap && tName == tMixPath.toLower())
-      {
-         require(zip_delete(tZip.get(), tI) == 0, "Cannot replace ColorMix data.");
-         continue;
-      }
-      const bool tManifest = !aMixes.isEmpty() && tName == "[content_types].xml";
-      if (!tManifest && !tMesh && !tConfig && !tParts && tName != tMixPath.toLower())
-      {
-         continue;
-      }
 
-      QByteArray tData(int(tStat.size), Qt::Uninitialized);
-      std::unique_ptr<zip_file_t, decltype(&zip_fclose)> tFile(zip_fopen_index(tZip.get(), tI, 0), zip_fclose);
-      require(bool(tFile), "Cannot open " + tName);
+   std::unique_ptr<zip_t, decltype(&zip_discard)> mZip{nullptr, zip_discard};
+   bool mModel = false;
+   QByteArray mMeshData, mConfigData;
+   int mMeshes = 0;
+   Project mSettings;
+   QSet<QString> mNames;
+   qint64 mBudget = 1024LL * 1024 * 1024;
+   qint64 mTotal = 0, mRead = 0;
+   bool mSinglePreview = false;
+   //----------------------------------------------------------------------------
+   /** @brief Check entry sizes and compute the decompression budget. */
+   //----------------------------------------------------------------------------
+   void inspect()
+   {
+      // Inspect headers first so decompression progress is weighted by bytes.
+      for (zip_int64_t tI = 0; tI < zip_get_num_entries(mZip.get(), 0); ++tI)
+      {
+         zip_stat_t tInfo;
+         require(zip_stat_index(mZip.get(), tI, 0, &tInfo) == 0, "Unreadable ZIP entry.");
+         const QString tName = QString::fromUtf8(tInfo.name).toLower();
+         const bool tMesh = tName.endsWith(".model");
+         if (tMesh)
+         {
+            ++mMeshes;
+         }
+         if (!mMixes.isEmpty() && tName == "[content_types].xml")
+         {
+            require(tInfo.size <= 1024 * 1024, "Oversized content type manifest.");
+         }
+         if (tName == mMixPath.toLower())
+         {
+            require(tInfo.size <= 1024 * 1024, "Oversized ColorMix configuration.");
+         }
+         if (tMesh || tName == mMixPath.toLower() || tName == "metadata/slic3r_pe.config" ||
+             tName == "metadata/slic3r_pe_model.config")
+         {
+            require(tInfo.size <= quint64(mBudget - mTotal), "Model and configuration data exceed 1 GiB.");
+            mTotal += tInfo.size;
+         }
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Read one entry in bounded chunks and check its declared length. */
+   //----------------------------------------------------------------------------
+   QByteArray unpack(zip_int64_t aIndex, const zip_stat_t &aStat, const QString &aName, ProgressRange &aPass)
+   {
+      QByteArray tData(int(aStat.size), Qt::Uninitialized);
+      std::unique_ptr<zip_file_t, decltype(&zip_fclose)> tFile(zip_fopen_index(mZip.get(), aIndex, 0), zip_fclose);
+      require(bool(tFile), "Cannot open " + aName);
       int tOffset = 0;
       while (tOffset < tData.size())
       {
          const zip_int64_t tChunk =
              zip_fread(tFile.get(), tData.data() + tOffset, qMin<qint64>(1024 * 1024, tData.size() - tOffset));
-         require(tChunk > 0, "Read error: " + tName);
+         require(tChunk > 0, "Read error: " + aName);
          tOffset += int(tChunk);
-         tRead += tChunk;
-         if (aProgress)
+         mRead += tChunk;
+         if (mProgress)
          {
-            tPass.report(5 + int(20 * tRead / tTotal), QStringLiteral("Unpacking the 3MF archive"));
+            aPass.report(5 + int(20 * mRead / qMax<qint64>(1, mTotal)), QStringLiteral("Unpacking the 3MF archive"));
          }
       }
       char tEnd;
-      require(zip_fread(tFile.get(), &tEnd, 1) == 0, "Read error: " + tName);
-      require(zip_fclose(tFile.release()) == 0, "Cannot finish reading " + tName);
+      require(zip_fread(tFile.get(), &tEnd, 1) == 0, "Read error: " + aName);
+      require(zip_fclose(tFile.release()) == 0, "Cannot finish reading " + aName);
+      return tData;
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Declare the JSON content type when adding ColorMix data. */
+   //----------------------------------------------------------------------------
+   QByteArray manifest(const QByteArray &aData) const
+   {
       QByteArray tNew;
-      if (tMesh)
+      QDomDocument tDoc;
+      require(!aData.contains("<!DOCTYPE") && tDoc.setContent(aData), "Invalid content type manifest.");
+      QDomElement tRoot = tDoc.documentElement();
+      bool tFound = false;
+      for (QDomElement tItem = tRoot.firstChildElement(); !tItem.isNull(); tItem = tItem.nextSiblingElement())
       {
-         tModel = true;
-         if (tSinglePreview)
+         tFound |= tItem.attribute("Extension").toLower() == "json" ||
+                   tItem.attribute("PartName").toLower() == "/" + mMixPath.toLower();
+      }
+      tNew = aData;
+      if (!tFound)
+      {
+         const QString tPrefix = tRoot.tagName().contains(':') ? tRoot.tagName().section(':', 0, 0) : QString();
+         QDomElement tDefault = tDoc.createElement(tPrefix.isEmpty() ? "Default" : tPrefix + ":Default");
+         tDefault.setAttribute("Extension", "json");
+         tDefault.setAttribute("ContentType", "application/json");
+         tRoot.appendChild(tDefault);
+         tNew = tDoc.toByteArray(-1);
+      }
+      return tNew;
+   }
+
+   enum class Member
+   {
+      Mesh,
+      Parts,
+      Manifest,
+      Settings,
+      Recipes,
+      Other
+   };
+   //----------------------------------------------------------------------------
+   /** @brief Classify members that participate in project conversion. */
+   //----------------------------------------------------------------------------
+   Member classify(const QString &aName) const
+   {
+      if (aName.endsWith(".model"))
+      {
+         return Member::Mesh;
+      }
+      if (aName == "metadata/slic3r_pe_model.config")
+      {
+         return Member::Parts;
+      }
+      if (aName == "metadata/slic3r_pe.config")
+      {
+         return Member::Settings;
+      }
+      if (aName == mMixPath.toLower())
+      {
+         return Member::Recipes;
+      }
+      if (!mMixes.isEmpty() && aName == "[content_types].xml")
+      {
+         return Member::Manifest;
+      }
+      return Member::Other;
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Route a supported archive member to its parser. */
+   //----------------------------------------------------------------------------
+   QByteArray transform(const QByteArray &aData, Member aMember, ProgressRange &aPass)
+   {
+      QByteArray tNew;
+      if (aMember == Member::Mesh)
+      {
+         mModel = true;
+         if (mSinglePreview)
          {
-            tMeshData = tData;
+            mMeshData = aData;
          }
          else
          {
             // Weight multiple mesh entries by their uncompressed byte counts.
-            const qint64 tBytes = qMax<qint64>(1, tTotal);
-            ProgressRange tEntry(&tPass, 25 + int(75 * (tRead - tData.size()) / tBytes), 25 + int(75 * tRead / tBytes));
-            tEntry.report(0, aMap ? QStringLiteral("Remapping tools and painted triangles")
+            const qint64 tBytes = qMax<qint64>(1, mTotal);
+            ProgressRange tEntry(&aPass, 25 + int(75 * (mRead - aData.size()) / tBytes), 25 + int(75 * mRead / tBytes));
+            tEntry.report(0, mMap ? QStringLiteral("Remapping tools and painted triangles")
                                   : QStringLiteral("Checking tool assignments"));
-            tNew = model(tData, tProject, aMap, aEdits, aProgress ? &tEntry : nullptr);
+            tNew = model(aData, mProject, mMap, mEdits, mProgress ? &tEntry : nullptr);
          }
       }
-      else if (tParts)
+      else if (aMember == Member::Parts)
       {
-         if (aPreview)
+         if (mPreview)
          {
-            tConfigData = tData;
+            mConfigData = aData;
          }
-         tNew = assignments(tData, tProject, aMap);
+         tNew = assignments(aData, mProject, mMap);
       }
-      else if (tManifest)
+      else if (aMember == Member::Manifest)
       {
-         QDomDocument tDoc;
-         require(!tData.contains("<!DOCTYPE") && tDoc.setContent(tData), "Invalid content type manifest.");
-         QDomElement tRoot = tDoc.documentElement();
-         bool tFound = false;
-         for (QDomElement tItem = tRoot.firstChildElement(); !tItem.isNull(); tItem = tItem.nextSiblingElement())
-         {
-            tFound |= tItem.attribute("Extension").toLower() == "json" ||
-                      tItem.attribute("PartName").toLower() == "/" + tMixPath.toLower();
-         }
-         tNew = tData;
-         if (!tFound)
-         {
-            const QString tPrefix = tRoot.tagName().contains(':') ? tRoot.tagName().section(':', 0, 0) : QString();
-            QDomElement tDefault = tDoc.createElement(tPrefix.isEmpty() ? "Default" : tPrefix + ":Default");
-            tDefault.setAttribute("Extension", "json");
-            tDefault.setAttribute("ContentType", "application/json");
-            tRoot.appendChild(tDefault);
-            tNew = tDoc.toByteArray(-1);
-         }
+         tNew = manifest(aData);
       }
-      else if (!tConfig)
+      else if (aMember == Member::Recipes)
       {
-         tRecipes = tData;
+         mRecipes = aData;
       }
       else
       {
-         tNew = settings(tData, tSettings, aMap, aRack, !aMixes.isEmpty());
-         if (aRack)
+         tNew = settings(aData, mSettings, mMap, mRack, !mMixes.isEmpty());
+         if (mRack)
          {
-            tNew = PrinterTarget::apply(tNew, aTarget, *aRack);
+            tNew = PrinterTarget::apply(tNew, mTarget, *mRack);
          }
       }
+      return tNew;
+   }
 
-      if (aMap && tNew != tData)
+   //----------------------------------------------------------------------------
+   /** @brief Validate one archive member and retain replacement bytes until close. */
+   //----------------------------------------------------------------------------
+   void visit(zip_int64_t aIndex, ProgressRange &aPass)
+   {
+      zip_stat_t tStat;
+      require(zip_stat_index(mZip.get(), aIndex, 0, &tStat) == 0, "Unreadable ZIP entry.");
+      QString tName = QString::fromUtf8(tStat.name).toLower();
+      require(!mNames.contains(tName), "Duplicate archive entry: " + tName);
+      mNames.insert(tName);
+      require(!tName.endsWith(".gcode") && !tName.startsWith("_xmlsignatures/"), "Use an unsigned, unsliced project.");
+      const Member tMember = classify(tName);
+      if (mMap && tMember == Member::Recipes)
       {
-         tBuffers.append(tNew);
-         zip_source_t *tSource = zip_source_buffer(tZip.get(), tNew.constData(), tNew.size(), 0);
+         require(zip_delete(mZip.get(), aIndex) == 0, "Cannot replace ColorMix data.");
+         return;
+      }
+      if (tMember == Member::Other)
+      {
+         return;
+      }
+      const QByteArray tData = unpack(aIndex, tStat, tName, aPass);
+      const QByteArray tNew = transform(tData, tMember, aPass);
+      if (mMap && tNew != tData)
+      {
+         mBuffers.append(tNew);
+         zip_source_t *tSource = zip_source_buffer(mZip.get(), tNew.constData(), tNew.size(), 0);
          require(tSource != nullptr, "Cannot allocate ZIP data.");
-         if (zip_file_replace(tZip.get(), tI, tSource, 0) < 0)
+         if (zip_file_replace(mZip.get(), aIndex, tSource, 0) < 0)
          {
             zip_source_free(tSource);
             throw std::runtime_error("Cannot replace archive entry.");
          }
       }
    }
-   if (tSinglePreview)
+
+   //----------------------------------------------------------------------------
+   /** @brief Build the single mesh preview with a metadata fallback. */
+   //----------------------------------------------------------------------------
+   void preview()
    {
-      // Decode paint alongside geometry. If the preview cannot represent a
-      // project, retain the original validation and metadata-only workflow.
-      if (aProgress)
+      if (mSinglePreview)
       {
-         aProgress->report(25, QStringLiteral("Reading vertices and painted triangles"));
-      }
-      tProject.mScene.read(tMeshData, tConfigData, aProgress);
-      if (tProject.mScene.mWarning.isEmpty())
-      {
-         tProject.mPaintTools = tProject.mScene.mPaintedTools;
-         tProject.mUsed.unite(tProject.mPaintTools);
-      }
-      else
-      {
-         ProgressRange tFallback(aProgress, 0, 97);
-         model(tMeshData, tProject, nullptr, aEdits, aProgress ? &tFallback : nullptr);
-      }
-   }
-   else if (aPreview)
-   {
-      tProject.mScene.mWarning = "Multiple model files are unsupported in preview";
-   }
-   require(tModel && !tProject.mUsed.isEmpty(),
-           "No supported tool assignments. Open a PrusaSlicer project with MMU paint or part tools.");
-   tProject.mPrinterId = tSettings.mPrinterId;
-   tProject.mPrinterModel = tSettings.mPrinterModel;
-   tProject.mPrinterVariant = tSettings.mPrinterVariant;
-   tProject.mFeatureTools.unite(tSettings.mFeatureTools);
-   tProject.mExtruderColors = tSettings.mExtruderColors;
-   tProject.mFilamentColors = tSettings.mFilamentColors;
-   tProject.mColors = tProject.mFilamentColors;
-   for (Palette::const_iterator tIt = tProject.mExtruderColors.constBegin(); tIt != tProject.mExtruderColors.constEnd();
-        ++tIt)
-   {
-      tProject.mColors.insert(tIt.key(), tIt.value());
-   }
-   tProject.mOptics = tSettings.mOptics;
-   tProject.mOptics.mColors = tProject.mColors;
-   if (!aMap && tNames.contains(tMixPath.toLower()))
-   {
-      ColorMix::decode(tProject, tRecipes);
-   }
-   if (aMap && (!aMixes.isEmpty() || !aTarget.isEmpty()))
-   {
-      QMap<QString, QByteArray> tNew;
-      if (!aMixes.isEmpty())
-      {
-         tNew[tMixPath] = QJsonDocument(ColorMix::encode(*aRack, aMixes, aWeights)).toJson(QJsonDocument::Compact);
-      }
-      if (!tNames.contains("metadata/slic3r_pe.config"))
-      {
-         tNew["Metadata/Slic3r_PE.config"] =
-             PrinterTarget::apply(settings({}, tSettings, aMap, aRack, true), aTarget, *aRack);
-      }
-      for (const QString &tPath : tNew.keys())
-      {
-         tBuffers.append(tNew.value(tPath));
-         zip_source_t *tSource = zip_source_buffer(tZip.get(), tBuffers.last().constData(), tBuffers.last().size(), 0);
-         require(tSource != nullptr, "Cannot allocate project metadata.");
-         if (zip_file_add(tZip.get(), tPath.toUtf8().constData(), tSource, 0) < 0)
+         // Decode paint alongside geometry. If the preview cannot represent a
+         // project, retain the original validation and metadata-only workflow.
+         if (mProgress)
          {
-            zip_source_free(tSource);
-            throw std::runtime_error("Cannot write project metadata.");
+            mProgress->report(25, QStringLiteral("Reading vertices and painted triangles"));
+         }
+         mProject.mScene.read(mMeshData, mConfigData, mProgress);
+         if (mProject.mScene.mWarning.isEmpty())
+         {
+            mProject.mPaintTools = mProject.mScene.mPaintedTools;
+            mProject.mUsed.unite(mProject.mPaintTools);
+         }
+         else
+         {
+            ProgressRange tFallback(mProgress, 0, 97);
+            model(mMeshData, mProject, nullptr, mEdits, mProgress ? &tFallback : nullptr);
+         }
+      }
+      else if (mPreview)
+      {
+         mProject.mScene.mWarning = "Multiple model files are unsupported in preview";
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Merge project palettes and decode the original recipes. */
+   //----------------------------------------------------------------------------
+   void applySettings()
+   {
+      require(mModel && !mProject.mUsed.isEmpty(),
+              "No supported tool assignments. Open a PrusaSlicer project with MMU paint or part tools.");
+      mProject.mPrinterId = mSettings.mPrinterId;
+      mProject.mPrinterModel = mSettings.mPrinterModel;
+      mProject.mPrinterVariant = mSettings.mPrinterVariant;
+      mProject.mFeatureTools.unite(mSettings.mFeatureTools);
+      mProject.mExtruderColors = mSettings.mExtruderColors;
+      mProject.mFilamentColors = mSettings.mFilamentColors;
+      mProject.mColors = mProject.mFilamentColors;
+      for (Palette::const_iterator tIt = mProject.mExtruderColors.constBegin();
+           tIt != mProject.mExtruderColors.constEnd(); ++tIt)
+      {
+         mProject.mColors.insert(tIt.key(), tIt.value());
+      }
+      mProject.mOptics = mSettings.mOptics;
+      mProject.mOptics.mColors = mProject.mColors;
+      if (!mMap && mNames.contains(mMixPath.toLower()))
+      {
+         ColorMix::decode(mProject, mRecipes);
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Add requested recipes and missing printer settings. */
+   //----------------------------------------------------------------------------
+   void writeMetadata()
+   {
+      if (mMap && (!mMixes.isEmpty() || !mTarget.isEmpty()))
+      {
+         QMap<QString, QByteArray> tNew;
+         if (!mMixes.isEmpty())
+         {
+            tNew[mMixPath] = QJsonDocument(ColorMix::encode(*mRack, mMixes, mWeights)).toJson(QJsonDocument::Compact);
+         }
+         if (!mNames.contains("metadata/slic3r_pe.config"))
+         {
+            tNew["Metadata/Slic3r_PE.config"] =
+                PrinterTarget::apply(settings({}, mSettings, mMap, mRack, true), mTarget, *mRack);
+         }
+         for (const QString &tPath : tNew.keys())
+         {
+            mBuffers.append(tNew.value(tPath));
+            zip_source_t *tSource =
+                zip_source_buffer(mZip.get(), mBuffers.last().constData(), mBuffers.last().size(), 0);
+            require(tSource != nullptr, "Cannot allocate project metadata.");
+            if (zip_file_add(mZip.get(), tPath.toUtf8().constData(), tSource, 0) < 0)
+            {
+               zip_source_free(tSource);
+               throw std::runtime_error("Cannot write project metadata.");
+            }
          }
       }
    }
-   tProject.mUsed.unite(tSettings.mUsed);
-   if (aMap)
+
+   //----------------------------------------------------------------------------
+   /** @brief Finish compression and propagate progress callback errors. */
+   //----------------------------------------------------------------------------
+   void finalize()
    {
-      if (aProgress)
+      if (mMap)
       {
-         aProgress->report(80, QStringLiteral("Compressing the mapped archive"));
+         if (mProgress)
+         {
+            mProgress->report(80, QStringLiteral("Compressing the mapped archive"));
 #if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 3)
-         tArchive.mSink = aProgress;
-         zip_register_progress_callback_with_state(tZip.get(), .01, &ArchiveProgress::update, nullptr, &tArchive);
+            mArchive.mSink = mProgress;
+            zip_register_progress_callback_with_state(mZip.get(), .01, &ArchiveProgress::update, nullptr, &mArchive);
 #endif
-      }
-      const int tResult = zip_close(tZip.get());
-      if (tResult == 0)
-      {
-         tZip.release();
-      }
+         }
+         const int tResult = zip_close(mZip.get());
+         if (tResult == 0)
+         {
+            mZip.release();
+         }
 #if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 3)
-      if (tArchive.mFailure)
-      {
-         std::rethrow_exception(tArchive.mFailure);
-      }
+         if (mArchive.mFailure)
+         {
+            std::rethrow_exception(mArchive.mFailure);
+         }
 #endif
-      require(tResult == 0, "Could not finalize ZIP copy.");
+         require(tResult == 0, "Could not finalize ZIP copy.");
+      }
    }
-   return tProject;
+
+   //----------------------------------------------------------------------------
+   /** @brief Process converted or native project data in archive order. */
+   //----------------------------------------------------------------------------
+   void run(const QString &aPath, int aPlate)
+   {
+      mZip.reset(zip_open(aPath.toUtf8().constData(), mMap ? 0 : ZIP_RDONLY, nullptr));
+      require(bool(mZip), "Cannot open this 3MF as a ZIP archive.");
+      if (mPreview && !mMap && StudioImport::read(mZip.get(), mProject, mProgress, aPlate))
+      {
+         if (mProject.needsPlate())
+         {
+            return;
+         }
+         assignments(mProject.mConvertedParts, mProject, nullptr);
+         ProgressRange tPreview(mProgress, 35, 98);
+         mProject.mScene.read(mProject.mConvertedModel, mProject.mConvertedParts, &tPreview);
+         require(mProject.mScene.mWarning.isEmpty(),
+                 "Cannot convert 3MF geometry or paint. " + mProject.mScene.mWarning);
+         mProject.mPaintTools = mProject.mScene.mPaintedTools;
+         mProject.mUsed.unite(mProject.mPaintTools);
+         return;
+      }
+      inspect();
+      mSinglePreview = mPreview && mMeshes == 1 && !mMap;
+      ProgressRange tPass(mProgress, 0, mMap ? 80 : (mSinglePreview ? 100 : 97));
+      for (zip_int64_t tI = 0; tI < zip_get_num_entries(mZip.get(), 0); ++tI)
+      {
+         visit(tI, tPass);
+      }
+      preview();
+      applySettings();
+      writeMetadata();
+      mProject.mUsed.unite(mSettings.mUsed);
+      finalize();
+   }
+};
+
+/** Keep replacement buffers alive until libzip has finished writing the copy. */
+Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palette *aRack = nullptr,
+                bool aPreview = false, const PartEdits &aEdits = PartEdits(), LoadProgress *aProgress = nullptr,
+                int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
+                const OpticalWeights &aWeights = OpticalWeights())
+{
+   ArchivePass tPass(aMap, aRack, aPreview, aEdits, aProgress, aMixes, aTarget, aWeights);
+   tPass.run(aPath, aPlate);
+   return std::move(tPass.mProject);
 }
 } // namespace
 /** Preserve the original file palette for inspection and author-color restore. */
@@ -779,6 +994,102 @@ QString Project::suggestedName() const
    const QString tSuffix = mMultiplePlates && mPlate ? QString("_plate%1").arg(mPlate) : QString();
    return tInfo.dir().filePath(tInfo.completeBaseName() + tSuffix + "_mapped.3mf");
 }
+//----------------------------------------------------------------------------
+/** @brief Fingerprint the source while making the temporary copy. */
+//----------------------------------------------------------------------------
+static void copyOriginal(const QTemporaryDir &aDir, const QString &aCopy, const QString &aPath,
+                         const QByteArray &aDigest, LoadProgress *aProgress)
+{
+   // Copy and fingerprint in one pass. No changes touch the original file.
+   QFile tOriginal(aPath), tWorking(aCopy);
+   require(aDir.isValid() && tOriginal.open(QIODevice::ReadOnly) && tWorking.open(QIODevice::WriteOnly),
+           "Cannot make temporary project copy.");
+   QCryptographicHash tHash(QCryptographicHash::Sha256);
+   const qint64 tSize = qMax<qint64>(1, tOriginal.size());
+   while (!tOriginal.atEnd())
+   {
+      const QByteArray tChunk = tOriginal.read(1024 * 1024);
+      require(!tChunk.isEmpty() && tWorking.write(tChunk) == tChunk.size(), "Cannot copy source project.");
+      tHash.addData(tChunk);
+      if (aProgress)
+      {
+         aProgress->report(int(qMin<qint64>(5, 5 * tOriginal.pos() / tSize)),
+                           QStringLiteral("Copying and checking the original"));
+      }
+   }
+   require(tOriginal.error() == QFile::NoError && tWorking.flush(), "Temporary copy failed.");
+   tOriginal.close();
+   tWorking.close();
+   require(tHash.result() == aDigest, "The input changed. Reopen it before mapping.");
+}
+
+//----------------------------------------------------------------------------
+/** @brief Commit only after copying the verified archive. */
+//----------------------------------------------------------------------------
+static void commitCopy(const QString &aCopy, const QString &aOutput, LoadProgress *aProgress)
+{
+   QFile tIn(aCopy);
+   QSaveFile tOut(aOutput);
+   require(tIn.open(QIODevice::ReadOnly) && tOut.open(QIODevice::WriteOnly), "Cannot open output file.");
+   const qint64 tOutputSize = qMax<qint64>(1, tIn.size());
+   if (aProgress)
+   {
+      aProgress->report(93, QStringLiteral("Writing the mapped 3MF"));
+   }
+   while (!tIn.atEnd())
+   {
+      QByteArray tChunk = tIn.read(1024 * 1024);
+      require(!tChunk.isEmpty() && tOut.write(tChunk) == tChunk.size(), "Copy failed.");
+      if (aProgress)
+      {
+         aProgress->report(93 + int(6 * tIn.pos() / tOutputSize), QStringLiteral("Writing the mapped 3MF"));
+      }
+   }
+   // The last cancellation point precedes the atomic replacement.
+   require(tIn.error() == QFile::NoError && tOut.commit(), "Could not commit output.");
+}
+
+//----------------------------------------------------------------------------
+/** @brief Compare converted geometry and every saved paint assignment. */
+//----------------------------------------------------------------------------
+static void verifyFaces(const Project &aOriginal, const Project &aResult, const Palette &aRack, int aCount,
+                        const PartEdits &aEdits, const Mapping &aMap, ProgressRange &aVerification)
+{
+   require(!aOriginal.mScene.mFaces.isEmpty() && aOriginal.mScene.mFaces.size() == aResult.mScene.mFaces.size(),
+           "Saved part geometry could not be verified.");
+   if (aOriginal.needsConversion())
+   {
+      require(aResult.mColors.size() == aCount, "Converted slot count differs from profile.");
+      for (int tI : aRack.keys())
+      {
+         require(aResult.mColors.contains(tI) && aResult.mColors.value(tI).rgb() == aRack.value(tI).rgb(),
+                 "Converted filament color verification failed.");
+      }
+   }
+   int tEdited = 0;
+   for (int tI = 0; tI < aOriginal.mScene.mFaces.size(); ++tI)
+   {
+      if (tI % 8192 == 0)
+      {
+         aVerification.report(98);
+      }
+      const Face &tF = aOriginal.mScene.mFaces.at(tI);
+      if (aOriginal.needsConversion())
+      {
+         const Face &tSaved = aResult.mScene.mFaces.at(tI);
+         require(tF.mA == tSaved.mA && tF.mB == tSaved.mB && tF.mC == tSaved.mC,
+                 "Converted geometry differs from the preview.");
+      }
+      if (aEdits.contains(tF.mLeaf))
+      {
+         ++tEdited;
+      }
+      require(aResult.mScene.mFaces.at(tI).mTool == aEdits.value(tF.mLeaf, aMap.value(tF.mTool)),
+              "Saved part assignment differs from the preview.");
+   }
+   require(tEdited == aEdits.size(), "Part is missing or shares a mesh with another instance.");
+}
+
 void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &aRack, const PartEdits &aEdits,
                    LoadProgress *aProgress, const QJsonArray &aMixes) const
 {
@@ -802,27 +1113,7 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
    }
    QTemporaryDir tDir;
    QString tCopy = tDir.filePath("copy.3mf");
-   // Copy and fingerprint in one pass. No changes touch the original file.
-   QFile tOriginal(mPath), tWorking(tCopy);
-   require(tDir.isValid() && tOriginal.open(QIODevice::ReadOnly) && tWorking.open(QIODevice::WriteOnly),
-           "Cannot make temporary project copy.");
-   QCryptographicHash tHash(QCryptographicHash::Sha256);
-   const qint64 tSize = qMax<qint64>(1, tOriginal.size());
-   while (!tOriginal.atEnd())
-   {
-      const QByteArray tChunk = tOriginal.read(1024 * 1024);
-      require(!tChunk.isEmpty() && tWorking.write(tChunk) == tChunk.size(), "Cannot copy source project.");
-      tHash.addData(tChunk);
-      if (aProgress)
-      {
-         aProgress->report(int(qMin<qint64>(5, 5 * tOriginal.pos() / tSize)),
-                           QStringLiteral("Copying and checking the original"));
-      }
-   }
-   require(tOriginal.error() == QFile::NoError && tWorking.flush(), "Temporary copy failed.");
-   tOriginal.close();
-   tWorking.close();
-   require(tHash.result() == mDigest, "The input changed. Reopen it before mapping.");
+   copyOriginal(tDir, tCopy, mPath, mDigest, aProgress);
    for (int tTarget : aEdits)
    {
       require(tTarget >= 1 && tTarget <= tCount, "Invalid part assignment.");
@@ -858,59 +1149,9 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
       Project tResult = process(tCopy, nullptr, nullptr, true, PartEdits(), &tVerification);
       verifyPrinter(tResult, mOutputTarget);
       require(tResult.mMixes == tExpectedMixes, "ColorMix verification failed.");
-      require(!mScene.mFaces.isEmpty() && mScene.mFaces.size() == tResult.mScene.mFaces.size(),
-              "Saved part geometry could not be verified.");
-      if (needsConversion())
-      {
-         require(tResult.mColors.size() == tCount, "Converted slot count differs from profile.");
-         for (int tI : aRack.keys())
-         {
-            require(tResult.mColors.contains(tI) && tResult.mColors.value(tI).rgb() == aRack.value(tI).rgb(),
-                    "Converted filament color verification failed.");
-         }
-      }
-      int tEdited = 0;
-      for (int tI = 0; tI < mScene.mFaces.size(); ++tI)
-      {
-         if (tI % 8192 == 0)
-         {
-            tVerification.report(98);
-         }
-         const Face &tF = mScene.mFaces.at(tI);
-         if (needsConversion())
-         {
-            const Face &tSaved = tResult.mScene.mFaces.at(tI);
-            require(tF.mA == tSaved.mA && tF.mB == tSaved.mB && tF.mC == tSaved.mC,
-                    "Converted geometry differs from the preview.");
-         }
-         if (aEdits.contains(tF.mLeaf))
-         {
-            ++tEdited;
-         }
-         require(tResult.mScene.mFaces.at(tI).mTool == aEdits.value(tF.mLeaf, aMap.value(tF.mTool)),
-                 "Saved part assignment differs from the preview.");
-      }
-      require(tEdited == aEdits.size(), "Part is missing or shares a mesh with another instance.");
+      verifyFaces(*this, tResult, aRack, tCount, aEdits, aMap, tVerification);
    }
-   QFile tIn(tCopy);
-   QSaveFile tOut(aOutput);
-   require(tIn.open(QIODevice::ReadOnly) && tOut.open(QIODevice::WriteOnly), "Cannot open output file.");
-   const qint64 tOutputSize = qMax<qint64>(1, tIn.size());
-   if (aProgress)
-   {
-      aProgress->report(93, QStringLiteral("Writing the mapped 3MF"));
-   }
-   while (!tIn.atEnd())
-   {
-      QByteArray tChunk = tIn.read(1024 * 1024);
-      require(!tChunk.isEmpty() && tOut.write(tChunk) == tChunk.size(), "Copy failed.");
-      if (aProgress)
-      {
-         aProgress->report(93 + int(6 * tIn.pos() / tOutputSize), QStringLiteral("Writing the mapped 3MF"));
-      }
-   }
-   // The last cancellation point precedes the atomic replacement.
-   require(tIn.error() == QFile::NoError && tOut.commit(), "Could not commit output.");
+   commitCopy(tCopy, aOutput, aProgress);
 }
 bool Project::needsPlate() const
 {

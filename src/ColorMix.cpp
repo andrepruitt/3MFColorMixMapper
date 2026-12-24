@@ -217,22 +217,16 @@ QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &a
    return tResult;
 }
 
-Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
-           const PartEdits &aEdits, Mode aMode, const OpticalWeights &aWeights)
+//----------------------------------------------------------------------------
+/** @brief Retain manual and pinned recipes and reindex part assignments. */
+//----------------------------------------------------------------------------
+static void preserveAssignments(Plan &aPlan, const QJsonArray &aCurrent, const PartEdits &aEdits, int aCount,
+                                bool aPhysical)
 {
-   Plan tPlan;
-   BlendSearch tSearch;
-   const int tCount = aRack.size();
-   const bool tPhysical = aMode == Mode::Physical;
-   if (tCount < 1 || (aMode == Mode::All && tCount < 2))
-   {
-      throw std::runtime_error("All virtual colors requires at least two loaded spools.");
-   }
-
    // Keep manual recipes and part-specific references across changes of mode.
    // Source IDs identify generated recipes even after their slot number changes.
    QMap<int, int> tSlots;
-   if (!tPhysical)
+   if (!aPhysical)
    {
       QSet<int> tPinned;
       for (int tTool : aEdits)
@@ -242,27 +236,33 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       for (int tI = 0; tI < aCurrent.size(); ++tI)
       {
          const QJsonObject tOld = aCurrent.at(tI).toObject();
-         const int tSlot = tCount + tI + 1;
+         const int tSlot = aCount + tI + 1;
          if (!tOld.contains("id") || tPinned.contains(tSlot))
          {
-            tPlan.mMixes.append(tOld);
-            tSlots[tSlot] = tCount + tPlan.mMixes.size();
+            aPlan.mMixes.append(tOld);
+            tSlots[tSlot] = aCount + aPlan.mMixes.size();
          }
       }
    }
    for (PartEdits::const_iterator tIt = aEdits.begin(); tIt != aEdits.end(); ++tIt)
    {
       const int tOld = tIt.value();
-      if (tOld <= tCount)
+      if (tOld <= aCount)
       {
-         tPlan.mEdits.insert(tIt.key(), tOld);
+         aPlan.mEdits.insert(tIt.key(), tOld);
       }
-      else if (!tPhysical)
+      else if (!aPhysical)
       {
-         tPlan.mEdits.insert(tIt.key(), tSlots.value(tOld));
+         aPlan.mEdits.insert(tIt.key(), tSlots.value(tOld));
       }
    }
+}
 
+//----------------------------------------------------------------------------
+/** @brief Visit imported blends before physical colors. */
+//----------------------------------------------------------------------------
+static QList<int> matchOrder(const Project &aProject, const Palette &aSource)
+{
    // Visit imported blends before physical tools so V1..Vn stay in file order.
    QList<int> tOrder;
    for (const QJsonValue &tValue : aProject.mMixes)
@@ -280,6 +280,93 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
          tOrder.append(tId);
       }
    }
+   return tOrder;
+}
+
+//----------------------------------------------------------------------------
+/** @brief Find the closest enabled spool and its color distance. */
+//----------------------------------------------------------------------------
+static int nearestSpool(const Mixer::LAB &aLab, const Palette &aRack, double &aError)
+{
+   aError = std::numeric_limits<double>::max();
+   int tTarget = 0;
+   for (int tI = 1; tI <= aRack.size(); ++tI)
+   {
+      const QColor tSpool = aRack.value(tI);
+      if (!tSpool.isValid())
+      {
+         continue;
+      }
+      const double tDistance = Mixer::delta_e_2000(aLab, lab(tSpool));
+      if (tDistance < aError)
+      {
+         aError = tDistance;
+         tTarget = tI;
+      }
+   }
+   if (!tTarget)
+   {
+      throw std::runtime_error("Enable at least one loaded spool for Auto-match and set its color.");
+   }
+   return tTarget;
+}
+
+//----------------------------------------------------------------------------
+/** @brief Prefer an existing blend on ties and enforce the destination limit. */
+//----------------------------------------------------------------------------
+static void chooseBlend(Plan &aPlan, int aId, const Mixer::LAB &aLab, const Palette &aRack, const QJsonObject &aMix,
+                        double aBlendError, double aError, Mode aMode, const OpticalWeights &aWeights)
+{
+   int tBestSlot = 0;
+   double tBest = aMode == Mode::All ? std::numeric_limits<double>::max() : aError;
+   for (int tI = 0; tI < aPlan.mMixes.size(); ++tI)
+   {
+      const QJsonObject tExisting = aPlan.mMixes.at(tI).toObject();
+      if (!preview(tExisting, aRack, aWeights).isValid() || (gradient(tExisting) && tExisting != aMix))
+      {
+         continue;
+      }
+      const double tDistance = Mixer::delta_e_2000(aLab, lab(preview(tExisting, aRack, aWeights)));
+      if (tDistance + 1e-8 < tBest)
+      {
+         tBest = tDistance;
+         tBestSlot = aRack.size() + tI + 1;
+      }
+   }
+   if (aBlendError + 1e-8 < tBest)
+   {
+      if (aRack.size() + aPlan.mMixes.size() >= Project::MaxDestinations)
+      {
+         throw std::runtime_error("Too many virtual tools. Try physical colors only.");
+      }
+      aPlan.mMixes.append(aMix);
+      tBestSlot = aRack.size() + aPlan.mMixes.size();
+   }
+   if (tBestSlot)
+   {
+      aPlan.mMap[aId] = tBestSlot;
+   }
+   else if (aMode == Mode::All)
+   {
+      throw std::runtime_error("Load at least two distinct spool colors to create blends.");
+   }
+}
+
+Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
+           const PartEdits &aEdits, Mode aMode, const OpticalWeights &aWeights)
+{
+   Plan tPlan;
+   BlendSearch tSearch;
+   const int tCount = aRack.size();
+   const bool tPhysical = aMode == Mode::Physical;
+   if (tCount < 1 || (aMode == Mode::All && tCount < 2))
+   {
+      throw std::runtime_error("All virtual colors requires at least two loaded spools.");
+   }
+
+   preserveAssignments(tPlan, aCurrent, aEdits, tCount, tPhysical);
+
+   const QList<int> tOrder = matchOrder(aProject, aSource);
 
    for (int tId : tOrder)
    {
@@ -289,27 +376,8 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
          throw std::runtime_error("Set each source color before matching.");
       }
       const Mixer::LAB tLab = lab(tGoal);
-      double tError = std::numeric_limits<double>::max();
-      int tTarget = 0;
-      for (int tI = 1; tI <= tCount; ++tI)
-      {
-         const QColor tSpool = aRack.value(tI);
-         if (!tSpool.isValid())
-         {
-            continue;
-         }
-         const double tDistance = Mixer::delta_e_2000(tLab, lab(tSpool));
-         if (tDistance < tError)
-         {
-            tError = tDistance;
-            tTarget = tI;
-         }
-      }
-      if (!tTarget)
-      {
-         throw std::runtime_error("Enable at least one loaded spool for Auto-match and set its color.");
-      }
-      tPlan.mMap[tId] = tTarget;
+      double tError = 0;
+      tPlan.mMap[tId] = nearestSpool(tLab, aRack, tError);
       if (tPhysical || (aMode == Mode::Needed && (tError <= 2.0 || tCount < 2)))
       {
          continue;
@@ -324,39 +392,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       }
       const double tBlendError = gradient(tMix) ? Mixer::delta_e_2000(tLab, lab(preview(tMix, aRack, aWeights)))
                                                 : tSearch.improve(tMix, tLab, aRack, aWeights);
-      int tBestSlot = 0;
-      double tBest = aMode == Mode::All ? std::numeric_limits<double>::max() : tError;
-      for (int tI = 0; tI < tPlan.mMixes.size(); ++tI)
-      {
-         const QJsonObject tExisting = tPlan.mMixes.at(tI).toObject();
-         if (!preview(tExisting, aRack, aWeights).isValid() || (gradient(tExisting) && tExisting != tMix))
-         {
-            continue;
-         }
-         const double tDistance = Mixer::delta_e_2000(tLab, lab(preview(tExisting, aRack, aWeights)));
-         if (tDistance + 1e-8 < tBest)
-         {
-            tBest = tDistance;
-            tBestSlot = tCount + tI + 1;
-         }
-      }
-      if (tBlendError + 1e-8 < tBest)
-      {
-         if (tCount + tPlan.mMixes.size() >= Project::MaxDestinations)
-         {
-            throw std::runtime_error("Too many virtual tools. Try physical colors only.");
-         }
-         tPlan.mMixes.append(tMix);
-         tBestSlot = tCount + tPlan.mMixes.size();
-      }
-      if (tBestSlot)
-      {
-         tPlan.mMap[tId] = tBestSlot;
-      }
-      else if (aMode == Mode::All)
-      {
-         throw std::runtime_error("Load at least two distinct spool colors to create blends.");
-      }
+      chooseBlend(tPlan, tId, tLab, aRack, tMix, tBlendError, tError, aMode, aWeights);
    }
    if (!valid(tPlan.mMixes, tCount))
    {
@@ -389,6 +425,34 @@ int indexOf(const QJsonArray &aMixes, int aSource)
    return tIndex;
 }
 
+//----------------------------------------------------------------------------
+/** @brief Check ratios or gradient stops and require two distinct tools. */
+//----------------------------------------------------------------------------
+static bool validComponents(const QJsonArray &aParts, bool aGradient, int aCount)
+{
+   double tLast = -1;
+   QSet<int> tSeen;
+   for (const QJsonValue &tPart : aParts)
+   {
+      const QJsonObject tComponent = tPart.toObject();
+      const int tId = tComponent.value("extruder").toInt();
+      const double tWeight = tComponent.value(aGradient ? "position" : "ratio").toDouble(-1);
+      if (tId < 1 || tId > aCount || tComponent.contains(aGradient ? "ratio" : "position") ||
+          (aGradient ? (tWeight < 0 || tWeight > 1 || tWeight <= tLast)
+                     : (tWeight <= 0 || tWeight > 100 || tSeen.contains(tId))))
+      {
+         return false;
+      }
+      tSeen.insert(tId);
+      tLast = tWeight;
+   }
+   if (tSeen.size() < 2)
+   {
+      return false;
+   }
+   return true;
+}
+
 bool valid(const QJsonArray &aMixes, int aCount)
 {
    if (aCount + aMixes.size() > Project::MaxDestinations)
@@ -415,23 +479,7 @@ bool valid(const QJsonArray &aMixes, int aCount)
       {
          return false;
       }
-      double tLast = -1;
-      QSet<int> tSeen;
-      for (const QJsonValue &tPart : tParts)
-      {
-         const QJsonObject tComponent = tPart.toObject();
-         const int tId = tComponent.value("extruder").toInt();
-         const double tWeight = tComponent.value(tGradient ? "position" : "ratio").toDouble(-1);
-         if (tId < 1 || tId > aCount || tComponent.contains(tGradient ? "ratio" : "position") ||
-             (tGradient ? (tWeight < 0 || tWeight > 1 || tWeight <= tLast)
-                        : (tWeight <= 0 || tWeight > 100 || tSeen.contains(tId))))
-         {
-            return false;
-         }
-         tSeen.insert(tId);
-         tLast = tWeight;
-      }
-      if (tSeen.size() < 2)
+      if (!validComponents(tParts, tGradient, aCount))
       {
          return false;
       }

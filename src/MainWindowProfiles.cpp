@@ -114,6 +114,75 @@ void MainWindow::transferProfiles(QAction *aAction)
    }
 }
 
+//----------------------------------------------------------------------------
+/** @brief Prompt for a unique profile name and apply the requested edit. */
+//----------------------------------------------------------------------------
+void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &aCurrent, bool aCreate, bool aRename)
+{
+   QDialog tDialog(this);
+   tDialog.setWindowTitle(aCreate   ? "Create printer profile"
+                          : aRename ? "Rename printer profile"
+                                    : "Duplicate printer profile");
+   QFormLayout tForm(&tDialog);
+   QLineEdit tName;
+   tName.setMinimumWidth(260);
+   tName.setMaxLength(64);
+   if (aRename)
+   {
+      tName.setText(aCurrent.mName);
+   }
+   else if (!aCreate)
+   {
+      QString tCopy = aCurrent.mName.left(59) + " copy";
+      for (int tI = 2; aProfiles.contains(tCopy); ++tI)
+      {
+         const QString tSuffix = QString(" copy %1").arg(tI);
+         tCopy = aCurrent.mName.left(64 - tSuffix.size()) + tSuffix;
+      }
+      tName.setText(tCopy);
+   }
+   tName.selectAll();
+   tForm.addRow("Profile name", &tName);
+   QSpinBox tCount;
+   tCount.setRange(1, Project::MaxTools);
+   tCount.setValue(aCurrent.mCount);
+   if (aCreate)
+   {
+      tForm.addRow("Filament slots", &tCount);
+      tForm.addRow(new QLabel("Starts with default colors and uses the printer from each 3MF."));
+   }
+   QDialogButtonBox tButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+   tButtons.button(QDialogButtonBox::Ok)->setText(aCreate ? "Create" : aRename ? "Rename" : "Duplicate");
+   connect(&tButtons, &QDialogButtonBox::accepted, &tDialog, &QDialog::accept);
+   connect(&tButtons, &QDialogButtonBox::rejected, &tDialog, &QDialog::reject);
+   tForm.addRow(&tButtons);
+   QString tNewName;
+   while (tDialog.exec() == QDialog::Accepted)
+   {
+      tNewName = tName.text().trimmed();
+      if (!tNewName.isEmpty() && !aProfiles.contains(tNewName, aRename ? aProfiles.mActive : -1))
+      {
+         if (aRename)
+         {
+            aProfiles.mPrinters[aProfiles.mActive].mName = tNewName;
+         }
+         else
+         {
+            PrinterProfile tNew =
+                aCreate ? PrinterProfile{tNewName, "custom", tCount.value(), mDefaultColors, QString()} : aCurrent;
+            tNew.mName = tNewName;
+            aProfiles.mActive = aProfiles.mPrinters.size();
+            aProfiles.mPrinters.append(tNew);
+         }
+         applyProfileChange(aProfiles);
+         return;
+      }
+      QMessageBox::warning(this, "Profile name", "Enter a unique name of 1 to 64 characters.");
+      tName.selectAll();
+      tName.setFocus();
+   }
+}
+
 void MainWindow::manageProfile(QAction *aAction)
 {
    if (aAction == mExportCurrent || aAction == mExportAll || aAction == mImportProfiles)
@@ -146,68 +215,7 @@ void MainWindow::manageProfile(QAction *aAction)
       return;
    }
 
-   QDialog tDialog(this);
-   tDialog.setWindowTitle(tCreate   ? "Create printer profile"
-                          : tRename ? "Rename printer profile"
-                                    : "Duplicate printer profile");
-   QFormLayout tForm(&tDialog);
-   QLineEdit tName;
-   tName.setMinimumWidth(260);
-   tName.setMaxLength(64);
-   if (tRename)
-   {
-      tName.setText(tCurrent.mName);
-   }
-   else if (!tCreate)
-   {
-      QString tCopy = tCurrent.mName.left(59) + " copy";
-      for (int tI = 2; tProfiles.contains(tCopy); ++tI)
-      {
-         const QString tSuffix = QString(" copy %1").arg(tI);
-         tCopy = tCurrent.mName.left(64 - tSuffix.size()) + tSuffix;
-      }
-      tName.setText(tCopy);
-   }
-   tName.selectAll();
-   tForm.addRow("Profile name", &tName);
-   QSpinBox tCount;
-   tCount.setRange(1, Project::MaxTools);
-   tCount.setValue(tCurrent.mCount);
-   if (tCreate)
-   {
-      tForm.addRow("Filament slots", &tCount);
-      tForm.addRow(new QLabel("Starts with default colors and uses the printer from each 3MF."));
-   }
-   QDialogButtonBox tButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-   tButtons.button(QDialogButtonBox::Ok)->setText(tCreate ? "Create" : tRename ? "Rename" : "Duplicate");
-   connect(&tButtons, &QDialogButtonBox::accepted, &tDialog, &QDialog::accept);
-   connect(&tButtons, &QDialogButtonBox::rejected, &tDialog, &QDialog::reject);
-   tForm.addRow(&tButtons);
-   QString tNewName;
-   while (tDialog.exec() == QDialog::Accepted)
-   {
-      tNewName = tName.text().trimmed();
-      if (!tNewName.isEmpty() && !tProfiles.contains(tNewName, tRename ? tProfiles.mActive : -1))
-      {
-         if (tRename)
-         {
-            tProfiles.mPrinters[tProfiles.mActive].mName = tNewName;
-         }
-         else
-         {
-            PrinterProfile tNew =
-                tCreate ? PrinterProfile{tNewName, "custom", tCount.value(), mDefaultColors, QString()} : tCurrent;
-            tNew.mName = tNewName;
-            tProfiles.mActive = tProfiles.mPrinters.size();
-            tProfiles.mPrinters.append(tNew);
-         }
-         applyProfileChange(tProfiles);
-         return;
-      }
-      QMessageBox::warning(this, "Profile name", "Enter a unique name of 1 to 64 characters.");
-      tName.selectAll();
-      tName.setFocus();
-   }
+   editProfile(tProfiles, tCurrent, tCreate, tRename);
 }
 
 void MainWindow::switchProfile(int aIndex)

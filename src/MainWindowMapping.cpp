@@ -171,6 +171,30 @@ void MainWindow::markButton(QPushButton *aButton, bool aSelected, bool aLinked)
    }
 }
 
+//----------------------------------------------------------------------------
+/** @brief Reveal the selected tool and its linked row. */
+//----------------------------------------------------------------------------
+void MainWindow::scrollToSelection(int aNumber, bool aPrinter)
+{
+   if (aNumber && mTools->isVisible())
+   {
+      if (aPrinter && aNumber <= mToolCount)
+      {
+         mRackScroll->ensureWidgetVisible(mPrinterTools.at(aNumber - 1).mSlotLabel, 4, 6);
+      }
+      else if (!aPrinter && mSourceRows.contains(aNumber))
+      {
+         const int tTarget = mComparison->hasPart() ? mComparison->partTarget() : mComparison->mapping().value(aNumber);
+         if (tTarget > 0 && tTarget <= mToolCount)
+         {
+            mRackScroll->ensureWidgetVisible(mPrinterTools.at(tTarget - 1).mSlotLabel, 4, 6);
+         }
+         mSourceScroll->ensureWidgetVisible(mSourceTools.at(mSourceRows.value(aNumber)).mSlotLabel->parentWidget(), 4,
+                                            6);
+      }
+   }
+}
+
 void MainWindow::showSelection(int aNumber, bool aPrinter)
 {
    const Mapping &tMap = mComparison->mapping();
@@ -208,23 +232,7 @@ void MainWindow::showSelection(int aNumber, bool aPrinter)
          mMixStrip->ensureWidgetVisible(tButton, 4, 0);
       }
    }
-   if (aNumber && mTools->isVisible())
-   {
-      if (aPrinter && aNumber <= mToolCount)
-      {
-         mRackScroll->ensureWidgetVisible(mPrinterTools.at(aNumber - 1).mSlotLabel, 4, 6);
-      }
-      else if (!aPrinter && mSourceRows.contains(aNumber))
-      {
-         const int tTarget = mComparison->hasPart() ? mComparison->partTarget() : tMap.value(aNumber);
-         if (tTarget > 0 && tTarget <= mToolCount)
-         {
-            mRackScroll->ensureWidgetVisible(mPrinterTools.at(tTarget - 1).mSlotLabel, 4, 6);
-         }
-         mSourceScroll->ensureWidgetVisible(mSourceTools.at(mSourceRows.value(aNumber)).mSlotLabel->parentWidget(), 4,
-                                            6);
-      }
-   }
+   scrollToSelection(aNumber, aPrinter);
 }
 
 void MainWindow::expandPreview(bool aExpanded)

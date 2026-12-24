@@ -6,6 +6,48 @@
 
 namespace ColorMapper
 {
+//----------------------------------------------------------------------------
+/** @brief Draw the feeder or printer body beside the tool count. */
+//----------------------------------------------------------------------------
+static void drawPrinter(QPainter &aPainter, const PrinterPreset &aModel, const QColor &aAccent)
+{
+   const bool tFeed = aModel.mShape == PrinterPreset::Feeder || aModel.mShape == PrinterPreset::Cabinet;
+   const int tTop = tFeed ? 13 : 4;
+   aPainter.drawRoundedRect(3, tTop, 28, 29 - tTop, tFeed ? 4 : 1, tFeed ? 4 : 1);
+   aPainter.drawLine(6, 25, 28, 25);
+   aPainter.setPen(Qt::NoPen);
+   aPainter.setBrush(aAccent);
+   if (tFeed)
+   {
+      for (int tI = 0; tI < 4; ++tI)
+      {
+         aPainter.drawRoundedRect(6 + 6 * tI, 16, 4, 8, 1, 1);
+      }
+      const int tMarks = qMin(4, (aModel.mCount + 3) / 4);
+      for (int tI = 0; tI < tMarks; ++tI)
+      {
+         aPainter.drawRoundedRect(5 + 6 * tI, 7, 5, 3, 1, 1);
+      }
+   }
+   else if (aModel.mShape == PrinterPreset::OpenFrame)
+   {
+      aPainter.drawRect(4, 12, 26, 2);
+      aPainter.drawRect(14, 11, 7, 7);
+      for (int tI = 0; tI < aModel.mCount; ++tI)
+      {
+         aPainter.drawRect(6 + tI * 5, 2, 3, 5);
+      }
+   }
+   else
+   {
+      for (int tI = 0; tI < aModel.mCount; ++tI)
+      {
+         aPainter.drawRect(QRectF(6 + tI * 23.0 / aModel.mCount, 7, 21.0 / aModel.mCount - 1, 6));
+      }
+      aPainter.drawRect(12, 19, 10, 5);
+   }
+}
+
 QIcon printerIcon(const PrinterPreset &aModel)
 {
    QPixmap tImage(126, 68);
@@ -41,41 +83,7 @@ QIcon printerIcon(const PrinterPreset &aModel)
    }
    else
    {
-      const bool tFeed = aModel.mShape == PrinterPreset::Feeder || aModel.mShape == PrinterPreset::Cabinet;
-      const int tTop = tFeed ? 13 : 4;
-      tP.drawRoundedRect(3, tTop, 28, 29 - tTop, tFeed ? 4 : 1, tFeed ? 4 : 1);
-      tP.drawLine(6, 25, 28, 25);
-      tP.setPen(Qt::NoPen);
-      tP.setBrush(tAccent);
-      if (tFeed)
-      {
-         for (int tI = 0; tI < 4; ++tI)
-         {
-            tP.drawRoundedRect(6 + 6 * tI, 16, 4, 8, 1, 1);
-         }
-         const int tMarks = qMin(4, (aModel.mCount + 3) / 4);
-         for (int tI = 0; tI < tMarks; ++tI)
-         {
-            tP.drawRoundedRect(5 + 6 * tI, 7, 5, 3, 1, 1);
-         }
-      }
-      else if (aModel.mShape == PrinterPreset::OpenFrame)
-      {
-         tP.drawRect(4, 12, 26, 2);
-         tP.drawRect(14, 11, 7, 7);
-         for (int tI = 0; tI < aModel.mCount; ++tI)
-         {
-            tP.drawRect(6 + tI * 5, 2, 3, 5);
-         }
-      }
-      else
-      {
-         for (int tI = 0; tI < aModel.mCount; ++tI)
-         {
-            tP.drawRect(QRectF(6 + tI * 23.0 / aModel.mCount, 7, 21.0 / aModel.mCount - 1, 6));
-         }
-         tP.drawRect(12, 19, 10, 5);
-      }
+      drawPrinter(tP, aModel, tAccent);
    }
    tP.setPen(Qt::NoPen);
    tP.setBrush(tAccent);

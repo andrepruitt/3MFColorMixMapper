@@ -151,6 +151,47 @@ int rasterBands(const Camera &aCamera, const QVector<Face> &aFaces, int aWidth, 
    return tCount;
 }
 
+//----------------------------------------------------------------------------
+/** @brief Order triangle vertices for scanline clipping. */
+//----------------------------------------------------------------------------
+inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
+{
+   if (aLow.y() > aMid.y())
+   {
+      qSwap(aLow, aMid);
+   }
+   if (aMid.y() > aHigh.y())
+   {
+      qSwap(aMid, aHigh);
+   }
+   if (aLow.y() > aMid.y())
+   {
+      qSwap(aLow, aMid);
+   }
+}
+
+//----------------------------------------------------------------------------
+/** @brief Intersect a scanline with the two active triangle edges. */
+//----------------------------------------------------------------------------
+inline bool clipRow(int aY, const Point &aLow, const Point &aMid, const Point &aHigh, int aW, int &aFirst, int &aLast)
+{
+   const float tRow = aY + .5f;
+   if (tRow < aLow.y() || tRow > aHigh.y())
+   {
+      return false;
+   }
+   const Point &tEnd = (tRow < aMid.y() || aMid.y() == aHigh.y()) ? aLow : aHigh;
+   float tXA = aLow.x() + (tRow - aLow.y()) * (aHigh.x() - aLow.x()) / (aHigh.y() - aLow.y());
+   float tXB = aMid.x();
+   if (tEnd.y() != aMid.y())
+   {
+      tXB += (tRow - aMid.y()) * (tEnd.x() - aMid.x()) / (tEnd.y() - aMid.y());
+   }
+   aFirst = qMax(aFirst, clipped(qMin(tXA, tXB) - 1, aW));
+   aLast = qMin(aLast, clipped(qMax(tXA, tXB) + 2, aW));
+   return true;
+}
+
 /** Read immutable geometry only. No worker accesses a Qt widget. */
 void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight, int aW, int aH, int aFirst, int aEnd,
                 float *aTDepth, quint32 *aTPixels)
@@ -200,18 +241,7 @@ void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight,
       Point tLow = tA, tMid = tB, tHigh = tD;
       if (tClip)
       {
-         if (tLow.y() > tMid.y())
-         {
-            qSwap(tLow, tMid);
-         }
-         if (tMid.y() > tHigh.y())
-         {
-            qSwap(tMid, tHigh);
-         }
-         if (tLow.y() > tMid.y())
-         {
-            qSwap(tLow, tMid);
-         }
+         sortByHeight(tLow, tMid, tHigh);
       }
       for (int tY = tY0; tY < tY1; ++tY)
       {
@@ -219,20 +249,10 @@ void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight,
          int tFirst = tX0, tLast = tX1;
          if (tClip)
          {
-            const float tRow = tY + .5f;
-            if (tRow < tLow.y() || tRow > tHigh.y())
+            if (!clipRow(tY, tLow, tMid, tHigh, aW, tFirst, tLast))
             {
                continue;
             }
-            const Point &tEnd = (tRow < tMid.y() || tMid.y() == tHigh.y()) ? tLow : tHigh;
-            float tXA = tLow.x() + (tRow - tLow.y()) * (tHigh.x() - tLow.x()) / (tHigh.y() - tLow.y());
-            float tXB = tMid.x();
-            if (tEnd.y() != tMid.y())
-            {
-               tXB += (tRow - tMid.y()) * (tEnd.x() - tMid.x()) / (tEnd.y() - tMid.y());
-            }
-            tFirst = qMax(tX0, clipped(qMin(tXA, tXB) - 1, aW));
-            tLast = qMin(tX1, clipped(qMax(tXA, tXB) + 2, aW));
          }
          for (int tX = tFirst; tX < tLast; ++tX)
          {
@@ -440,6 +460,48 @@ QSet<int> Comparison::targetsFor(int aSource) const
    tResult.insert(mMap.value(aSource));
    return tResult;
 }
+//----------------------------------------------------------------------------
+/** @brief Precompute normal and dimmed shades for both preview palettes. */
+//----------------------------------------------------------------------------
+void Comparison::buildShades(QVector<QRgb> (&aLut)[2][2], const Palette &aTargets, const QVector<QColor> &aPalette)
+{
+   for (int tJ = 0; tJ < 2; ++tJ)
+   {
+      for (int tDim = 0; tDim < 2; ++tDim)
+      {
+         const int tCount = tJ ? int(aTargets.size()) + 1 : int(aPalette.size());
+         aLut[tJ][tDim].resize(tCount * 256);
+         for (int tI = 0; tI < tCount; ++tI)
+         {
+            QColor tColor = tJ ? aTargets.value(tI) : aPalette.at(tI);
+            if (!tColor.isValid())
+            {
+               tColor = QColor("#a4b0be");
+            }
+            if (tDim)
+            {
+               // Keep the original hues visible for whole-color comparisons.
+               // Part isolation still uses the high-contrast neutral backdrop.
+               if (hasPart())
+               {
+                  const int tGray = 55 + qGray(tColor.rgb()) / 4;
+                  tColor = QColor(tGray, tGray + 6, tGray + 15);
+               }
+               else
+               {
+                  tColor = tColor.darker(135);
+               }
+            }
+            for (int tS = 0; tS < 256; ++tS)
+            {
+               aLut[tJ][tDim][tI * 256 + tS] =
+                   tS ? qRgb(tColor.red() * tS / 255, tColor.green() * tS / 255, tColor.blue() * tS / 255) : 0;
+            }
+         }
+      }
+   }
+}
+
 void Comparison::recolor()
 {
    // Cache the destination and highlight once per face instead of hashing per pixel.
@@ -468,41 +530,7 @@ void Comparison::recolor()
           hasPart() ? mPart.testBit(tId - 1) : (mSelected && (mPrinter ? tStyle.mTarget : tFace.mTool) == mSelected);
    }
    QVector<QRgb> tLut[2][2];
-   for (int tJ = 0; tJ < 2; ++tJ)
-   {
-      for (int tDim = 0; tDim < 2; ++tDim)
-      {
-         const int tCount = tJ ? int(tTargets.size()) + 1 : int(tPalette.size());
-         tLut[tJ][tDim].resize(tCount * 256);
-         for (int tI = 0; tI < tCount; ++tI)
-         {
-            QColor tColor = tJ ? tTargets.value(tI) : tPalette.at(tI);
-            if (!tColor.isValid())
-            {
-               tColor = QColor("#a4b0be");
-            }
-            if (tDim)
-            {
-               // Keep the original hues visible for whole-color comparisons.
-               // Part isolation still uses the high-contrast neutral backdrop.
-               if (hasPart())
-               {
-                  const int tGray = 55 + qGray(tColor.rgb()) / 4;
-                  tColor = QColor(tGray, tGray + 6, tGray + 15);
-               }
-               else
-               {
-                  tColor = tColor.darker(135);
-               }
-            }
-            for (int tS = 0; tS < 256; ++tS)
-            {
-               tLut[tJ][tDim][tI * 256 + tS] =
-                   tS ? qRgb(tColor.red() * tS / 255, tColor.green() * tS / 255, tColor.blue() * tS / 255) : 0;
-            }
-         }
-      }
-   }
+   buildShades(tLut, tTargets, tPalette);
    QRgb *tLeft = reinterpret_cast<QRgb *>(mLeft.bits()), *tRight = reinterpret_cast<QRgb *>(mRight.bits());
    const int tW = mLeft.width();
    for (int tI = 0; tI < mPixels.size(); ++tI)
@@ -645,6 +673,112 @@ void Comparison::drawAxes(QPainter &aP, QPoint aCenter) const
    aP.restore();
 }
 
+//----------------------------------------------------------------------------
+/** @brief Cache the common floor grid until the preview size changes. */
+//----------------------------------------------------------------------------
+void Comparison::prepareBackdrop(int aWidth)
+{
+   // Rasterize the floor once per resize so both panes share identical pixels.
+   if (mBackdrop.size() != QSize(aWidth, height()))
+   {
+      mBackdrop = QImage(aWidth, height(), QImage::Format_RGB32);
+      QPainter tGrid(&mBackdrop);
+      tGrid.setRenderHint(QPainter::Antialiasing);
+      QLinearGradient tBg(0, 0, 0, height());
+      tBg.setColorAt(0, QColor("#101216"));
+      tBg.setColorAt(.65, QColor("#1e2025"));
+      tBg.setColorAt(1, QColor("#33353a"));
+
+      tGrid.setClipRect(0, 0, aWidth, height());
+      tGrid.fillRect(QRect(0, 0, aWidth, height()), tBg);
+      QLinearGradient tFade(0, height() * .62, 0, height());
+      tFade.setColorAt(0, QColor(240, 240, 250, 0));
+      tFade.setColorAt(1, QColor(240, 240, 250, 72));
+      tGrid.setPen(QPen(QBrush(tFade), 1));
+      for (int tI = -18; tI <= 18; ++tI)
+      {
+         tGrid.drawLine(QPointF(aWidth * .5 + tI * aWidth * .018, height() * .62),
+                        QPointF(aWidth * .5 + tI * aWidth * .115, height()));
+      }
+      for (int tI = 0; tI < 12; ++tI)
+      {
+         int tY = qRound(height() * (.62 + .012 * tI + .002 * tI * tI));
+         tGrid.drawLine(0, tY, aWidth, tY);
+      }
+   }
+}
+
+//----------------------------------------------------------------------------
+/** @brief Draw the pane border, axes and title. */
+//----------------------------------------------------------------------------
+void Comparison::drawFrame(QPainter &aPainter, int aPane, int aX, int aWidth)
+{
+   aPainter.drawImage(aX, 0, mBackdrop);
+   aPainter.setPen(QPen(QColor("#55575d"), 1));
+   aPainter.setBrush(Qt::NoBrush);
+   aPainter.drawRoundedRect(QRect(aX + 1, 1, aWidth - 2, height() - 2), 6, 6);
+   aPainter.setPen(QColor("#adafb6"));
+   for (int tSide : {-1, 1})
+   {
+      for (int tEdge : {-1, 1})
+      {
+         const QPoint tCorner(aX + (tSide == 1 ? 13 : aWidth - 13), tEdge == 1 ? 13 : height() - 13);
+         aPainter.drawLine(tCorner, tCorner + QPoint(tSide * 11, 0));
+         aPainter.drawLine(tCorner, tCorner + QPoint(0, tEdge * 11));
+      }
+   }
+   if (aWidth > 380 && height() > 250)
+   {
+      drawAxes(aPainter, QPoint(aX + aWidth - 51, 78));
+   }
+   QFont tTitle = font();
+   tTitle.setPixelSize(20);
+   tTitle.setBold(true);
+   aPainter.setFont(tTitle);
+   aPainter.setPen(Qt::white);
+   const QString tLabel = aPane ? "Mapped" : "Original";
+   aPainter.drawText(QRect(aX + 56, 2, aWidth - 60, 32), Qt::AlignVCenter | Qt::AlignLeft, tLabel);
+   tTitle.setPixelSize(13);
+   aPainter.setFont(tTitle);
+   aPainter.save();
+   aPainter.translate(aX + 34, 18);
+   aPainter.setPen(QPen(Qt::white, 1.6));
+   aPainter.setBrush(Qt::NoBrush);
+   aPainter.drawPolygon(QPolygon() << QPoint(0, -12) << QPoint(11, -6) << QPoint(11, 6) << QPoint(0, 12)
+                                   << QPoint(-11, 6) << QPoint(-11, -6));
+   aPainter.drawPolyline(QPolygon() << QPoint(-11, -6) << QPoint(0, 0) << QPoint(11, -6));
+   aPainter.drawLine(0, 0, 0, 12);
+   aPainter.restore();
+}
+
+//----------------------------------------------------------------------------
+/** @brief Label the active source or mapped selection. */
+//----------------------------------------------------------------------------
+void Comparison::drawSelection(QPainter &aPainter, int aPane, int aX, int aWidth)
+{
+   if (mSelected)
+   {
+      aPainter.setPen(QColor("#ff842b"));
+      QString tTitle = mPrinter ? "Tool %1" : "Source %1";
+      int tNumber = mSelected;
+      if (aPane && !mPrinter)
+      {
+         tTitle = "Tool %1";
+         tNumber = hasPart() ? partTarget() : mMap.value(mSelected);
+         if (!tNumber)
+         {
+            tTitle = "Choose tool";
+         }
+         else if (!hasPart() && targetsFor(mSelected).size() > 1)
+         {
+            tTitle = "Multiple tools";
+         }
+      }
+      aPainter.drawText(QRect(aX + 12, 2, aWidth - 45, 32), Qt::AlignRight | Qt::AlignVCenter,
+                        tTitle.contains("%1") ? tTitle.arg(tNumber) : tTitle);
+   }
+}
+
 void Comparison::paintEvent(QPaintEvent *)
 {
    QPainter tP(this);
@@ -670,96 +804,15 @@ void Comparison::paintEvent(QPaintEvent *)
          recolor();
       }
    }
-   // Rasterize the floor once per resize so both panes share identical pixels.
-   if (mBackdrop.size() != QSize(tW, height()))
-   {
-      mBackdrop = QImage(tW, height(), QImage::Format_RGB32);
-      QPainter tGrid(&mBackdrop);
-      tGrid.setRenderHint(QPainter::Antialiasing);
-      QLinearGradient tBg(0, 0, 0, height());
-      tBg.setColorAt(0, QColor("#101216"));
-      tBg.setColorAt(.65, QColor("#1e2025"));
-      tBg.setColorAt(1, QColor("#33353a"));
-
-      tGrid.setClipRect(0, 0, tW, height());
-      tGrid.fillRect(QRect(0, 0, tW, height()), tBg);
-      QLinearGradient tFade(0, height() * .62, 0, height());
-      tFade.setColorAt(0, QColor(240, 240, 250, 0));
-      tFade.setColorAt(1, QColor(240, 240, 250, 72));
-      tGrid.setPen(QPen(QBrush(tFade), 1));
-      for (int tI = -18; tI <= 18; ++tI)
-      {
-         tGrid.drawLine(QPointF(tW * .5 + tI * tW * .018, height() * .62), QPointF(tW * .5 + tI * tW * .115, height()));
-      }
-      for (int tI = 0; tI < 12; ++tI)
-      {
-         int tY = qRound(height() * (.62 + .012 * tI + .002 * tI * tI));
-         tGrid.drawLine(0, tY, tW, tY);
-      }
-   }
+   prepareBackdrop(tW);
    tP.fillRect(rect(), QColor("#17191c"));
    tP.setPen(QColor("#858588"));
    tP.drawLine(tW + 4, 0, tW + 4, height());
    for (int tJ = 0; tJ < 2; ++tJ)
    {
       int tX = tJ * (tW + 8);
-      tP.drawImage(tX, 0, mBackdrop);
-      tP.setPen(QPen(QColor("#55575d"), 1));
-      tP.setBrush(Qt::NoBrush);
-      tP.drawRoundedRect(QRect(tX + 1, 1, tW - 2, height() - 2), 6, 6);
-      tP.setPen(QColor("#adafb6"));
-      for (int tSide : {-1, 1})
-      {
-         for (int tEdge : {-1, 1})
-         {
-            const QPoint tCorner(tX + (tSide == 1 ? 13 : tW - 13), tEdge == 1 ? 13 : height() - 13);
-            tP.drawLine(tCorner, tCorner + QPoint(tSide * 11, 0));
-            tP.drawLine(tCorner, tCorner + QPoint(0, tEdge * 11));
-         }
-      }
-      if (tW > 380 && height() > 250)
-      {
-         drawAxes(tP, QPoint(tX + tW - 51, 78));
-      }
-      QFont tTitle = font();
-      tTitle.setPixelSize(20);
-      tTitle.setBold(true);
-      tP.setFont(tTitle);
-      tP.setPen(Qt::white);
-      const QString tLabel = tJ ? "Mapped" : "Original";
-      tP.drawText(QRect(tX + 56, 2, tW - 60, 32), Qt::AlignVCenter | Qt::AlignLeft, tLabel);
-      tTitle.setPixelSize(13);
-      tP.setFont(tTitle);
-      tP.save();
-      tP.translate(tX + 34, 18);
-      tP.setPen(QPen(Qt::white, 1.6));
-      tP.setBrush(Qt::NoBrush);
-      tP.drawPolygon(QPolygon() << QPoint(0, -12) << QPoint(11, -6) << QPoint(11, 6) << QPoint(0, 12) << QPoint(-11, 6)
-                                << QPoint(-11, -6));
-      tP.drawPolyline(QPolygon() << QPoint(-11, -6) << QPoint(0, 0) << QPoint(11, -6));
-      tP.drawLine(0, 0, 0, 12);
-      tP.restore();
-      if (mSelected)
-      {
-         tP.setPen(QColor("#ff842b"));
-         QString tTitle = mPrinter ? "Tool %1" : "Source %1";
-         int tNumber = mSelected;
-         if (tJ && !mPrinter)
-         {
-            tTitle = "Tool %1";
-            tNumber = hasPart() ? partTarget() : mMap.value(mSelected);
-            if (!tNumber)
-            {
-               tTitle = "Choose tool";
-            }
-            else if (!hasPart() && targetsFor(mSelected).size() > 1)
-            {
-               tTitle = "Multiple tools";
-            }
-         }
-         tP.drawText(QRect(tX + 12, 2, tW - 45, 32), Qt::AlignRight | Qt::AlignVCenter,
-                     tTitle.contains("%1") ? tTitle.arg(tNumber) : tTitle);
-      }
+      drawFrame(tP, tJ, tX, tW);
+      drawSelection(tP, tJ, tX, tW);
       tP.setFont(font());
       tP.setPen(QColor("#bdc9d6"));
       if (mScene.mFaces.isEmpty())

@@ -124,6 +124,34 @@ class Converter
       return tPaint;
    }
 
+   //----------------------------------------------------------------------------
+   /** @brief Index both forms of embedded Cura material names. */
+   //----------------------------------------------------------------------------
+   void readCuraMaterial(const QString &aPath, QMap<QString, QColor> &aMaterials, QMap<QString, QColor> &aXmlMaterials)
+   {
+      QXmlStreamReader tXml(entry(aPath));
+      while (!tXml.atEnd())
+      {
+         tXml.readNext();
+         Validation::require(!tXml.isDTD(), "Unsupported Cura material DTD.");
+         if (tXml.isStartElement() && tXml.name() == QLatin1String("color_code"))
+         {
+            const QColor tColor(tXml.readElementText().trimmed());
+            if (tColor.isValid())
+            {
+               // Cura writes both NAME.fdm_material and NAME.xml.fdm_material.
+               // Keep exact stems first, including material IDs containing dots.
+               const QString tStem = QFileInfo(aPath).completeBaseName();
+               aMaterials[tStem] = tColor;
+               if (tStem.endsWith(".xml"))
+               {
+                  aXmlMaterials[tStem.left(tStem.size() - 4)] = tColor;
+               }
+            }
+         }
+      }
+   }
+
    /** Cura stores zero-based extruder positions. Only use colors explicitly
    * embedded in this archive, never guess from a local profile name. */
    void curaSettings()
@@ -139,27 +167,7 @@ class Converter
          }
          if (tPath.endsWith(".fdm_material"))
          {
-            QXmlStreamReader tXml(entry(tPath));
-            while (!tXml.atEnd())
-            {
-               tXml.readNext();
-               Validation::require(!tXml.isDTD(), "Unsupported Cura material DTD.");
-               if (tXml.isStartElement() && tXml.name() == QLatin1String("color_code"))
-               {
-                  const QColor tColor(tXml.readElementText().trimmed());
-                  if (tColor.isValid())
-                  {
-                     // Cura writes both NAME.fdm_material and NAME.xml.fdm_material.
-                     // Keep exact stems first, including material IDs containing dots.
-                     const QString tStem = QFileInfo(tPath).completeBaseName();
-                     tMaterials[tStem] = tColor;
-                     if (tStem.endsWith(".xml"))
-                     {
-                        tXmlMaterials[tStem.left(tStem.size() - 4)] = tColor;
-                     }
-                  }
-               }
-            }
+            readCuraMaterial(tPath, tMaterials, tXmlMaterials);
          }
          else if (tPath.endsWith(".extruder.cfg") || tPath.endsWith(".inst.cfg"))
          {
@@ -382,6 +390,57 @@ class Converter
       }
    }
 
+   //----------------------------------------------------------------------------
+   /** @brief Find the bounds of the Studio printable area. */
+   //----------------------------------------------------------------------------
+   void readBed(const QJsonObject &aSettings)
+   {
+      const QJsonArray tArea = aSettings.value("printable_area").toArray();
+      bool tFirst = true;
+      for (const QJsonValue &tPoint : tArea)
+      {
+         const QStringList tXY = tPoint.toString().split('x');
+         if (tXY.size() != 2)
+         {
+            continue;
+         }
+         for (int tI = 0; tI < 2; ++tI)
+         {
+            float tValue = coordinate(tXY.at(tI));
+            mBedMin[tI] = tFirst ? tValue : qMin(mBedMin[tI], tValue);
+            mBedMax[tI] = tFirst ? tValue : qMax(mBedMax[tI], tValue);
+         }
+         tFirst = false;
+      }
+      mHasBed = mBedMax.x() > mBedMin.x() && mBedMax.y() > mBedMin.y();
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Read Studio palettes in precedence order. */
+   //----------------------------------------------------------------------------
+   void readColors(const QJsonObject &aSettings, Project &aProject)
+   {
+      for (const QString &tKey : {QString("extruder_colour"), QString("filament_colour")})
+      {
+         const QJsonArray tList = aSettings.value(tKey).toArray();
+         for (int tI = 0; tI < tList.size(); ++tI)
+         {
+            QString tHex = tList.at(tI).toString().trimmed();
+            if (tHex.size() == 9 && tHex.startsWith('#'))
+            {
+               tHex.truncate(7); // Studio uses #RRGGBBAA.
+            }
+            QColor tColor(tHex);
+            if (tColor.isValid())
+            {
+               Palette &tPalette = tKey == "filament_colour" ? aProject.mFilamentColors : aProject.mExtruderColors;
+               tPalette[tI + 1] = tColor;
+               aProject.mColors[tI + 1] = tColor;
+            }
+         }
+      }
+   }
+
    void readSettings(Project &aProject)
    {
       if (mEntries.contains(tSettings))
@@ -400,43 +459,8 @@ class Converter
             }
             aProject.mOptics.read(tKey, tValue.isArray() ? tParts.join(';') : tValue.toVariant().toString());
          }
-         const QJsonArray tArea = tSettings.value("printable_area").toArray();
-         bool tFirst = true;
-         for (const QJsonValue &tPoint : tArea)
-         {
-            const QStringList tXY = tPoint.toString().split('x');
-            if (tXY.size() != 2)
-            {
-               continue;
-            }
-            for (int tI = 0; tI < 2; ++tI)
-            {
-               float tValue = coordinate(tXY.at(tI));
-               mBedMin[tI] = tFirst ? tValue : qMin(mBedMin[tI], tValue);
-               mBedMax[tI] = tFirst ? tValue : qMax(mBedMax[tI], tValue);
-            }
-            tFirst = false;
-         }
-         mHasBed = mBedMax.x() > mBedMin.x() && mBedMax.y() > mBedMin.y();
-         for (const QString &tKey : {QString("extruder_colour"), QString("filament_colour")})
-         {
-            const QJsonArray tList = tSettings.value(tKey).toArray();
-            for (int tI = 0; tI < tList.size(); ++tI)
-            {
-               QString tHex = tList.at(tI).toString().trimmed();
-               if (tHex.size() == 9 && tHex.startsWith('#'))
-               {
-                  tHex.truncate(7); // Studio uses #RRGGBBAA.
-               }
-               QColor tColor(tHex);
-               if (tColor.isValid())
-               {
-                  Palette &tPalette = tKey == "filament_colour" ? aProject.mFilamentColors : aProject.mExtruderColors;
-                  tPalette[tI + 1] = tColor;
-                  aProject.mColors[tI + 1] = tColor;
-               }
-            }
-         }
+         readBed(tSettings);
+         readColors(tSettings, aProject);
       }
       aProject.mOptics.mColors = aProject.mColors;
       if (!mEntries.contains(tParts))
@@ -475,21 +499,22 @@ class Converter
       }
    }
 
-   /** Stream triangle data. Production files may reuse IDs in different members. */
-   void parse(const QString &aFile)
+   //----------------------------------------------------------------------------
+   /** @brief Detect native paint before loading Cura or standard resources. */
+   //----------------------------------------------------------------------------
+   bool useNativePaint(const QString &aFile, const QByteArray &aXml)
    {
-      const QByteArray tXml = entry(aFile);
       if (aFile == mRoot && !mProject->isStudio())
       {
          // Paint-only Prusa archives have no settings files. Preserve the native
          // rewrite path so unrelated archive members survive the round trip.
-         if (mProject->mFormat == Project::Standard && tXml.contains("slic3rpe:mmu_segmentation") &&
-             !tXml.contains("basematerials") && !tXml.contains("colorgroup"))
+         if (mProject->mFormat == Project::Standard && aXml.contains("slic3rpe:mmu_segmentation") &&
+             !aXml.contains("basematerials") && !aXml.contains("colorgroup"))
          {
             mNativePaint = true;
-            return;
+            return true;
          }
-         if (tXml.contains("cura:extruder_nr") || tXml.contains("Ultimaker Cura") || tXml.contains("UltiMaker Cura"))
+         if (aXml.contains("cura:extruder_nr") || aXml.contains("Ultimaker Cura") || aXml.contains("UltiMaker Cura"))
          {
             mProject->mFormat = Project::Cura;
          }
@@ -498,6 +523,145 @@ class Converter
             mProject->mFormatName = "UltiMaker Cura";
             curaSettings();
          }
+      }
+      return false;
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Consume model metadata, material groups and Cura tool settings. */
+   //----------------------------------------------------------------------------
+   bool readMetadata(QXmlStreamReader &aReader, const QXmlStreamAttributes &aAttr, const QString &aFile,
+                     Object *aObject, Groups &aGroups, PaintCodec::Format &aFormat, bool aStandard)
+   {
+      if (aReader.name() == QLatin1String("model"))
+      {
+         Validation::require(aAttr.value("unit").isEmpty() || aAttr.value("unit") == QLatin1String("millimeter"),
+                             "Export this project in millimeters.");
+      }
+      else if (aReader.name() == QLatin1String("metadata") &&
+               aAttr.value("name") == QLatin1String("slic3rpe:MmPaintingVersion"))
+      {
+         aFormat = PaintCodec::version(aReader.readElementText());
+      }
+      else if (mProject->isStudio() && aFile == mRoot && aReader.name() == QLatin1String("metadata"))
+      {
+         readApplication(aReader, aAttr);
+      }
+      else if (aStandard &&
+               (aReader.name() == QLatin1String("basematerials") || aReader.name() == QLatin1String("colorgroup")))
+      {
+         readGroup(aReader, aGroups);
+      }
+      else if (mProject->mFormat == Project::Cura && aObject &&
+               (aReader.name() == QLatin1String("metadata") || aReader.name() == QLatin1String("setting")))
+      {
+         QString tKey = aAttr.value("name").toString();
+         if (tKey.isEmpty())
+         {
+            tKey = aAttr.value("key").toString();
+         }
+         if (tKey == "cura:extruder_nr" || tKey == "extruder_nr")
+         {
+            const QString tValue =
+                aAttr.hasAttribute("value") ? aAttr.value("value").toString() : aReader.readElementText().trimmed();
+            const int tPosition = number(tValue, -1);
+            Validation::require(tPosition < 255, "Cura extruder position exceeds 254.");
+            aObject->mTool = tPosition + 1;
+         }
+      }
+      else
+      {
+         return false;
+      }
+      return true;
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Identify the Studio application while preserving OrcaSlicer precedence. */
+   //----------------------------------------------------------------------------
+   void readApplication(QXmlStreamReader &aReader, const QXmlStreamAttributes &aAttr)
+   {
+      if (aAttr.value("name") == QLatin1String("OrcaSlicer"))
+      {
+         mProject->mFormatName = "OrcaSlicer";
+      }
+      else if (aAttr.value("name") == QLatin1String("Application"))
+      {
+         const QString tApp = aReader.readElementText();
+         if (tApp.contains("OrcaSlicer", Qt::CaseInsensitive))
+         {
+            mProject->mFormatName = "OrcaSlicer";
+         }
+         else if (tApp.contains("BambuStudio", Qt::CaseInsensitive) && mProject->mFormatName != "OrcaSlicer")
+         {
+            mProject->mFormatName = "Bambu Studio";
+         }
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Filter build instances by plate before adding printable items. */
+   //----------------------------------------------------------------------------
+   void readItem(const QString &aFile, const QXmlStreamAttributes &aAttr)
+   {
+      int tId = number(aAttr.value("objectid").toString(), 1);
+      // Count occurrences before filtering. Two plates can share one object.
+      const InstanceKey tKey(tId, mOccurrences[tId]++);
+      if (mFilter && !mWanted.remove(tKey))
+      {
+         return;
+      }
+      Validation::require(!mUnsupported.contains(tId),
+                          "The selected plate contains modifier, negative or support volumes.");
+      Validation::require(aAttr.value("printable") != QLatin1String("0") &&
+                              aAttr.value("printable") != QLatin1String("false"),
+                          "Remove non-printable objects before converting.");
+      mItems.append(Reference(aFile, aAttr));
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Resolve Studio, Prusa and standard triangle colors. */
+   //----------------------------------------------------------------------------
+   void readTriangle(Object *aObject, const QXmlStreamAttributes &aAttr, const Groups &aGroups,
+                     PaintCodec::Format aFormat, bool aStandard)
+   {
+      Validation::require(++mTriangles <= tLimit, "More than three million triangles.");
+      Triangle tTriangle;
+      tTriangle.mV[0] = number(aAttr.value("v1").toString());
+      tTriangle.mV[1] = number(aAttr.value("v2").toString());
+      tTriangle.mV[2] = number(aAttr.value("v3").toString());
+      for (int tIndex : tTriangle.mV)
+      {
+         Validation::require(tIndex < aObject->mPoints.size(), "Invalid triangle vertex.");
+      }
+      tTriangle.mPaint = aAttr.value("paint_color").toString();
+      if (tTriangle.mPaint.isEmpty())
+      {
+         tTriangle.mPaint = convertPaint(aAttr.value("slic3rpe:mmu_segmentation").toString(), aFormat);
+      }
+      else
+      {
+         tTriangle.mPaint = convertPaint(tTriangle.mPaint, PaintCodec::Studio);
+      }
+      if (aStandard && tTriangle.mPaint.isEmpty() &&
+          (aAttr.hasAttribute("pid") || aAttr.hasAttribute("pindex") || aAttr.hasAttribute("p1")))
+      {
+         tTriangle.mPaint = facePaint(aGroups, aAttr, *aObject);
+      }
+      if (tTriangle.mPaint.isEmpty())
+      {
+         aObject->mUnpainted = true;
+      }
+      aObject->mTriangles.append(tTriangle);
+   }
+
+   /** Stream triangle data. Production files may reuse IDs in different members. */
+   void parse(const QString &aFile)
+   {
+      const QByteArray tXml = entry(aFile);
+      if (useNativePaint(aFile, tXml))
+      {
+         return;
       }
       const bool tStandard = mProject->mFormat == Project::Standard;
       Groups tGroups;
@@ -522,58 +686,11 @@ class Converter
             continue;
          }
          const QXmlStreamAttributes tAttr = tReader.attributes();
-         if (tReader.name() == QLatin1String("model"))
+         if (readMetadata(tReader, tAttr, aFile, tObject, tGroups, tFormat, tStandard))
          {
-            Validation::require(tAttr.value("unit").isEmpty() || tAttr.value("unit") == QLatin1String("millimeter"),
-                                "Export this project in millimeters.");
+            continue;
          }
-         else if (tReader.name() == QLatin1String("metadata") &&
-                  tAttr.value("name") == QLatin1String("slic3rpe:MmPaintingVersion"))
-         {
-            tFormat = PaintCodec::version(tReader.readElementText());
-         }
-         else if (mProject->isStudio() && aFile == mRoot && tReader.name() == QLatin1String("metadata"))
-         {
-            if (tAttr.value("name") == QLatin1String("OrcaSlicer"))
-            {
-               mProject->mFormatName = "OrcaSlicer";
-            }
-            else if (tAttr.value("name") == QLatin1String("Application"))
-            {
-               const QString tApp = tReader.readElementText();
-               if (tApp.contains("OrcaSlicer", Qt::CaseInsensitive))
-               {
-                  mProject->mFormatName = "OrcaSlicer";
-               }
-               else if (tApp.contains("BambuStudio", Qt::CaseInsensitive) && mProject->mFormatName != "OrcaSlicer")
-               {
-                  mProject->mFormatName = "Bambu Studio";
-               }
-            }
-         }
-         else if (tStandard &&
-                  (tReader.name() == QLatin1String("basematerials") || tReader.name() == QLatin1String("colorgroup")))
-         {
-            readGroup(tReader, tGroups);
-         }
-         else if (mProject->mFormat == Project::Cura && tObject &&
-                  (tReader.name() == QLatin1String("metadata") || tReader.name() == QLatin1String("setting")))
-         {
-            QString tKey = tAttr.value("name").toString();
-            if (tKey.isEmpty())
-            {
-               tKey = tAttr.value("key").toString();
-            }
-            if (tKey == "cura:extruder_nr" || tKey == "extruder_nr")
-            {
-               const QString tValue =
-                   tAttr.hasAttribute("value") ? tAttr.value("value").toString() : tReader.readElementText().trimmed();
-               const int tPosition = number(tValue, -1);
-               Validation::require(tPosition < 255, "Cura extruder position exceeds 254.");
-               tObject->mTool = tPosition + 1;
-            }
-         }
-         else if (tReader.name() == QLatin1String("object"))
+         if (tReader.name() == QLatin1String("object"))
          {
             const int tId = number(tAttr.value("id").toString(), 1);
             Validation::require(!mFiles[aFile].contains(tId), "Duplicate object in model member.");
@@ -591,19 +708,7 @@ class Converter
          }
          else if (tReader.name() == QLatin1String("item") && aFile == mRoot)
          {
-            int tId = number(tAttr.value("objectid").toString(), 1);
-            // Count occurrences before filtering. Two plates can share one object.
-            const InstanceKey tKey(tId, mOccurrences[tId]++);
-            if (mFilter && !mWanted.remove(tKey))
-            {
-               continue;
-            }
-            Validation::require(!mUnsupported.contains(tId),
-                                "The selected plate contains modifier, negative or support volumes.");
-            Validation::require(tAttr.value("printable") != QLatin1String("0") &&
-                                    tAttr.value("printable") != QLatin1String("false"),
-                                "Remove non-printable objects before converting.");
-            mItems.append(Reference(aFile, tAttr));
+            readItem(aFile, tAttr);
          }
          else if (tObject && tReader.name() == QLatin1String("component"))
          {
@@ -618,34 +723,7 @@ class Converter
          }
          else if (tObject && tReader.name() == QLatin1String("triangle"))
          {
-            Validation::require(++mTriangles <= tLimit, "More than three million triangles.");
-            Triangle tTriangle;
-            tTriangle.mV[0] = number(tAttr.value("v1").toString());
-            tTriangle.mV[1] = number(tAttr.value("v2").toString());
-            tTriangle.mV[2] = number(tAttr.value("v3").toString());
-            for (int tIndex : tTriangle.mV)
-            {
-               Validation::require(tIndex < tObject->mPoints.size(), "Invalid triangle vertex.");
-            }
-            tTriangle.mPaint = tAttr.value("paint_color").toString();
-            if (tTriangle.mPaint.isEmpty())
-            {
-               tTriangle.mPaint = convertPaint(tAttr.value("slic3rpe:mmu_segmentation").toString(), tFormat);
-            }
-            else
-            {
-               tTriangle.mPaint = convertPaint(tTriangle.mPaint, PaintCodec::Studio);
-            }
-            if (tStandard && tTriangle.mPaint.isEmpty() &&
-                (tAttr.hasAttribute("pid") || tAttr.hasAttribute("pindex") || tAttr.hasAttribute("p1")))
-            {
-               tTriangle.mPaint = facePaint(tGroups, tAttr, *tObject);
-            }
-            if (tTriangle.mPaint.isEmpty())
-            {
-               tObject->mUnpainted = true;
-            }
-            tObject->mTriangles.append(tTriangle);
+            readTriangle(tObject, tAttr, tGroups, tFormat, tStandard);
          }
       }
       Validation::require(!tReader.hasError(), "Malformed 3MF model XML.");
@@ -722,6 +800,76 @@ class Converter
       aVolumes.append(Volume{&tMesh, aMatrix, tInfo.mName.isEmpty() ? tMesh.mName : tInfo.mName, tTool});
    }
 
+   //----------------------------------------------------------------------------
+   /** @brief Transform vertices and accumulate multi-plate bounds. */
+   //----------------------------------------------------------------------------
+   void writeVertices(QXmlStreamWriter &aModel, const QVector<Volume> &aVolumes, const Reference &aItem,
+                      QVector3D &aMin, QVector3D &aMax, bool &aFirstPoint)
+   {
+      int tOffset = 0;
+      for (const Volume &tVolume : aVolumes)
+      {
+         for (const QVector3D &tPoint : tVolume.mMesh->mPoints)
+         {
+            if ((++tOffset % 8192) == 0)
+            {
+               progress(24, QStringLiteral("Positioning components"));
+            }
+            const QVector3D tPos = tVolume.mMatrix.map(tPoint);
+            if (mProject->mMultiplePlates)
+            {
+               const QVector3D tWorld = aItem.mMatrix.map(tPos);
+               for (int tI = 0; tI < 2; ++tI)
+               {
+                  aMin[tI] = aFirstPoint ? tWorld[tI] : qMin(aMin[tI], tWorld[tI]);
+                  aMax[tI] = aFirstPoint ? tWorld[tI] : qMax(aMax[tI], tWorld[tI]);
+               }
+               aFirstPoint = false;
+            }
+            aModel.writeEmptyElement("vertex");
+            aModel.writeAttribute("x", QString::number(tPos.x(), 'g', 9));
+            aModel.writeAttribute("y", QString::number(tPos.y(), 'g', 9));
+            aModel.writeAttribute("z", QString::number(tPos.z(), 'g', 9));
+         }
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Write volume ranges and triangle indices in the same order. */
+   //----------------------------------------------------------------------------
+   void writeTriangles(QXmlStreamWriter &aModel, QXmlStreamWriter &aParts, const QVector<Volume> &aVolumes)
+   {
+      int tFirst = 0;
+      int tOffset = 0;
+      for (const Volume &tVolume : aVolumes)
+      {
+         aParts.writeStartElement("volume");
+         aParts.writeAttribute("firstid", QString::number(tFirst));
+         aParts.writeAttribute("lastid", QString::number(tFirst + tVolume.mMesh->mTriangles.size() - 1));
+         metadata(aParts, "volume", "name",
+                  tVolume.mName.isEmpty() ? QString("Part %1").arg(tFirst + 1) : tVolume.mName);
+         metadata(aParts, "volume", "volume_type", "ModelPart");
+         metadata(aParts, "volume", "extruder", QString::number(tVolume.mTool));
+         aParts.writeEndElement();
+         for (const Triangle &tTriangle : tVolume.mMesh->mTriangles)
+         {
+            if ((++tFirst % 8192) == 0)
+            {
+               progress(32, QStringLiteral("Converting triangle paint"));
+            }
+            aModel.writeEmptyElement("triangle");
+            aModel.writeAttribute("v1", QString::number(tOffset + tTriangle.mV[0]));
+            aModel.writeAttribute("v2", QString::number(tOffset + tTriangle.mV[1]));
+            aModel.writeAttribute("v3", QString::number(tOffset + tTriangle.mV[2]));
+            if (!tTriangle.mPaint.isEmpty())
+            {
+               aModel.writeAttribute("slic3rpe:mmu_segmentation", tTriangle.mPaint);
+            }
+         }
+         tOffset += tVolume.mMesh->mPoints.size();
+      }
+   }
+
    /** Bake component transforms once. Keep the build transform on each instance.
    * Triangle order and subdivision strings must stay aligned with part edits. */
    void assemble(Project &aProject)
@@ -769,62 +917,10 @@ class Converter
          tModel.writeAttribute("type", "model");
          tModel.writeStartElement("mesh");
          tModel.writeStartElement("vertices");
-         int tOffset = 0, tFirst = 0;
-         for (const Volume &tVolume : tVolumes)
-         {
-            for (const QVector3D &tPoint : tVolume.mMesh->mPoints)
-            {
-               if ((++tOffset % 8192) == 0)
-               {
-                  progress(24, QStringLiteral("Positioning components"));
-               }
-               const QVector3D tPos = tVolume.mMatrix.map(tPoint);
-               if (aProject.mMultiplePlates)
-               {
-                  const QVector3D tWorld = tItem.mMatrix.map(tPos);
-                  for (int tI = 0; tI < 2; ++tI)
-                  {
-                     tMin[tI] = tFirstPoint ? tWorld[tI] : qMin(tMin[tI], tWorld[tI]);
-                     tMax[tI] = tFirstPoint ? tWorld[tI] : qMax(tMax[tI], tWorld[tI]);
-                  }
-                  tFirstPoint = false;
-               }
-               tModel.writeEmptyElement("vertex");
-               tModel.writeAttribute("x", QString::number(tPos.x(), 'g', 9));
-               tModel.writeAttribute("y", QString::number(tPos.y(), 'g', 9));
-               tModel.writeAttribute("z", QString::number(tPos.z(), 'g', 9));
-            }
-         }
+         writeVertices(tModel, tVolumes, tItem, tMin, tMax, tFirstPoint);
          tModel.writeEndElement();
          tModel.writeStartElement("triangles");
-         tOffset = 0;
-         for (const Volume &tVolume : tVolumes)
-         {
-            tParts.writeStartElement("volume");
-            tParts.writeAttribute("firstid", QString::number(tFirst));
-            tParts.writeAttribute("lastid", QString::number(tFirst + tVolume.mMesh->mTriangles.size() - 1));
-            metadata(tParts, "volume", "name",
-                     tVolume.mName.isEmpty() ? QString("Part %1").arg(tFirst + 1) : tVolume.mName);
-            metadata(tParts, "volume", "volume_type", "ModelPart");
-            metadata(tParts, "volume", "extruder", QString::number(tVolume.mTool));
-            tParts.writeEndElement();
-            for (const Triangle &tTriangle : tVolume.mMesh->mTriangles)
-            {
-               if ((++tFirst % 8192) == 0)
-               {
-                  progress(32, QStringLiteral("Converting triangle paint"));
-               }
-               tModel.writeEmptyElement("triangle");
-               tModel.writeAttribute("v1", QString::number(tOffset + tTriangle.mV[0]));
-               tModel.writeAttribute("v2", QString::number(tOffset + tTriangle.mV[1]));
-               tModel.writeAttribute("v3", QString::number(tOffset + tTriangle.mV[2]));
-               if (!tTriangle.mPaint.isEmpty())
-               {
-                  tModel.writeAttribute("slic3rpe:mmu_segmentation", tTriangle.mPaint);
-               }
-            }
-            tOffset += tVolume.mMesh->mPoints.size();
-         }
+         writeTriangles(tModel, tParts, tVolumes);
          tModel.writeEndElement(); // triangles
          tModel.writeEndElement(); // mesh
          tModel.writeEndElement(); // object
@@ -860,6 +956,60 @@ class Converter
       Validation::require(!tModel.hasError() && !tParts.hasError(), "Cannot prepare PrusaSlicer geometry.");
    }
 
+   //----------------------------------------------------------------------------
+   /** @brief Resolve the package relationship to the root mesh. */
+   //----------------------------------------------------------------------------
+   void findRoot()
+   {
+      QXmlStreamReader tRels(entry("_rels/.rels"));
+      while (!tRels.atEnd())
+      {
+         tRels.readNext();
+         Validation::require(!tRels.isDTD(), "Unsupported relationship DTD.");
+         if (tRels.isStartElement() && tRels.name() == QLatin1String("Relationship") &&
+             tRels.attributes().value("Type").toString().endsWith("/3dmodel"))
+         {
+            QString tPath = tRels.attributes().value("Target").toString().toLower();
+            if (tPath.startsWith('/'))
+            {
+               tPath.remove(0, 1);
+            }
+            Validation::require(tPath.endsWith(".model") && !tPath.contains(':') && !tPath.contains(".."),
+                                "Invalid model relationship.");
+            mRoot = tPath;
+         }
+      }
+   }
+
+   //----------------------------------------------------------------------------
+   /** @brief Identify the slicer and validate entries before conversion. */
+   //----------------------------------------------------------------------------
+   void initialize(Project &aProject, bool aStudio)
+   {
+      mProject = &aProject;
+      aProject.mFormat = aStudio ? Project::Studio : Project::Standard;
+      aProject.mFormatName = aStudio ? "Bambu Studio / OrcaSlicer" : "Standard 3MF";
+      if (!aStudio)
+      {
+         for (const QString &tPath : mEntries.keys())
+         {
+            if (tPath.startsWith("cura/"))
+            {
+               aProject.mFormat = Project::Cura;
+            }
+         }
+      }
+      for (QMap<QString, zip_uint64_t>::const_iterator tI = mEntries.constBegin(); tI != mEntries.constEnd(); ++tI)
+      {
+         Validation::require(!tI.key().endsWith(".gcode") && !tI.key().startsWith("_xmlsignatures/"),
+                             "Use an unsigned, unsliced project.");
+      }
+      if (aStudio)
+      {
+         readSettings(aProject);
+      }
+   }
+
 public:
    Converter(zip_t *aZip, LoadProgress *aProgress) : mZip(aZip), mProgress(aProgress)
    {
@@ -884,24 +1034,7 @@ public:
       }
       if (!tStudio && !mEntries.contains(mRoot) && mEntries.contains("_rels/.rels"))
       {
-         QXmlStreamReader tRels(entry("_rels/.rels"));
-         while (!tRels.atEnd())
-         {
-            tRels.readNext();
-            Validation::require(!tRels.isDTD(), "Unsupported relationship DTD.");
-            if (tRels.isStartElement() && tRels.name() == QLatin1String("Relationship") &&
-                tRels.attributes().value("Type").toString().endsWith("/3dmodel"))
-            {
-               QString tPath = tRels.attributes().value("Target").toString().toLower();
-               if (tPath.startsWith('/'))
-               {
-                  tPath.remove(0, 1);
-               }
-               Validation::require(tPath.endsWith(".model") && !tPath.contains(':') && !tPath.contains(".."),
-                                   "Invalid model relationship.");
-               mRoot = tPath;
-            }
-         }
+         findRoot();
       }
       if (!tStudio && !mEntries.contains(mRoot))
       {
@@ -909,28 +1042,7 @@ public:
       }
       Validation::require(mEntries.contains(mRoot) && !mEntries.contains("metadata/slic3r_pe_model.config"),
                           "Missing or ambiguous project model.");
-      mProject = &aProject;
-      aProject.mFormat = tStudio ? Project::Studio : Project::Standard;
-      aProject.mFormatName = tStudio ? "Bambu Studio / OrcaSlicer" : "Standard 3MF";
-      if (!tStudio)
-      {
-         for (const QString &tPath : mEntries.keys())
-         {
-            if (tPath.startsWith("cura/"))
-            {
-               aProject.mFormat = Project::Cura;
-            }
-         }
-      }
-      for (QMap<QString, zip_uint64_t>::const_iterator tI = mEntries.constBegin(); tI != mEntries.constEnd(); ++tI)
-      {
-         Validation::require(!tI.key().endsWith(".gcode") && !tI.key().startsWith("_xmlsignatures/"),
-                             "Use an unsigned, unsliced project.");
-      }
-      if (tStudio)
-      {
-         readSettings(aProject);
-      }
+      initialize(aProject, tStudio);
       if (aPlate < 0 && aProject.needsPlate())
       {
          return true;
