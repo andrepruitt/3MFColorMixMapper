@@ -40,6 +40,14 @@ For a larger palette, try [TwelveTools.3mf](Samples/TwelveTools.3mf) with an eig
 
 Use the **Profile** dropdown in **Printer** to switch printers. **Manage** lets you create, rename, duplicate or delete profiles. To move your setup to another computer, choose **Export all profiles**, copy the JSON file, then choose **Import profiles** there.
 
+### Save a filament for each tool
+
+Choose **Filaments…** beside **Loaded filament** on the Printer or Map colors screen. Select a tool on the left. Enter details manually or select **OpenPrintTag** or **HueForge** and click **Check for updates** to install that catalog. Search for a product such as `Prusament ColorMix`, choose a result and click **Use for selected tool**. Repeat for other spools and click **Apply** once.
+
+![Filament editor with Prusament PLA ColorMix Cyan on tool 2 and the OpenPrintTag catalog on the right](docs/screenshots/filaments.png)
+
+Clear **Include in Auto-match** to reserve a tool for manual assignments. The physical color and this switch affect Auto-match. Other fields, including transmission distance, document the loaded spool. The profile stores a copy of each selection and travels with your profile export. See [catalog updates and offline use](docs/UserGuide.md#filament-catalogs-and-offline-use).
+
 ### Choose the printer and nozzle for export
 
 ![Target printer gallery with Prusa CORE One INDX 8T selected and an HF 0.4 mm nozzle.](docs/screenshots/target.png)
@@ -159,7 +167,7 @@ Choose your platform. Each recipe installs the build dependencies, compiles a Re
 
 [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Testing and troubleshooting](#testing-and-troubleshooting)
 
-The recipes use **CMake 3.24 or newer**, **Qt 6** with Widgets and XML, a C++17 compiler, Git and **libzip**. The Prusa FDM Mixer is bundled. GPU acceleration uses Metal on macOS, Direct3D 11 on Windows and OpenGL with EGL on Linux. The app falls back to CPU rendering when necessary.
+The recipes use **CMake 3.24 or newer**, **Qt 6** with Widgets, XML and Network, a C++17 compiler, Git and **libzip**. The Prusa FDM Mixer is bundled. GPU acceleration uses Metal on macOS, Direct3D 11 on Windows and OpenGL with EGL on Linux. The app falls back to CPU rendering when necessary.
 
 ### macOS
 
@@ -249,7 +257,7 @@ Find the **tar.gz** archive in `build-linux/dist/`. Extract it and use the top-l
 
 ### Testing and troubleshooting
 
-The commands above run six unit cases and three integration tests. To include the native GPU test, run CTest without the label filter. For example, on macOS run the following command.
+The commands above run seven unit cases and three integration tests. To include the native GPU test, run CTest without the label filter. For example, on macOS run the following command.
 
 ```bash
 ctest --test-dir build-mac -C Release --output-on-failure

@@ -81,6 +81,20 @@ Switching the name dropdown loads that printer's colors and slot count. Edits to
 
 The app remembers the active profile locally across restarts. The pencil on a spool also updates that printer. Hidden slots retain their last colors separately for each printer. Source swatches, project meshes and mapping assignments stay out of the saved printer profiles. The original file remains unchanged.
 
+### Filament catalogs and offline use
+
+1. Select the printer profile, then choose **Filaments…** beside **Loaded filament**. You can configure the rack before opening a project.
+2. Select a physical tool. Enter the manufacturer, product, material, color name, opacity, finish and transmission distance in millimeters as needed. All details are optional. Leave transmission at **Unknown** if you have no measurement.
+3. To look up a spool, choose [OpenPrintTag](https://github.com/prusa3d/prusa-fdm-mixer/blob/main/data/filament-library-openprinttag.json) or [HueForge](https://github.com/prusa3d/prusa-fdm-mixer/blob/main/data/filament-library-hueforge.json). Click **Check for updates** once for each catalog you want. This downloads the selected JSON from Prusa's FDM Mixer repository and installs it locally if its sync timestamp is newer. Check the UTC date and record count in the dialog.
+4. Type a few search terms in any order. The list shows up to 200 matches. Double-click a result or click **Use for selected tool** to replace the draft color and details for that slot. HueForge supplies transmission distances where available. Check any inferred product and opacity values before saving.
+5. Switch tools to continue editing. **Clear details and keep color** resets the optional fields and enables Auto-match for the slot. **Apply** saves the rack as one undoable edit. **Cancel** discards rack edits. Catalog downloads are independent of these edits.
+
+For a manual update, click **Source website** to open the selected JSON on GitHub. Download the raw file, then click **Open JSON…** with the same source selected. This also works when carrying the file to an offline computer. The app validates the source, format, count, unique identifiers, colors and transmission distances before replacing a local snapshot. Older or malformed files leave a working copy intact.
+
+Catalogs are stored in the application's local data folder. Searches run locally. The updater sends no profile or model data. A catalog refresh leaves saved tool details unchanged. To refresh one spool, select the updated entry again and apply it. Editing a swatch directly overrides the color while retaining the descriptive fields.
+
+**Include in Auto-match** controls new automatic assignments, including new blends and matching after a mode change. It does not remove existing assignments, manual recipes or part overrides. You can still use a reserved spool manually. Run Auto-match after editing and check the mapped model. The mixer continues to predict from color and ratio. Material descriptions do not enforce print compatibility or change slicer temperatures.
+
 ### Transfer profiles between computers
 
 1. On the source computer, choose **Manage → Export all profiles** or **Export current profile**. Save the JSON file. You can do this without opening a 3MF.
@@ -88,7 +102,7 @@ The app remembers the active profile locally across restarts. The pencil on a sp
 3. Choose **Manage → Import profiles**, open the JSON file and review the summary. Select **Switch to** to activate the profile that was active at export. Leave it unchecked to keep your local selection.
 4. Click **Import**. The app saves the merged profiles automatically. Undo reverses the entire import while the current undo history is available.
 
-The file includes profile names, slot presets and counts, all 36 stored colors per printer (including hidden slots), and the selected printer and nozzle ID. The destination uses its own bundled printer definitions. Project files, mappings, ColorMix recipes and other application preferences stay on the original computer.
+The file includes profile names, slot presets and counts, all 36 stored colors and optional filament details per printer (including hidden slots), and the selected printer and nozzle ID. The destination uses its own bundled printer definitions. The catalogs themselves stay local. Older exports without filament details still load. Project files, mappings, ColorMix recipes and other application preferences stay on the original computer.
 
 Import keeps local profiles, skips identical entries and appends a number such as **(2)** to a conflicting name. Invalid data, incompatible presets or files over 8 MiB are rejected before any profile changes are applied.
 

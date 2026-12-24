@@ -473,7 +473,8 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
    tLocal.mPrinters.append(PrinterProfile{"FAST", "custom", 2, aDefaults, QString()});
    const ProfileTransfer::Import tOneImport = ProfileTransfer::read(tOne, tLocal);
    check(tOneImport.mAdded == QStringList{"Fast (2)"} && tOneImport.mRenamed == 1 &&
-             tOneImport.mProfiles.mPrinters.at(1).mTargetId == aSource.outputTarget(),
+             tOneImport.mProfiles.mPrinters.at(1).mTargetId == aSource.outputTarget() &&
+             tOneImport.mProfiles.mPrinters.at(1).mFilaments == aSource.mPrinters.at(aSource.mActive).mFilaments,
          "single profile conflict");
    ProfileTransfer::Import tBatch = ProfileTransfer::read(tAll, tLocal);
    check(ProfileTransfer::read(tOldFile.fileName(), tLocal).mProfiles == tBatch.mProfiles,
@@ -576,6 +577,9 @@ void checkPrinterProfiles(const QString &aPath)
       tProfiles.mPrinters[0].mTargetId = "Original Prusa MK4S MMU3 0.4 nozzle";
       tProfiles.mPrinters.append(PrinterProfile{"Fine", "indx8", 8, tDefaults, "Prusa CORE One INDX 8T HF0.4 nozzle"});
       tProfiles.mPrinters.append(PrinterProfile{"Fast", "indx8", 8, tDefaults, "Prusa CORE One INDX 8T HF0.6 nozzle"});
+      tProfiles.mPrinters[5].mFilaments["1"] =
+          QJsonObject{{"brand", "Example"}, {"name", "Cyan"}, {"td", 2.5}, {"eligible", false}};
+      tProfiles.mPrinters[0].mFilaments["36"] = QJsonObject{{"material", "PLA"}, {"finish", "Silk"}};
       tProfiles.mActive = 5;
       check(tProfiles.save(tStore), "save profiles");
    }

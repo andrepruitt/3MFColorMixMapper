@@ -188,6 +188,52 @@ void checkMixes(const Palette &aRack)
 
 class WindowTests
 {
+   /** Change two tools in one dialog and exclude the first from automatic mapping. */
+   static void fillFilaments()
+   {
+      QDialog *tDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if (!tDialog)
+      {
+         return;
+      }
+      tDialog->findChild<QComboBox *>("brand")->setEditText("Example");
+      tDialog->findChild<QCheckBox *>()->setChecked(false);
+      tDialog->findChild<QListWidget *>("spools")->setCurrentRow(1);
+      tDialog->findChild<QComboBox *>("finish")->setEditText("Silk");
+      tDialog->findChild<QPushButton *>("applyFilaments")->click();
+   }
+   /** Verify Apply, Cancel, history, and masked physical and virtual candidates. */
+   static void checkFilaments(MainWindow &aWindow)
+   {
+      Comparison *tView = aWindow.mComparison;
+      const PrinterProfiles tBefore = tView->profiles();
+      const int tHistory = tView->history().index();
+      QTimer::singleShot(100, fillFilaments);
+      aWindow.editFilaments();
+      const PrinterProfiles tAfter = tView->profiles();
+      const QJsonObject tTools = tAfter.mPrinters.at(tAfter.mActive).mFilaments;
+      require(tTools.value("1").toObject().value("brand") == "Example" &&
+                  tTools.value("2").toObject().value("finish") == "Silk",
+              "Filament edits lost");
+      aWindow.undoEdit();
+      require(tView->profiles() == tBefore, "Undo filament changes");
+      aWindow.redoEdit();
+      require(tView->profiles() == tAfter, "Redo filament changes");
+      QTimer::singleShot(60, rejectDialog);
+      aWindow.editFilaments();
+      require(tView->history().index() == tHistory + 1, "Cancel modified history");
+      tView->autoMatch(aWindow.mProject, Palette{{1, aWindow.rack().value(1)}}, ColorMix::Mode::Physical);
+      require(tView->mapping().value(1) > 1, "Excluded direct match");
+      tView->resetAndMatch(aWindow.mProject, ColorMix::Mode::All);
+      for (const QJsonValue &tMix : tView->mixes())
+      {
+         for (const QJsonValue &tPart : tMix.toObject().value("components").toArray())
+         {
+            require(tPart.toObject().value("extruder").toInt() != 1, "Excluded spool used for blend");
+         }
+      }
+      tView->history().setIndex(tHistory);
+   }
    /**
     * Wait for completion of the file worker and preview refresh.
     * @param aWindow Main window under test.
@@ -389,6 +435,7 @@ public:
                checkColorRow();
                checkSetup(tWindow->mComparison->profiles());
                checkMixes(tWindow->rack());
+               checkFilaments(*tWindow);
                checkMapping(*tWindow);
                checkDialogs(*tWindow);
                checkFiles(*tWindow);

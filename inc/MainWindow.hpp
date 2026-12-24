@@ -191,6 +191,8 @@ private:
 
    /** Show the scope before a spool click can make an edit. */
    void updatePrompt();
+   /** Edit the current printer’s loaded spools as a single undoable change. */
+   void editFilaments();
 
    QAction *mAuthorColors = nullptr;
    QAction *mFileColors = nullptr;

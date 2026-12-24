@@ -3,6 +3,8 @@
 /** @file UnitTests.cpp */
 
 #include "ColorMix.hpp"
+#include "Filament.hpp"
+#include <QTemporaryDir>
 #include "PaintCodec.hpp"
 #include "PrinterProfiles.hpp"
 #include "StudioModel.hpp"
@@ -101,6 +103,38 @@ void plateNames()
    verify(tProject.needsConversion(), "Missing converted geometry");
 }
 
+/** Check local updates, rollback protection, profile validation and corrupt input. */
+void filamentCatalog()
+{
+   QTemporaryDir tFolder;
+   verify(tFolder.isValid(), "Temporary directory");
+   const QString tFile = tFolder.filePath("catalog.json");
+   const QByteArray tFirst =
+       R"({"source":"hueforge","version":1,"lastSynced":"2026-02-01T00:00:00.000Z","entryCount":1,"entries":[{"id":"pla","brand":"Example","material":"PLA","name":"Red","hex":"#ff0000","td":1.25}]})";
+   const QByteArray tNext = QByteArray(tFirst).replace("02-01", "02-02");
+   verify(Filament::Catalog::install(tFile, "hueforge", tFirst), "First download");
+   verify(!Filament::Catalog::install(tFile, "hueforge", tFirst), "Unchanged snapshot");
+   verify(Filament::Catalog::install(tFile, "hueforge", tNext), "New snapshot");
+   verify(!Filament::Catalog::install(tFile, "hueforge", tFirst), "Older snapshot installed");
+   for (const QByteArray &tBad : QList<QByteArray>{QByteArray("truncated"), QByteArray(tNext).replace("ff0000", "xyz"),
+                                                   QByteArray(tNext).replace("hueforge", "openprinttag"),
+                                                   QByteArray(tNext).replace("1.25", "-1")})
+   {
+      bool tRejected = false;
+      try
+      {
+         Filament::Catalog::install(tFile, "hueforge", tBad);
+      }
+      catch (const std::runtime_error &)
+      {
+         tRejected = true;
+      }
+      verify(tRejected && Filament::Catalog::read(tFile) == tNext, "Invalid update damaged the catalog");
+   }
+   verify(!Filament::valid({{"37", QJsonObject()}}) && !Filament::valid({{"1", QJsonObject{{"eligible", "false"}}}}),
+          "Malformed profile");
+}
+
 /** Verify physical matching for exact, reordered, and many-to-one source palettes. */
 void physicalTools()
 {
@@ -168,9 +202,10 @@ void modelValues()
 int main(int aCount, char *aArguments[])
 {
    const QMap<QString, void (*)()> tTests{
-       {"PaintLeaves", ColorMapper::paintLeaves},   {"InvalidPaint", ColorMapper::invalidPaint},
-       {"PlateNames", ColorMapper::plateNames},     {"PhysicalTools", ColorMapper::physicalTools},
-       {"VirtualTools", ColorMapper::virtualTools}, {"ModelValues", ColorMapper::modelValues}};
+       {"FilamentCatalog", ColorMapper::filamentCatalog}, {"PaintLeaves", ColorMapper::paintLeaves},
+       {"InvalidPaint", ColorMapper::invalidPaint},       {"PlateNames", ColorMapper::plateNames},
+       {"PhysicalTools", ColorMapper::physicalTools},     {"VirtualTools", ColorMapper::virtualTools},
+       {"ModelValues", ColorMapper::modelValues}};
    const QString tCase = aCount == 2 ? QString::fromUtf8(aArguments[1]) : QString();
    int tResult = 1;
    try

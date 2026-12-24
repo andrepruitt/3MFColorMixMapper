@@ -295,7 +295,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       }
       if (!tTarget)
       {
-         throw std::runtime_error("Set your printer spool colors first.");
+         throw std::runtime_error("Enable at least one loaded spool for Auto-match and set its color.");
       }
       tPlan.mMap[tId] = tTarget;
       if (tPhysical || (aMode == Mode::Needed && (tError <= 2.0 || tCount < 2)))
@@ -306,7 +306,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       const int tOriginal = indexOf(aProject.mMixes, tId);
       QJsonObject tMix = tOriginal >= 0 ? aProject.mMixes.at(tOriginal).toObject()
                                         : QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
-      if (!valid(QJsonArray{tMix}, tCount))
+      if (!valid(QJsonArray{tMix}, tCount) || !preview(tMix, aRack).isValid())
       {
          tMix = QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
       }
@@ -317,7 +317,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       for (int tI = 0; tI < tPlan.mMixes.size(); ++tI)
       {
          const QJsonObject tExisting = tPlan.mMixes.at(tI).toObject();
-         if (gradient(tExisting) && tExisting != tMix)
+         if (!preview(tExisting, aRack).isValid() || (gradient(tExisting) && tExisting != tMix))
          {
             continue;
          }
