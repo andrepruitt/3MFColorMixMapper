@@ -4,7 +4,7 @@
 
 Developed by **Salt City Software** for macOS, Windows and Linux.
 
-[Download a release](https://github.com/andrepruitt/3MFColorMixMapper/releases) · [Try the rocket](#try-the-rocket) · [User guide](docs/UserGuide.md) · [Build from source](#build-from-source)
+[Download a release](https://github.com/andrepruitt/3MFColorMixMapper/releases) · [Try the rocket](#try-the-rocket) · [Prusa 3MF metadata](#inside-a-prusaslicer-3mf-project) · [How ColorMix works](#how-prusa-colormix-works) · [User guide](docs/UserGuide.md) · [Build from source](#build-from-source)
 
 ![Rocket.3mf in the main window. The original white rocket has red fins. The mapped rocket has a blue body, yellow fins and an orange window. Four source rows point to an eight-spool printer.](docs/screenshots/overview.png)
 
@@ -96,6 +96,62 @@ For multi-plate Studio projects, choose a thumbnail to open a plate. Switch plat
 Use unsliced projects. Native PrusaSlicer files retain their geometry and unrelated archive entries. Other supported formats are converted to PrusaSlicer projects. Vendor-specific settings, modifiers and custom scripts may not transfer. Review bed placement and print settings after conversion. The previews show model surfaces before slicing.
 
 See the [detailed user guide](docs/UserGuide.md) for printer presets, paint compatibility and conversion limits, or try the [sample projects](Samples/).
+
+## Inside a PrusaSlicer 3MF project
+
+A PrusaSlicer project is a ZIP archive that can carry the meshes, their placement, tool assignments, filament colors, printer preset, nozzle sizes and print settings together. A 3MF exported from a CAD program may contain only geometry and material colors. When you load a mapped file in PrusaSlicer, choose **Open as project** so the slicer reads the project settings as well as the meshes. Check the printer, nozzle, materials and sliced layers before printing.
+
+The mapper answers two separate questions. **Which tool prints this surface?** And **what color does that tool represent?** The answers can come from different files inside the archive.
+
+| Archive entry | What the mapper reads |
+| --- | --- |
+| `Metadata/Slic3r_PE.config` | Global settings such as `printer_settings_id`, `printer_model` and `nozzle_diameter`. The semicolon-separated colors are in tool order. For each physical tool, the mapper prefers `extruder_colour` and falls back to `filament_colour`. |
+| `Metadata/Slic3r_PE_model.config` | Object and volume defaults. For example, `<metadata type="volume" key="extruder" value="1"/>` assigns tool 1 to that volume. |
+| `3D/3dmodel.model` | Meshes and placement. The `slic3rpe:mmu_segmentation` attribute encodes painted regions on triangles. Paint can override the volume default, even on just part of a triangle. |
+| `Metadata/Prusa_Slicer_full_spectrum.json` | Optional ColorMix data. The mapper supports version 1, including physical tool colors, virtual tool IDs, component tools and their ratios or gradient positions. |
+
+### Follow one color through the rocket
+
+The included [Rocket.3mf](test/data/Rocket.3mf) has a single volume assigned to tool 1. Its palette comes from this line in `Metadata/Slic3r_PE.config`.
+
+```ini
+; filament_colour = #F4F4F4;#F5C315;#C82528;#173A5D
+```
+
+Tool 1 is white. The third entry, `#C82528`, is red. Triangle paint assigns the nose and fins to tool 3, so the rocket has red details even though its volume defaults to white. In **Map colors**, open **••• → File colors** to inspect the source palette. Map source 3 to a yellow spool in **Whole tool** mode to change both details, or use **Part only** to change just the nose.
+
+To inspect the example without modifying it, run these commands from the repository root on macOS or Linux.
+
+```bash
+unzip -l test/data/Rocket.3mf
+unzip -p test/data/Rocket.3mf Metadata/Slic3r_PE.config
+unzip -p test/data/Rocket.3mf Metadata/Slic3r_PE_model.config
+```
+
+## How Prusa ColorMix works
+
+A **physical tool** selects one loaded filament. A **virtual tool** names a recipe that uses multiple physical tools. PrusaSlicer distributes the component colors across printed layers. Viewed from a normal distance, those thin bands can appear to be one color. The printer still feeds a single filament for each of those bands.
+
+For example, assign cyan to T2 and yellow to T3. Create V1 with equal weights and assign it to a leaf. The leaf can appear green without a green spool. On an eight-tool printer the mapper numbers V1 as destination 9. The recipe references T2 and T3 directly, so changing a source dropdown does not change the ingredients. Changing the loaded color of T2 does change V1’s preview.
+
+| Recipe | What you specify | What the preview shows |
+| --- | --- | --- |
+| Layer blend | Two or three spools and relative weights. Weights of 2 and 1 request about 67% and 33% of the layer mix. | One predicted color. The percentages describe the recipe, not grams of filament. |
+| Height gradient | An ordered sequence of colors along the height of the print. | One height-averaged swatch. Inspect the actual transition in the slicer’s layer preview. |
+
+### Why filament choice matters
+
+**Prusament PLA ColorMix** is semi-translucent. Light passes through thin layers, helping adjacent colors blend. **Prusament PLA CMYK** uses more saturated colors that hide infill better but can show more distinct bands. Two spools with the same screen color can therefore give different results in a blend. Surface angle and layer height matter too. A vertical wall and a flat top can look quite different with the same recipe.
+
+For a first test, use the actual loaded spool colors, try a 1:1 mix at a layer height of 0.15 mm or less, and print a small sample with both a vertical wall and a sloped face. Compare it under the lighting where the finished print will be displayed. If a specific color is critical, compare the sample with a solid spool before committing to a large print.
+
+### What Auto-match can predict
+
+The bundled [Prusa FDM Mixer](third_party/prusa_fdm_mixer/prusa_fdm_mixer.hpp) takes **two inputs per component** — an sRGB color (`#RRGGBB`) and its share of the mix. The mapper normalizes the weights to total 100%. The mixer estimates the apparent color using a model calibrated on printed samples. Auto-match compares candidate colors with the requested source using CIEDE2000, a measure of perceptual color difference. Smaller differences indicate closer predicted matches.
+
+The current predictor has no input for material type, brand, translucency, transmission distance, layer height or surface angle. Identical color codes and ratios give identical predictions for PLA ColorMix and PLA CMYK. A saved project can contain print settings that the color predictor never uses. Verify the layer pattern in PrusaSlicer and use a printed sample to judge the result.
+
+**Further reading** · [Saving a PrusaSlicer project](https://help.prusa3d.com/article/saving-projects-as-3mf_1773) · [Prusa’s ColorMix and CMYK print comparisons](https://blog.prusa3d.com/prusament-pla-colormix-print-45-color-shades-using-just-five-filament-spools-and-more_137835/) · [Prusa FDM Mixer model and calibration](https://github.com/prusa3d/prusa-fdm-mixer)
 
 ## Build from source
 
