@@ -79,7 +79,7 @@ elseif(WIN32)
 else()
   # Plugins are dynamically loaded, so scan them as additional dependency roots.
   set(_modules)
-  foreach(_group platforms imageformats xcbglintegrations wayland-shell-integration
+  foreach(_group platforms tls imageformats xcbglintegrations wayland-shell-integration
                  wayland-decoration-client wayland-graphics-integration-client)
     file(GLOB _files "${_plugins}/${_group}/*.so")
     foreach(_file IN LISTS _files)

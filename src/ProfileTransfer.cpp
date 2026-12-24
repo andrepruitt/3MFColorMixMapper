@@ -4,6 +4,7 @@
 
 #include "ProfileTransfer.hpp"
 
+#include "Filament.hpp"
 namespace ColorMapper
 {
 namespace ProfileTransfer
@@ -69,6 +70,9 @@ PrinterProfile decode(const QJsonObject &aItem, int aNumber)
       require(tHex.match(tColor).hasMatch(), tError + QString("Invalid color in slot %1.").arg(tI + 1));
       tEntry.mColors[tI + 1] = QColor(tColor);
    }
+   tEntry.mFilaments = aItem.value("filaments").toObject();
+   require((!aItem.contains("filaments") || aItem.value("filaments").isObject()) && Filament::valid(tEntry.mFilaments),
+           tError + "Invalid filament details.");
    return tEntry;
 }
 

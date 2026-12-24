@@ -17,7 +17,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 find_package(QT NAMES Qt5 Qt6 REQUIRED COMPONENTS Widgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Xml)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Xml Network)
 if(QT_VERSION_MAJOR EQUAL 6)
   set(CMAKE_CXX_STANDARD 17)
 endif()
@@ -67,7 +67,7 @@ else()
   endif()
 endif()
 add_library(Mapper STATIC
-  src/PrinterProfile.cpp src/PartIndex.cpp
+  src/Filament.cpp src/PrinterProfile.cpp src/PartIndex.cpp
   src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/ProfileTransfer.cpp
   src/StudioModel.cpp src/StudioExport.cpp src/Validation.cpp src/ColorMatch.cpp
   src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
@@ -124,14 +124,14 @@ endif()
 add_library(MapperWidgets STATIC
   src/SpoolButton.cpp src/SourceButton.cpp src/Destination.cpp src/ColorRow.cpp
   src/ComparisonHistory.cpp src/Comparison.cpp inc/Comparison.hpp src/PlatePicker.cpp
-  src/Workflow.cpp src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
+  src/FilamentDialog.cpp src/Workflow.cpp src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
   src/Preferences.cpp src/ToolSlot.cpp src/ColorSetup.cpp src/MixDialog.cpp src/PrinterButton.cpp
   src/PrinterIcons.cpp src/Studio.cpp src/TargetPicker.cpp
   src/MainWindowProfiles.cpp src/MainWindowPrinter.cpp src/MainWindowControls.cpp
   src/MainWindowMapping.cpp src/MainWindowFiles.cpp src/MainWindowLoading.cpp)
 target_compile_definitions(MapperWidgets PUBLIC
   MAPPER_APP_NAME="${PROJECT_NAME}" MAPPER_VERSION="${PROJECT_VERSION}")
-target_link_libraries(MapperWidgets PUBLIC Mapper Qt${QT_VERSION_MAJOR}::Widgets)
+target_link_libraries(MapperWidgets PUBLIC Mapper Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network)
 foreach(backend MapperMetal MapperD3D11 MapperOpenGL)
   if(TARGET ${backend})
     target_link_libraries(MapperWidgets PUBLIC ${backend})

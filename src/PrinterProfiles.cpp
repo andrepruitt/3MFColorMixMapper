@@ -4,6 +4,7 @@
 
 #include "PrinterProfiles.hpp"
 
+#include "Filament.hpp"
 namespace ColorMapper
 {
 const QList<PrinterPreset> &printerPresets()
@@ -145,6 +146,7 @@ QVariantMap PrinterProfiles::toVariantMap() const
       tItem["count"] = tProfile.mCount;
       tItem["targetId"] = tProfile.mTargetId;
       tItem["colors"] = tColors;
+      tItem["filaments"] = tProfile.mFilaments.toVariantMap();
       tItems.append(tItem);
    }
    QVariantMap tData;
@@ -186,6 +188,11 @@ void PrinterProfiles::load(QSettings &aSettings, const Palette &aDefaults)
       if (!tId.isEmpty() && PrinterTarget::count(tId) == tEntry.mCount)
       {
          tEntry.mTargetId = tId;
+      }
+      const QJsonObject tDetails = QJsonObject::fromVariantMap(tItem.value("filaments").toMap());
+      if (Filament::valid(tDetails))
+      {
+         tEntry.mFilaments = tDetails;
       }
       const QStringList tColors = tItem.value("colors").toStringList();
       for (int tJ = 0; tJ < tColors.size() && tJ < Project::MaxTools; ++tJ)

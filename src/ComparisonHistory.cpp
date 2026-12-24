@@ -175,12 +175,30 @@ bool Comparison::resetMapping(const Project &aProject)
    return true;
 }
 
+/** Mask disabled spools for Auto-match while keeping absolute slot numbers. */
+static Palette matchingRack(const Palette &aColors, const PrinterProfiles &aProfiles)
+{
+   Palette tColors = aColors;
+   if (!aProfiles.mPrinters.isEmpty())
+   {
+      const QJsonObject tDetails = aProfiles.mPrinters.at(aProfiles.mActive).mFilaments;
+      for (int tId : tColors.keys())
+      {
+         if (!tDetails.value(QString::number(tId)).toObject().value("eligible").toBool(true))
+         {
+            tColors[tId] = QColor();
+         }
+      }
+   }
+   return tColors;
+}
+
 /** Build the final result before changing the view. ColorMix::match reads
  * imported recipes from the project. Empty overrides discard prior edits. */
 void Comparison::resetAndMatch(const Project &aProject, ColorMix::Mode aMode)
 {
    const Palette tSources = openingColors(aProject);
-   const ColorMix::Plan tPlan = ColorMix::match(aProject, tSources, mRack, {}, {}, aMode);
+   const ColorMix::Plan tPlan = ColorMix::match(aProject, tSources, matchingRack(mRack, mProfiles), {}, {}, aMode);
    ConfigurationCommand *tCommand = new ConfigurationCommand(*this, tSources, mRack, mProfiles, tPlan.mMixes);
    tCommand->setMode(aMode);
    tCommand->setPlan(tPlan);
@@ -191,7 +209,8 @@ void Comparison::resetAndMatch(const Project &aProject, ColorMix::Mode aMode)
 /** The button reuses the current edits instead of resetting the plate. */
 void Comparison::autoMatch(const Project &aProject, const Palette &aSource, ColorMix::Mode aMode)
 {
-   const ColorMix::Plan tPlan = ColorMix::match(aProject, aSource, mRack, mMixes, mEdits, aMode);
+   const ColorMix::Plan tPlan =
+       ColorMix::match(aProject, aSource, matchingRack(mRack, mProfiles), mMixes, mEdits, aMode);
    if (tPlan.mMixes == mMixes && tPlan.mEdits == mEdits && tPlan.mMap == mMap)
    {
       return;

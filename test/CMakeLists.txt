@@ -30,7 +30,7 @@ set_tests_properties(WindowControls PROPERTIES TIMEOUT 90 ENVIRONMENT
 
 add_executable(UnitTests UnitTests.cpp)
 target_link_libraries(UnitTests PRIVATE Mapper)
-foreach(case IN ITEMS PaintLeaves InvalidPaint PlateNames PhysicalTools VirtualTools ModelValues)
+foreach(case IN ITEMS FilamentCatalog PaintLeaves InvalidPaint PlateNames PhysicalTools VirtualTools ModelValues)
   add_test(NAME Unit.${case} COMMAND UnitTests ${case})
   set_tests_properties(Unit.${case} PROPERTIES LABELS "unit")
 endforeach()

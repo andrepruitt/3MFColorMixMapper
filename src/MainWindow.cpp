@@ -413,6 +413,11 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tLoaded->setObjectName("title");
    tRackHeading->addWidget(tLoaded);
    tRackHeading->addStretch();
+   QPushButton *tDetails = new QPushButton("Filaments…");
+   tDetails->setToolTip("Edit spool profiles and search or update filament databases");
+   tDetails->setObjectName("match");
+   connect(tDetails, &QPushButton::clicked, this, &MainWindow::editFilaments);
+   tRackHeading->addWidget(tDetails);
    mMixButton->setObjectName("mix");
    tRackHeading->addWidget(mMixButton);
    QPushButton *tEditRack = Studio::action(tRackHeading, Studio::Edit, "Edit loaded filament colors");
