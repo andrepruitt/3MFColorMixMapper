@@ -18,6 +18,7 @@ namespace ColorMapper
 class MixDialog : public QDialog
 {
    Palette mRack;
+   OpticalWeights mOpticalWeights;
    QJsonArray mRecipes;
    QComboBox *mList, *mMode;
    QComboBox *mTools[3];
@@ -59,7 +60,8 @@ public:
     * @param aRack Physical slot colors.
     * @param aRecipes Initial blend definitions.
     */
-   MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes);
+   MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes,
+             const OpticalWeights &aWeights = OpticalWeights(), double aHeight = 0);
 
    /**
     * @return Staged virtual colors in printer order.

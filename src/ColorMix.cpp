@@ -13,7 +13,7 @@ namespace ColorMix
 {
 namespace Mixer = prusa_fdm_mixer;
 
-QColor preview(const QJsonObject &aMix, const Palette &aRack)
+QColor preview(const QJsonObject &aMix, const Palette &aRack, const OpticalWeights &aWeights)
 {
    const QJsonArray tParts = aMix.value("components").toArray();
    std::vector<Mixer::Part> tInput;
@@ -34,6 +34,10 @@ QColor preview(const QJsonObject &aMix, const Palette &aRack)
          const double tRight =
              tI + 1 < tParts.size() ? (tAt + tParts.at(tI + 1).toObject().value("position").toDouble()) / 2 : 1;
          tWeight = tRight - tLeft;
+      }
+      if (!gradient(aMix))
+      {
+         tWeight *= aWeights.value(tPart.value("extruder").toInt(), 1.0);
       }
       tInput.push_back({tColor.name().toStdString(), tWeight});
       tTotal += tWeight;
@@ -70,20 +74,20 @@ struct Candidate
    }
 };
 
-QVector<Candidate> candidates(const Palette &aRack)
+QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeights)
 {
-   QSet<QRgb> tSeen;
+   QMap<QRgb, QList<double>> tSeen;
    QVector<int> tIds;
    QVector<std::string> tHex(aRack.size() + 1);
    for (int tI = 1; tI <= aRack.size(); ++tI)
    {
       const QColor tColor = aRack.value(tI);
-      if (!tColor.isValid() || tSeen.contains(tColor.rgb()))
+      if (!tColor.isValid() || tSeen[tColor.rgb()].contains(aWeights.value(tI, 1.0)))
       {
          continue;
       }
       tIds.append(tI);
-      tSeen.insert(tColor.rgb());
+      tSeen[tColor.rgb()].append(aWeights.value(tI, 1.0));
       tHex[tI] = tColor.name().toStdString();
    }
    QVector<Candidate> tOptions;
@@ -95,7 +99,10 @@ QVector<Candidate> candidates(const Palette &aRack)
          {
             for (int tA = 1; tA < 20; ++tA)
             {
-               const Mixer::RGB tRgb = Mixer::mix_rgb({{tHex[tI], tA / 20.0}, {tHex[tJ], (20 - tA) / 20.0}});
+               const double tFirst = tA * aWeights.value(tI, 1.0);
+               const double tSecond = (20 - tA) * aWeights.value(tJ, 1.0);
+               const double tSum = tFirst + tSecond;
+               const Mixer::RGB tRgb = Mixer::mix_rgb({{tHex[tI], tFirst / tSum}, {tHex[tJ], tSecond / tSum}});
                tOptions.append(Candidate{Mixer::rgb_to_lab(tRgb), tI, tJ, 0, tA, 20 - tA});
             }
          }
@@ -117,8 +124,12 @@ QVector<Candidate> candidates(const Palette &aRack)
                   {
                      for (int tB = tStep; tA + tB < 20; tB += tStep)
                      {
+                        const double tFirst = tA * aWeights.value(tI, 1.0);
+                        const double tSecond = tB * aWeights.value(tJ, 1.0);
+                        const double tThird = (20 - tA - tB) * aWeights.value(tK, 1.0);
+                        const double tSum = tFirst + tSecond + tThird;
                         const Mixer::RGB tRgb = Mixer::mix_rgb(
-                            {{tHex[tI], tA / 20.0}, {tHex[tJ], tB / 20.0}, {tHex[tK], (20 - tA - tB) / 20.0}});
+                            {{tHex[tI], tFirst / tSum}, {tHex[tJ], tSecond / tSum}, {tHex[tK], tThird / tSum}});
                         tOptions.append(Candidate{Mixer::rgb_to_lab(tRgb), tI, tJ, tK, tA, tB});
                      }
                   }
@@ -142,10 +153,10 @@ class BlendSearch
    bool mTSearched = false;
 
 public:
-   double improve(QJsonObject &aTMix, const Mixer::LAB &aTLab, const Palette &aRack)
+   double improve(QJsonObject &aTMix, const Mixer::LAB &aTLab, const Palette &aRack, const OpticalWeights &aWeights)
    {
 
-      const QColor tPrior = preview(aTMix, aRack);
+      const QColor tPrior = preview(aTMix, aRack, aWeights);
       double tBest = tPrior.isValid() ? Mixer::delta_e_2000(aTLab, lab(tPrior)) : std::numeric_limits<double>::max();
       if (tBest < 0.00001)
       {
@@ -153,7 +164,7 @@ public:
       }
       if (!mTSearched)
       {
-         mTOptions = candidates(aRack);
+         mTOptions = candidates(aRack, aWeights);
          mTSearched = true;
       }
       const Candidate *tWinner = nullptr;
@@ -169,14 +180,15 @@ public:
       if (tWinner)
       {
          aTMix["components"] = tWinner->components();
-         aTMix["color"] = preview(aTMix, aRack).name();
+         aTMix["color"] = preview(aTMix, aRack, aWeights).name();
       }
       return tBest;
    }
 };
 } // namespace
 
-QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent)
+QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
+               const OpticalWeights &aWeights)
 {
    if (aProject.mMixes.isEmpty() || aRack.size() < 2 || aCurrent.size() + aRack.size() > Project::MaxDestinations)
    {
@@ -199,14 +211,14 @@ QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &a
       {
          continue;
       }
-      tSearch.improve(tMix, lab(tGoal), aRack);
+      tSearch.improve(tMix, lab(tGoal), aRack, aWeights);
       tResult[tI] = tMix;
    }
    return tResult;
 }
 
 Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
-           const PartEdits &aEdits, Mode aMode)
+           const PartEdits &aEdits, Mode aMode, const OpticalWeights &aWeights)
 {
    Plan tPlan;
    BlendSearch tSearch;
@@ -306,22 +318,22 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       const int tOriginal = indexOf(aProject.mMixes, tId);
       QJsonObject tMix = tOriginal >= 0 ? aProject.mMixes.at(tOriginal).toObject()
                                         : QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
-      if (!valid(QJsonArray{tMix}, tCount) || !preview(tMix, aRack).isValid())
+      if (!valid(QJsonArray{tMix}, tCount) || !preview(tMix, aRack, aWeights).isValid())
       {
          tMix = QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
       }
-      const double tBlendError =
-          gradient(tMix) ? Mixer::delta_e_2000(tLab, lab(preview(tMix, aRack))) : tSearch.improve(tMix, tLab, aRack);
+      const double tBlendError = gradient(tMix) ? Mixer::delta_e_2000(tLab, lab(preview(tMix, aRack, aWeights)))
+                                                : tSearch.improve(tMix, tLab, aRack, aWeights);
       int tBestSlot = 0;
       double tBest = aMode == Mode::All ? std::numeric_limits<double>::max() : tError;
       for (int tI = 0; tI < tPlan.mMixes.size(); ++tI)
       {
          const QJsonObject tExisting = tPlan.mMixes.at(tI).toObject();
-         if (!preview(tExisting, aRack).isValid() || (gradient(tExisting) && tExisting != tMix))
+         if (!preview(tExisting, aRack, aWeights).isValid() || (gradient(tExisting) && tExisting != tMix))
          {
             continue;
          }
-         const double tDistance = Mixer::delta_e_2000(tLab, lab(preview(tExisting, aRack)));
+         const double tDistance = Mixer::delta_e_2000(tLab, lab(preview(tExisting, aRack, aWeights)));
          if (tDistance + 1e-8 < tBest)
          {
             tBest = tDistance;
@@ -427,17 +439,17 @@ bool valid(const QJsonArray &aMixes, int aCount)
    return true;
 }
 
-Palette destinations(Palette aRack, const QJsonArray &aMixes)
+Palette destinations(Palette aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights)
 {
    for (const QJsonValue &tValue : aMixes)
    {
-      const QColor tColor = preview(tValue.toObject(), aRack);
+      const QColor tColor = preview(tValue.toObject(), aRack, aWeights);
       aRack.insert(aRack.size() + 1, tColor);
    }
    return aRack;
 }
 
-QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes)
+QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights)
 {
    QJsonArray tPhysical, tVirtual;
    for (int tI = 1; tI <= aRack.size(); ++tI)
@@ -448,7 +460,7 @@ QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes)
    {
       QJsonObject tMix = tValue.toObject();
       tMix["id"] = int(aRack.size() + tVirtual.size() + 1);
-      QString tColor = preview(tMix, aRack).name().toUpper();
+      QString tColor = preview(tMix, aRack, aWeights).name().toUpper();
       if (gradient(tMix))
       {
          tColor = "g";
@@ -499,7 +511,7 @@ void decode(Project &aProject, const QByteArray &aBytes)
          throw std::runtime_error("Invalid or duplicate ColorMix virtual tool ID.");
       }
       QColor tColor(tMix.value("color").toString());
-      aProject.mColors[tId] = tColor.isValid() ? tColor : preview(tMix, tRack);
+      aProject.mColors[tId] = tColor.isValid() ? tColor : preview(tMix, tRack, aProject.mOptics.weights(tRack));
       for (const QJsonValue &tPart : tMix.value("components").toArray())
       {
          aProject.mMixInputs.insert(tPart.toObject().value("extruder").toInt());

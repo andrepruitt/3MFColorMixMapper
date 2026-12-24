@@ -237,6 +237,7 @@ void MainWindow::finishOperation()
       mProgress->repaint();
       mStatusLabel->repaint();
       mProject = std::move(tLoaded);
+      mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
       refreshPrinterTarget();
       populatePlateMenu();
       if (mOpenedFromDialog)
@@ -247,7 +248,8 @@ void MainWindow::finishOperation()
       mInputPathEdit->setText(QFileInfo(mProject.mPath).fileName());
       mInputPathEdit->setToolTip(mProject.mPath);
       const QJsonArray tRecipes =
-          mSwitchingPlate ? tDraft.mMixes : ColorMix::fit(mProject, mProject.mColors, rack(), mProject.mMixes);
+          mSwitchingPlate ? tDraft.mMixes
+                          : ColorMix::fit(mProject, mProject.mColors, rack(), mProject.mMixes, mComparison->optics());
       mComparison->initializeMixes(ColorMix::valid(tRecipes, mToolCount) ? tRecipes : QJsonArray());
       setVisibleSourceTools(mProject.mUsed);
       refreshTargetDropdowns(true);

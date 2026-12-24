@@ -192,6 +192,11 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    QMenu *tOptions = new QMenu(tMore);
    tMore->setMenu(tOptions);
    tHeading->addWidget(tMore);
+   mOpticalMode = tOptions->addAction("Use filament optics (experimental)");
+   mOpticalMode->setCheckable(true);
+   mOpticalMode->setChecked(true);
+   connect(mOpticalMode, &QAction::toggled, this, &MainWindow::changeOptics);
+   tOptions->addSeparator();
    mFileColors = tOptions->addAction("File colors…");
    mAuthorColors = tOptions->addAction("Use author colors");
    tOptions->addSeparator();
@@ -674,6 +679,7 @@ void MainWindow::processFile()
    mOutput = tName;
    startOperation(tName, true);
    mProject.mOutputTarget = tTarget;
+   mProject.mOutputWeights = mComparison->optics();
    mWorker.begin(tName, mProject, tMap, rack(), mComparison->edits(), -1, mComparison->mixes());
 }
 } // namespace ColorMapper

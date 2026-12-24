@@ -193,6 +193,9 @@ private:
    void updatePrompt();
    /** Edit the current printer’s loaded spools as a single undoable change. */
    void editFilaments();
+   QAction *mOpticalMode = nullptr;
+   /** Refresh swatches and both views without remapping manual assignments. */
+   void changeOptics();
 
    QAction *mAuthorColors = nullptr;
    QAction *mFileColors = nullptr;

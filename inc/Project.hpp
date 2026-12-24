@@ -9,6 +9,7 @@
 #include <QColor>
 #include <QMap>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -17,6 +18,19 @@ namespace ColorMapper
 {
 using Palette = QMap<int, QColor>;
 using Mapping = QMap<int, int>;
+using OpticalWeights = QMap<int, double>;
+
+/** Nominal project height and optional per-filament optical hints. */
+struct FilamentOptics
+{
+   double mHeight = 0;
+   Palette mColors;
+   QMap<int, double> mOpacity, mDistance;
+   /** Read one optional INI setting, preserving empty slot positions. */
+   void read(const QString &aKey, const QString &aValue);
+   /** Estimate relative contributions of the active physical spools. */
+   OpticalWeights weights(const Palette &aRack, const QJsonObject &aDetails = QJsonObject()) const;
+};
 
 /** One-based PrusaSlicer tool numbers. Unknown colors are invalid QColors.
  * Public operations throw std::runtime_error on invalid input or I/O errors. */
@@ -39,6 +53,8 @@ struct Project
    bool mVertexColors = false;
    QSet<int> mUsed;
    Scene mScene;
+   FilamentOptics mOptics;
+   OpticalWeights mOutputWeights;
    Palette mColors; // Resolved author colors, including unused entries and virtual tools.
    Palette mExtruderColors, mFilamentColors;
    Palette mSuggestedColors; // Editable starting values, never reported as file colors.

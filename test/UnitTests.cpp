@@ -135,6 +135,41 @@ void filamentCatalog()
           "Malformed profile");
 }
 
+/** Check the optical estimate against a known discrete recipe and preserve true ratios. */
+void opticalMix()
+{
+   const Palette tRack{{1, QColor("#ff0000")}, {2, QColor("#0000ff")}};
+   FilamentOptics tInput;
+   tInput.mColors = tRack;
+   tInput.read("layer_height", "0.1");
+   tInput.read("filament_opacity", "opaque;transparent");
+   tInput.read("filament_td", "0.2;8");
+   const OpticalWeights tWeights = tInput.weights(tRack);
+   verify(tWeights.value(1) > 1 && tWeights.value(2) < 1, "Relative optical contributions");
+   const QJsonArray tParts{QJsonObject{{"extruder", 1}, {"ratio", .5}}, QJsonObject{{"extruder", 2}, {"ratio", .5}}};
+   const QJsonObject tRecipe{{"kind", "fullspectrum"}, {"components", tParts}};
+   const QColor tBase = ColorMix::preview(tRecipe, tRack);
+   const QColor tAdjusted = ColorMix::preview(tRecipe, tRack, tWeights);
+   verify(tBase != tAdjusted && tAdjusted.red() > tBase.red(), "Opaque red should contribute more");
+   tInput.read("layer_height", "0.30");
+   verify(ColorMix::preview(tRecipe, tRack, tInput.weights(tRack)) != tAdjusted, "Layer sensitivity");
+   verify(tInput.weights(Palette{{1, Qt::green}}).isEmpty(), "Unrelated source metadata used");
+   const QJsonObject tSlot{{"optics", "Transparent"}, {"td", 9}};
+   verify(tInput.weights(tRack, {{"1", tSlot}}).value(1) < 1, "Loaded spool precedence");
+   verify(FilamentOptics().weights(tRack).isEmpty(), "Missing optical metadata");
+   const QJsonObject tSaved =
+       ColorMix::encode(tRack, {tRecipe}, tWeights).value("virtual_extruders").toArray().at(0).toObject();
+   verify(tSaved.value("components") == tParts && QColor(tSaved.value("color").toString()) == tAdjusted,
+          "Recipe or exported estimate changed");
+   const Palette tSource{{1, tBase}};
+   const ColorMix::Plan tPlan = ColorMix::match(Project(), tSource, tRack, {}, {}, ColorMix::Mode::All, tWeights);
+   const QJsonObject tWinner = tPlan.mMixes.at(0).toObject();
+   verify(tWinner.value("components") != tParts && ColorMix::preview(tWinner, tRack, tWeights) != tAdjusted,
+          "Optical matching ignored");
+   verify(ColorMix::destinations(tRack, tPlan.mMixes, tWeights).value(3) == ColorMix::preview(tWinner, tRack, tWeights),
+          "Displayed colors disagree");
+}
+
 /** Verify physical matching for exact, reordered, and many-to-one source palettes. */
 void physicalTools()
 {
@@ -202,10 +237,10 @@ void modelValues()
 int main(int aCount, char *aArguments[])
 {
    const QMap<QString, void (*)()> tTests{
-       {"FilamentCatalog", ColorMapper::filamentCatalog}, {"PaintLeaves", ColorMapper::paintLeaves},
-       {"InvalidPaint", ColorMapper::invalidPaint},       {"PlateNames", ColorMapper::plateNames},
-       {"PhysicalTools", ColorMapper::physicalTools},     {"VirtualTools", ColorMapper::virtualTools},
-       {"ModelValues", ColorMapper::modelValues}};
+       {"OpticalMix", ColorMapper::opticalMix},     {"FilamentCatalog", ColorMapper::filamentCatalog},
+       {"PaintLeaves", ColorMapper::paintLeaves},   {"InvalidPaint", ColorMapper::invalidPaint},
+       {"PlateNames", ColorMapper::plateNames},     {"PhysicalTools", ColorMapper::physicalTools},
+       {"VirtualTools", ColorMapper::virtualTools}, {"ModelValues", ColorMapper::modelValues}};
    const QString tCase = aCount == 2 ? QString::fromUtf8(aArguments[1]) : QString();
    int tResult = 1;
    try

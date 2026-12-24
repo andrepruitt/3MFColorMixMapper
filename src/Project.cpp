@@ -365,6 +365,7 @@ QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *a
       QRegularExpressionMatch tMatch = tPattern.match(tLine);
       QString tKey = tMatch.captured(2);
       QString tValue = tMatch.captured(3).trimmed();
+      aProject.mOptics.read(tKey, tValue);
       if (tKey == "printer_settings_id")
       {
          aProject.mPrinterId = tValue;
@@ -457,7 +458,8 @@ void verifyPrinter(const Project &aSaved, const QString &aTarget)
 /** Keep replacement buffers alive until libzip has finished writing the copy. */
 Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palette *aRack = nullptr,
                 bool aPreview = false, const PartEdits &aEdits = PartEdits(), LoadProgress *aProgress = nullptr,
-                int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString())
+                int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
+                const OpticalWeights &aWeights = OpticalWeights())
 {
    const QString tMixPath = "Metadata/Prusa_Slicer_full_spectrum.json";
    QByteArray tRecipes;
@@ -670,6 +672,8 @@ Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palet
    {
       tProject.mColors.insert(tIt.key(), tIt.value());
    }
+   tProject.mOptics = tSettings.mOptics;
+   tProject.mOptics.mColors = tProject.mColors;
    if (!aMap && tNames.contains(tMixPath.toLower()))
    {
       ColorMix::decode(tProject, tRecipes);
@@ -679,7 +683,7 @@ Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palet
       QMap<QString, QByteArray> tNew;
       if (!aMixes.isEmpty())
       {
-         tNew[tMixPath] = QJsonDocument(ColorMix::encode(*aRack, aMixes)).toJson(QJsonDocument::Compact);
+         tNew[tMixPath] = QJsonDocument(ColorMix::encode(*aRack, aMixes, aWeights)).toJson(QJsonDocument::Compact);
       }
       if (!tNames.contains("metadata/slic3r_pe.config"))
       {
@@ -830,15 +834,17 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
       ProgressRange tPaint(&tMapping, 0, 80);
       const QByteArray tModel = model(mConvertedModel, tValidation, &aMap, aEdits, &tPaint);
       const QByteArray tParts = assignments(mConvertedParts, tValidation, &aMap);
-      StudioImport::write(tCopy, tModel, tParts, aRack, &tMapping, aMixes, mOutputTarget);
+      StudioImport::write(tCopy, tModel, tParts, aRack, &tMapping, aMixes, mOutputTarget, mOutputWeights);
    }
    else
    {
-      process(tCopy, &aMap, &aRack, false, aEdits, aProgress ? &tMapping : nullptr, 0, aMixes, mOutputTarget);
+      process(tCopy, &aMap, &aRack, false, aEdits, aProgress ? &tMapping : nullptr, 0, aMixes, mOutputTarget,
+              mOutputWeights);
    }
    ProgressRange tVerification(aProgress, 70, 93, QStringLiteral("Verifying mapped tools and parts"));
    tVerification.report(0);
-   const QJsonArray tExpectedMixes = ColorMix::encode(aRack, aMixes).value("virtual_extruders").toArray();
+   const QJsonArray tExpectedMixes =
+       ColorMix::encode(aRack, aMixes, mOutputWeights).value("virtual_extruders").toArray();
    if (aEdits.isEmpty() && !needsConversion())
    {
       const Project tResult = process(tCopy, nullptr, nullptr, false, PartEdits(), &tVerification);

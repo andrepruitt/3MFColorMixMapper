@@ -4,6 +4,7 @@
 #include "MainWindow.hpp"
 #include "Filament.hpp"
 #include <QDesktopServices>
+#include <QPlainTextEdit>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -28,7 +29,9 @@ class FilamentDialog final : public QDialog
    QLabel *mStatus = new QLabel;
    QLabel *mOrigin = new QLabel;
    QPushButton *mUpdate = new QPushButton("Check for updates");
-   QPushButton *mImport = new QPushButton("Open JSON…");
+   QPushButton *mImport = new QPushButton("Import JSON…");
+   QPushButton *mView = new QPushButton("Open JSON");
+   QByteArray mSnapshot;
    QPushButton *mColor = new QPushButton;
    QDoubleSpinBox *mTd = new QDoubleSpinBox;
    QCheckBox *mEligible = new QCheckBox("Include in Auto-match");
@@ -61,12 +64,17 @@ class FilamentDialog final : public QDialog
    void load()
    {
       mCatalog = Filament::Catalog();
+      mView->setEnabled(false);
+      mSnapshot.clear();
       mStatus->setText("Check for updates to download this catalog, or open a local JSON file.");
       if (QFile::exists(path()))
       {
          try
          {
-            mCatalog = Filament::Catalog::parse(Filament::Catalog::read(path()), source());
+            const QByteArray tData = Filament::Catalog::read(path());
+            mCatalog = Filament::Catalog::parse(tData, source());
+            mSnapshot = tData;
+            mView->setEnabled(true);
             mStatus->setText(QString("%1 filaments  ·  %2 UTC")
                                  .arg(mCatalog.mRows.size())
                                  .arg(mCatalog.mDate.toUTC().toString("yyyy-MM-dd hh:mm")));
@@ -118,6 +126,29 @@ class FilamentDialog final : public QDialog
       load();
       mStatus->setText((tNew ? "Installed  ·  " : "Already current  ·  ") + mStatus->text());
    }
+   /** Inspect precisely the bytes used by the current local catalog. */
+   void viewJson()
+   {
+      QDialog tViewer(this);
+      tViewer.setWindowTitle(mSource->currentText() + " — local JSON (read only)");
+      tViewer.resize(840, 620);
+      QVBoxLayout tLayout(&tViewer);
+      QLabel tPath(path());
+      tPath.setTextFormat(Qt::PlainText);
+      tPath.setTextInteractionFlags(Qt::TextSelectableByMouse);
+      tPath.setWordWrap(true);
+      tLayout.addWidget(&tPath);
+      QPlainTextEdit tText;
+      tText.setReadOnly(true);
+      tText.setLineWrapMode(QPlainTextEdit::NoWrap);
+      tText.setStyleSheet("background:#17181b;color:white;");
+      tText.setPlainText(QString::fromUtf8(mSnapshot));
+      tLayout.addWidget(&tText);
+      QDialogButtonBox tClose(QDialogButtonBox::Close);
+      connect(&tClose, &QDialogButtonBox::rejected, &tViewer, &QDialog::reject);
+      tLayout.addWidget(&tClose);
+      tViewer.exec();
+   }
    /** Allow manual installation when the network is unavailable. */
    void importFile()
    {
@@ -156,7 +187,7 @@ class FilamentDialog final : public QDialog
       if (mReply->error() != QNetworkReply::NoError ||
           mReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200)
       {
-         mStatus->setText("Download failed. " + mReply->errorString() + " Try Source website and Open JSON.");
+         mStatus->setText("Download failed. " + mReply->errorString() + " Try Source website and Import JSON.");
       }
       else
       {
@@ -394,7 +425,13 @@ class FilamentDialog final : public QDialog
       QPushButton *tWebsite = new QPushButton("Source website");
       tActions->addWidget(mUpdate);
       tActions->addWidget(tWebsite);
-      tActions->addWidget(mImport);
+      QHBoxLayout *tFiles = new QHBoxLayout;
+      tColumn->addLayout(tFiles);
+      tFiles->addWidget(mView);
+      tFiles->addWidget(mImport);
+      mView->setObjectName("openCatalogJson");
+      mView->setToolTip("View the installed catalog. Check for updates or import a file first.");
+      connect(mView, &QPushButton::clicked, this, &FilamentDialog::viewJson);
       mStatus->setWordWrap(true);
       mStatus->setTextFormat(Qt::PlainText);
       tColumn->addWidget(mStatus);
@@ -443,8 +480,8 @@ public:
       }
       connect(mTools, &QListWidget::currentRowChanged, this, &FilamentDialog::select);
       mTools->setCurrentRow(0);
-      QLabel *tHint = new QLabel("Auto-match uses enabled spool colors. Material, finish and transmission distance are "
-                                 "reference details only.");
+      QLabel *tHint =
+          new QLabel("Experimental ColorMix uses opacity and transmission distance. Toggle it in Color mapping → •••.");
       tHint->setWordWrap(true);
       tLayout->addWidget(tHint);
       QDialogButtonBox *tButtons = new QDialogButtonBox(QDialogButtonBox::Apply | QDialogButtonBox::Cancel);

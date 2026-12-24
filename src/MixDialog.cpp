@@ -110,7 +110,7 @@ void MixDialog::refresh()
    mList->setToolTip(QString());
    if (tIndex >= 0)
    {
-      const QColor tColor = ColorMix::preview(tMix, mRack);
+      const QColor tColor = ColorMix::preview(tMix, mRack, mOpticalWeights);
       const QIcon tIcon = Studio::sphere(tColor);
       mSample->setPixmap(tIcon.pixmap(64, 64));
       const QString tTip = Studio::mixTip(tMix, mRack, tIndex + 1, mRack.size() + tIndex + 1, tColor);
@@ -131,8 +131,9 @@ void MixDialog::refresh()
                     : "Weights are relative. For example, 2 and 1 give 66.7% and 33.3%.");
 }
 
-MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes)
-    : QDialog(aParent), mRack(aRack), mRecipes(aRecipes)
+MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes, const OpticalWeights &aWeights,
+                     double aHeight)
+    : QDialog(aParent), mRack(aRack), mOpticalWeights(aWeights), mRecipes(aRecipes)
 {
    setWindowTitle("Prusa ColorMix");
    setMinimumWidth(520);
@@ -194,6 +195,12 @@ MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &a
    tGrid->addWidget(mMessage, 7, 0, 1, 4);
    QLabel *tHint = new QLabel("Preview colors are estimates. Gradients show one average color. "
                               "Recipes are saved with this plate in the mapped 3MF.");
+   const QString tHeight = aHeight > 0 ? QString("%1 mm from project").arg(aHeight) : "0.15 mm assumed";
+   tHint->setText(
+       (mOpticalWeights.isEmpty()
+            ? QString("Standard Prusa estimate. ")
+            : QString("Experimental optics · %1 · %2 spools with data. ").arg(tHeight).arg(mOpticalWeights.size())) +
+       tHint->text());
    tHint->setWordWrap(true);
    tHint->setStyleSheet("color:#adb6c2");
    tGrid->addWidget(tHint, 8, 0, 1, 4);
@@ -211,7 +218,7 @@ MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &a
    for (int tI = 0; tI < mRecipes.size(); ++tI)
    {
       const QJsonObject tMix = mRecipes.at(tI).toObject();
-      const QColor tColor = ColorMix::preview(tMix, mRack);
+      const QColor tColor = ColorMix::preview(tMix, mRack, mOpticalWeights);
       mList->addItem(Studio::sphere(tColor), QString("V%1   ·   T%2").arg(tI + 1).arg(mRack.size() + tI + 1));
       mList->setItemData(tI, Studio::mixTip(tMix, mRack, tI + 1, mRack.size() + tI + 1, tColor), Qt::ToolTipRole);
    }

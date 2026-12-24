@@ -46,7 +46,7 @@ Choose **Filaments…** beside **Loaded filament** on the Printer or Map colors 
 
 ![Filament editor with Prusament PLA ColorMix Cyan on tool 2 and the OpenPrintTag catalog on the right](docs/screenshots/filaments.png)
 
-Clear **Include in Auto-match** to reserve a tool for manual assignments. The physical color and this switch affect Auto-match. Other fields, including transmission distance, document the loaded spool. The profile stores a copy of each selection and travels with your profile export. See [catalog updates and offline use](docs/UserGuide.md#filament-catalogs-and-offline-use).
+Clear **Include in Auto-match** to reserve a tool for manual assignments. Spool colors, opacity and transmission distance can affect virtual matches. **Open JSON** displays the currently loaded catalog inside the app. Use **Import JSON…** to install a downloaded catalog. The profile stores a copy of each selection and travels with your profile export. See [catalog updates and offline use](docs/UserGuide.md#filament-catalogs-and-offline-use).
 
 ### Choose the printer and nozzle for export
 
@@ -157,7 +157,11 @@ For a first test, use the actual loaded spool colors, try a 1:1 mix at a layer h
 
 The bundled [Prusa FDM Mixer](third_party/prusa_fdm_mixer/prusa_fdm_mixer.hpp) takes **two inputs per component** — an sRGB color (`#RRGGBB`) and its share of the mix. The mapper normalizes the weights to total 100%. The mixer estimates the apparent color using a model calibrated on printed samples. Auto-match compares candidate colors with the requested source using CIEDE2000, a measure of perceptual color difference. Smaller differences indicate closer predicted matches.
 
-The current predictor has no input for material type, brand, translucency, transmission distance, layer height or surface angle. Identical color codes and ratios give identical predictions for PLA ColorMix and PLA CMYK. A saved project can contain print settings that the color predictor never uses. Verify the layer pattern in PrusaSlicer and use a printed sample to judge the result.
+**Color mapping → ••• → Use filament optics (experimental)** is enabled at startup. For layer blends, the mapper estimates the relative visibility of each filament from opacity, transmission distance and nominal project layer height. It adjusts the shares passed to the predictor. The saved recipe still contains the requested physical ratios. Auto-match can select different ratios when the predicted color changes.
+
+Open **ColorMix** to check which estimate is active. To compare with the standard Prusa estimate, turn off filament optics. Toggling updates the display and leaves assignments intact. Run **Auto-match** again to search with the selected model. See [data sources and limitations](docs/UserGuide.md#experimental-filament-optics).
+
+This correction is a heuristic. It has not been calibrated against printed samples. Check a small test print under the intended lighting before relying on it.
 
 **Further reading** · [Saving a PrusaSlicer project](https://help.prusa3d.com/article/saving-projects-as-3mf_1773) · [Prusa’s ColorMix and CMYK print comparisons](https://blog.prusa3d.com/prusament-pla-colormix-print-45-color-shades-using-just-five-filament-spools-and-more_137835/) · [Prusa FDM Mixer model and calibration](https://github.com/prusa3d/prusa-fdm-mixer)
 
@@ -257,7 +261,7 @@ Find the **tar.gz** archive in `build-linux/dist/`. Extract it and use the top-l
 
 ### Testing and troubleshooting
 
-The commands above run seven unit cases and three integration tests. To include the native GPU test, run CTest without the label filter. For example, on macOS run the following command.
+The commands above run eight unit cases and three integration tests. To include the native GPU test, run CTest without the label filter. For example, on macOS run the following command.
 
 ```bash
 ctest --test-dir build-mac -C Release --output-on-failure

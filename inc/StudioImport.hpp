@@ -33,7 +33,8 @@ bool read(zip_t *aZip, Project &aProject, LoadProgress *aProgress, int aPlate);
  * @param aTarget Export preset ID.
  */
 void write(const QString &aPath, const QByteArray &aModel, const QByteArray &aParts, const Palette &aRack,
-           LoadProgress *aProgress, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString());
+           LoadProgress *aProgress, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
+           const OpticalWeights &aWeights = OpticalWeights());
 } // namespace StudioImport
 } // namespace ColorMapper
 

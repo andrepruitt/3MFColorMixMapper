@@ -239,7 +239,7 @@ void MainWindow::refreshReview()
       return;
    }
    const Mapping &tMap = mComparison->mapping();
-   const Palette tColors = ColorMix::destinations(rack(), mComparison->mixes());
+   const Palette tColors = ColorMix::destinations(rack(), mComparison->mixes(), mComparison->optics());
    const QString tName = QFileInfo(mProject.suggestedName()).fileName();
    const PrinterProfiles &tProfiles = mComparison->profiles();
    mSummary->setText(QString("%1\n%2  ·  %3 slots  ·  %4 virtual")

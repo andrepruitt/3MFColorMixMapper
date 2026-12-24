@@ -145,7 +145,10 @@ void checkPrusaColors(const QString &aDir)
    for (int tI = 0; tI < 2; ++tI)
    {
       const QByteArray tConfig =
-          (tI ? tExtruders + tFilaments : tFilaments + tExtruders) + "; perimeter_extruder = 5\r\n";
+          (tI ? tExtruders + tFilaments : tFilaments + tExtruders) +
+          "; perimeter_extruder = 5\r\n"
+          "; layer_height = 0.10\r\n; first_layer_height = 0.30\r\n"
+          "; filament_opacity = opaque;;25%\r\n; filament_transmission_distance = 1.2;4.8;bad\r\n";
       zip_t *tZip = zip_open(tFile.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
       check(tZip, "palette fixture");
       add(tZip, "3D/3dmodel.model", tMesh);
@@ -153,6 +156,10 @@ void checkPrusaColors(const QString &aDir)
       add(tZip, "Metadata/Slic3r_PE.config", tConfig);
       check(zip_close(tZip) == 0, "palette fixture close");
       const Project tProject = Project::load(tFile);
+      check(tProject.mOptics.mHeight == .1 && tProject.mOptics.mOpacity.value(1) == 1 &&
+                !tProject.mOptics.mOpacity.contains(2) && tProject.mOptics.mOpacity.value(3) == .25 &&
+                tProject.mOptics.mDistance.value(2) == 4.8 && !tProject.mOptics.mDistance.contains(3),
+            "Project optical settings");
       check(tProject.mExtruderColors.value(1) == QColor("#FF8000") &&
                 tProject.mFilamentColors.value(1) == QColor("#111111"),
             "preserve both file palettes");

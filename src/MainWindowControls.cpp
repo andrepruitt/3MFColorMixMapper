@@ -147,7 +147,7 @@ void MainWindow::savePrinterRack()
 
 void MainWindow::refreshTargetDropdowns(bool aResetToIdentity)
 {
-   const Palette tChoices = ColorMix::destinations(rack(), mComparison->mixes());
+   const Palette tChoices = ColorMix::destinations(rack(), mComparison->mixes(), mComparison->optics());
    refreshMixButtons(tChoices);
    Mapping tInitial;
    if (aResetToIdentity)
@@ -157,7 +157,7 @@ void MainWindow::refreshTargetDropdowns(bool aResetToIdentity)
       {
          tSources[tSource.mNumber] = tSource.mColor;
       }
-      tInitial = Comparison::initialMapping(mProject, tSources, rack(), mComparison->mixes());
+      tInitial = Comparison::initialMapping(mProject, tSources, rack(), mComparison->mixes(), mComparison->optics());
    }
    // Share the painted icons and color names between all the dropdowns.
    QList<QIcon> tIcons;

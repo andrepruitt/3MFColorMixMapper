@@ -105,7 +105,11 @@ public:
     * @return Opening assignments for this project and rack.
     */
    static Mapping initialMapping(const Project &aProject, const Palette &aSources, const Palette &aRack,
-                                 const QJsonArray &aMixes);
+                                 const QJsonArray &aMixes, const OpticalWeights &aWeights = OpticalWeights());
+   /** Recompute the active optical factors after profile, color or history changes. */
+   OpticalWeights optics() const;
+   /** Set the loaded plate's immutable optical inputs. */
+   void setOptics(const FilamentOptics &aInput, bool aEnabled = true);
    /**
     * @param aProject Project being processed.
     * @return Restore opening assignments and refresh the controls.
@@ -366,6 +370,8 @@ private:
    Scene mScene;
    PrinterProfiles mProfiles;
    Palette mSource, mRack;
+   FilamentOptics mOptics;
+   bool mUseOptics = true;
    QJsonArray mMixes;
    Mapping mMap;
    QVector3D mCenter, mExtent;

@@ -389,6 +389,17 @@ class Converter
          const QJsonDocument tJson = QJsonDocument::fromJson(entry(tSettings));
          Validation::require(tJson.isObject(), "Invalid project_settings.config JSON.");
          const QJsonObject tSettings = tJson.object();
+         for (const QString &tKey :
+              QStringList{"layer_height", "filament_opacity", "filament_transmission_distance", "filament_td"})
+         {
+            const QJsonValue tValue = tSettings.value(tKey);
+            QStringList tParts;
+            for (const QJsonValue &tPart : tValue.toArray())
+            {
+               tParts << tPart.toVariant().toString();
+            }
+            aProject.mOptics.read(tKey, tValue.isArray() ? tParts.join(';') : tValue.toVariant().toString());
+         }
          const QJsonArray tArea = tSettings.value("printable_area").toArray();
          bool tFirst = true;
          for (const QJsonValue &tPoint : tArea)
@@ -427,6 +438,7 @@ class Converter
             }
          }
       }
+      aProject.mOptics.mColors = aProject.mColors;
       if (!mEntries.contains(tParts))
       {
          return;

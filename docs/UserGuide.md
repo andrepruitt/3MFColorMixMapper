@@ -89,11 +89,24 @@ The app remembers the active profile locally across restarts. The pencil on a sp
 4. Type a few search terms in any order. The list shows up to 200 matches. Double-click a result or click **Use for selected tool** to replace the draft color and details for that slot. HueForge supplies transmission distances where available. Check any inferred product and opacity values before saving.
 5. Switch tools to continue editing. **Clear details and keep color** resets the optional fields and enables Auto-match for the slot. **Apply** saves the rack as one undoable edit. **Cancel** discards rack edits. Catalog downloads are independent of these edits.
 
-For a manual update, click **Source website** to open the selected JSON on GitHub. Download the raw file, then click **Open JSON…** with the same source selected. This also works when carrying the file to an offline computer. The app validates the source, format, count, unique identifiers, colors and transmission distances before replacing a local snapshot. Older or malformed files leave a working copy intact.
+**Open JSON** shows the exact installed snapshot in a read-only window with its local path. It is disabled until the selected catalog loads successfully.
+
+For a manual update, click **Source website** to open the selected JSON on GitHub. Download the raw file, then click **Import JSON…** with the same source selected. This also works when carrying the file to an offline computer. The app validates the source, format, count, unique identifiers, colors and transmission distances before replacing a local snapshot. Older or malformed files leave a working copy intact.
 
 Catalogs are stored in the application's local data folder. Searches run locally. The updater sends no profile or model data. A catalog refresh leaves saved tool details unchanged. To refresh one spool, select the updated entry again and apply it. Editing a swatch directly overrides the color while retaining the descriptive fields.
 
 **Include in Auto-match** controls new automatic assignments, including new blends and matching after a mode change. It does not remove existing assignments, manual recipes or part overrides. You can still use a reserved spool manually. Run Auto-match after editing and check the mapped model. The mixer continues to predict from color and ratio. Material descriptions do not enforce print compatibility or change slicer temperatures.
+
+### Experimental filament optics
+
+Choose **Color mapping → ••• → Use filament optics (experimental)** to switch estimates for this session. Open **ColorMix** to see the nominal height used when optical data is active. Toggling recomputes swatches without changing assignments. Run **Auto-match** to search for new recipes. Use Undo to restore the assignments.
+
+- The mapper reads `layer_height` in millimeters from PrusaSlicer settings or Bambu Studio / OrcaSlicer project JSON. It uses 0.15 mm when no valid value is available. It ignores first-layer and variable-height overrides. When converting projects, verify that the slicer uses the same height.
+- Enter **Opacity** and **Transmission distance** in **Filaments…** for the physical spools you loaded. If neither is available, the mapper can use optional `filament_opacity` and `filament_transmission_distance` (or `filament_td`) entries for the same tool number and RGB. These are optional hints, absent from many files. INI values follow tool order, separated by commas or semicolons. Studio JSON accepts arrays. Use fractional or percentage opacity and positive distances in millimeters.
+- Physical swatches, gradient previews and the actual layer shares in a fixed recipe stay unchanged. The same relative weights drive two- and three-spool candidate scoring, virtual previews and saved blend swatches. Explicit original virtual colors take priority over estimates.
+- With no optical data, the standard mixer is used. Equal optical factors cancel after normalization. Two filaments both labeled semi-translucent with no measured distances will therefore blend as before.
+
+**Model assumptions.** For nominal height *h* and transmission distance *d*, opacity contributes *opacity − 0.5* and distance contributes *0.5 − d / (d + 10h)*. The class values are 1 for opaque, 0.35 for semi-translucent and 0 for transparent. Average the available terms, multiply by *0.6 × 0.15 / (h + 0.15)* and add 1. Multiply each physical share by this factor and normalize before calling the Prusa mixer. Missing data gives a factor of 1. These constants are provisional. This model does not simulate individual toolpaths, surface angles or light transport through a printed wall.
 
 ### Transfer profiles between computers
 

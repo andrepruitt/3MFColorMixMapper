@@ -63,6 +63,22 @@ void Comparison::setScene(const Scene &aScene, const PartEdits &aEdits)
    }
    resetView();
 }
+OpticalWeights Comparison::optics() const
+{
+   if (!mUseOptics)
+   {
+      return OpticalWeights();
+   }
+   return mOptics.weights(mRack, mProfiles.mPrinters.isEmpty() ? QJsonObject()
+                                                               : mProfiles.mPrinters.at(mProfiles.mActive).mFilaments);
+}
+void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
+{
+   mUseOptics = aEnabled;
+   mOptics = aInput;
+   mColorsDirty = true;
+   update();
+}
 void Comparison::setColors(const Palette &aSource, const Palette &aRack, const Mapping &aMap)
 {
    mSource = aSource;
@@ -439,7 +455,7 @@ void Comparison::recolor()
          tPalette.append(mSource.value(tId));
       }
    }
-   const Palette tTargets = ColorMix::destinations(mRack, mMixes);
+   const Palette tTargets = ColorMix::destinations(mRack, mMixes, optics());
    FaceStyle *tStyles = mStyles.data();
    for (int tId : static_cast<const QVector<int> &>(mVisibleFaces))
    {

@@ -100,9 +100,9 @@ public:
 
 /** Use the same initial assignments when opening a plate and resetting it. */
 Mapping Comparison::initialMapping(const Project &aProject, const Palette &aSources, const Palette &aRack,
-                                   const QJsonArray &aMixes)
+                                   const QJsonArray &aMixes, const OpticalWeights &aWeights)
 {
-   const Palette tChoices = ColorMix::destinations(aRack, aMixes);
+   const Palette tChoices = ColorMix::destinations(aRack, aMixes, aWeights);
    Mapping tMap;
    if (aProject.needsConversion())
    {
@@ -158,12 +158,12 @@ bool Comparison::resetMapping(const Project &aProject)
 {
    const Palette tSources = openingColors(aProject);
    ColorMix::Plan tPlan;
-   tPlan.mMixes = ColorMix::fit(aProject, aProject.mColors, mRack, aProject.mMixes);
+   tPlan.mMixes = ColorMix::fit(aProject, aProject.mColors, mRack, aProject.mMixes, optics());
    if (!ColorMix::valid(tPlan.mMixes, mRack.size()))
    {
       tPlan.mMixes = QJsonArray();
    }
-   tPlan.mMap = initialMapping(aProject, tSources, mRack, tPlan.mMixes);
+   tPlan.mMap = initialMapping(aProject, tSources, mRack, tPlan.mMixes, optics());
    if (tSources == mSource && tPlan.mMap == mMap && tPlan.mMixes == mMixes && mEdits.isEmpty())
    {
       return false;
@@ -198,7 +198,8 @@ static Palette matchingRack(const Palette &aColors, const PrinterProfiles &aProf
 void Comparison::resetAndMatch(const Project &aProject, ColorMix::Mode aMode)
 {
    const Palette tSources = openingColors(aProject);
-   const ColorMix::Plan tPlan = ColorMix::match(aProject, tSources, matchingRack(mRack, mProfiles), {}, {}, aMode);
+   const ColorMix::Plan tPlan =
+       ColorMix::match(aProject, tSources, matchingRack(mRack, mProfiles), {}, {}, aMode, optics());
    ConfigurationCommand *tCommand = new ConfigurationCommand(*this, tSources, mRack, mProfiles, tPlan.mMixes);
    tCommand->setMode(aMode);
    tCommand->setPlan(tPlan);
@@ -210,7 +211,7 @@ void Comparison::resetAndMatch(const Project &aProject, ColorMix::Mode aMode)
 void Comparison::autoMatch(const Project &aProject, const Palette &aSource, ColorMix::Mode aMode)
 {
    const ColorMix::Plan tPlan =
-       ColorMix::match(aProject, aSource, matchingRack(mRack, mProfiles), mMixes, mEdits, aMode);
+       ColorMix::match(aProject, aSource, matchingRack(mRack, mProfiles), mMixes, mEdits, aMode, optics());
    if (tPlan.mMixes == mMixes && tPlan.mEdits == mEdits && tPlan.mMap == mMap)
    {
       return;

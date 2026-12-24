@@ -160,7 +160,7 @@ void MainWindow::restoreAuthorColors()
 
 void MainWindow::editMixes()
 {
-   MixDialog tDialog(this, rack(), mComparison->mixes());
+   MixDialog tDialog(this, rack(), mComparison->mixes(), mComparison->optics(), mProject.mOptics.mHeight);
    if (tDialog.exec() == QDialog::Accepted)
    {
       if (tDialog.recipes().size() < mComparison->mixes().size() &&
@@ -331,6 +331,15 @@ void MainWindow::editSetup()
       }
       mComparison->configureProfiles(tDialog.sources(), tProfiles);
    }
+}
+
+void MainWindow::changeOptics()
+{
+   mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
+   refreshTargetDropdowns(false);
+   refreshReview();
+   mStatusLabel->setText(mOpticalMode->isChecked() ? "Optical estimates enabled. Run Auto-match to revise recipes."
+                                                   : "Prusa estimates enabled. Run Auto-match to revise recipes.");
 }
 
 void MainWindow::syncMatchMode()

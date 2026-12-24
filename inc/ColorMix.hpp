@@ -42,7 +42,7 @@ bool valid(const QJsonArray &aMixes, int aCount);
  * @param aRack Physical slot colors.
  * @return Predicted blend color.
  */
-QColor preview(const QJsonObject &aMix, const Palette &aRack);
+QColor preview(const QJsonObject &aMix, const Palette &aRack, const OpticalWeights &aWeights = OpticalWeights());
 
 enum class Mode
 {
@@ -68,7 +68,7 @@ struct Plan
  * @return Assignment plan including virtual recipes and local overrides.
  */
 Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
-           const PartEdits &aEdits, Mode aMode);
+           const PartEdits &aEdits, Mode aMode, const OpticalWeights &aWeights = OpticalWeights());
 
 /**
  * Fit imported blends to physical spools, retaining their source IDs and order.
@@ -78,14 +78,15 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
  * @param aCurrent Existing recipes.
  * @return Recipes expressed in loaded printer colors.
  */
-QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent);
+QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
+               const OpticalWeights &aWeights = OpticalWeights());
 
 /**
  * @param aRack Physical slot colors.
  * @param aMixes Ordered virtual tool recipes.
  * @return Physical rack followed by computed virtual colors.
  */
-Palette destinations(Palette aRack, const QJsonArray &aMixes);
+Palette destinations(Palette aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights = OpticalWeights());
 
 /**
  * Build PrusaSlicer FullSpectrum v1 metadata with absolute one-based IDs.
@@ -93,7 +94,7 @@ Palette destinations(Palette aRack, const QJsonArray &aMixes);
  * @param aMixes Ordered virtual tool recipes.
  * @return Encoded Prusa ColorMix metadata.
  */
-QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes);
+QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights = OpticalWeights());
 
 /**
  * Read Prusa virtual extruders into the project.

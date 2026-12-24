@@ -15,7 +15,8 @@ namespace ColorMapper
 /** Build a fresh package. No vendor settings, scripts or obsolete relationships
  * are carried over. Nozzle count is needed for PrusaSlicer's color slots. */
 void StudioImport::write(const QString &aPath, const QByteArray &aModel, const QByteArray &aParts, const Palette &aRack,
-                         LoadProgress *aProgress, const QJsonArray &aMixes, const QString &aTarget)
+                         LoadProgress *aProgress, const QJsonArray &aMixes, const QString &aTarget,
+                         const OpticalWeights &aWeights)
 {
    QStringList tColors, tNozzles;
    for (int tI = 1; tI <= aRack.size(); ++tI)
@@ -32,7 +33,7 @@ void StudioImport::write(const QString &aPath, const QByteArray &aModel, const Q
    if (!aMixes.isEmpty())
    {
       tFiles["Metadata/Prusa_Slicer_full_spectrum.json"] =
-          QJsonDocument(ColorMix::encode(aRack, aMixes)).toJson(QJsonDocument::Compact);
+          QJsonDocument(ColorMix::encode(aRack, aMixes, aWeights)).toJson(QJsonDocument::Compact);
       tFiles["[Content_Types].xml"].replace("</Types>",
                                             "<Default Extension=\"json\" ContentType=\"application/json\"/></Types>");
    }

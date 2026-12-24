@@ -67,7 +67,7 @@ else()
   endif()
 endif()
 add_library(Mapper STATIC
-  src/Filament.cpp src/PrinterProfile.cpp src/PartIndex.cpp
+  src/Optics.cpp src/Filament.cpp src/PrinterProfile.cpp src/PartIndex.cpp
   src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/ProfileTransfer.cpp
   src/StudioModel.cpp src/StudioExport.cpp src/Validation.cpp src/ColorMatch.cpp
   src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
