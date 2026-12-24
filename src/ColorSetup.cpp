@@ -333,11 +333,11 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
    mPaintNote->setWordWrap(true);
    mPaintNote->setStyleSheet("color:#ffbd79;");
    tLayout->addWidget(mPaintNote);
-   QVBoxLayout *tLeft = column(tBody, "<b>Original 3MF</b> &nbsp; · &nbsp; This project");
+   QVBoxLayout *tLeft = column(tBody, "<b>Original model</b> &nbsp; · &nbsp; This project");
    QVBoxLayout *tRight = column(tBody, "<b>Loaded filaments</b> &nbsp; · &nbsp; Saved on this computer");
    if (aSource.isEmpty())
    {
-      tLeft->addWidget(new QLabel("Open a 3MF to edit its source colors."));
+      tLeft->addWidget(new QLabel("Open a model to edit its source colors."));
    }
    for (int tI : aSource.keys())
    {

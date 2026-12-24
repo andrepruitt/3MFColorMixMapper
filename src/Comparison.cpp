@@ -906,7 +906,7 @@ void Comparison::paintEvent(QPaintEvent *)
       {
          tP.drawText(QRect(tX + 10, 32, tW - 20, tH), Qt::AlignCenter | Qt::TextWordWrap,
                      mScene.mWarning.isEmpty()
-                         ? (tJ ? "Your mapped preview will appear here" : "Drop a 3MF here or choose Open")
+                         ? (tJ ? "Your mapped preview will appear here" : "Drop a 3MF or OBJ here or choose Open")
                          : mScene.mWarning);
       }
       else

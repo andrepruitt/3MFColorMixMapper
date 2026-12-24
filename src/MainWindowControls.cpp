@@ -52,10 +52,10 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
    }
    mFileColors->setVisible(!mProject.mPath.isEmpty());
    mAuthorColors->setEnabled(mKnownColors > 0);
-   mAuthorColors->setToolTip(aUsedToolNumbers.isEmpty() ? QString("Open a 3MF project first.")
+   mAuthorColors->setToolTip(aUsedToolNumbers.isEmpty() ? QString("Open a model first.")
                              : !mKnownColors
                                  ? QString("No source colors were found in this file.")
-                                 : QString("Restore %1 of %2 source colors from this 3MF. Keep any colors missing "
+                                 : QString("Restore %1 of %2 source colors from this file. Keep any colors missing "
                                            "from the file. Printer colors and assignments stay unchanged.")
                                        .arg(mKnownColors)
                                        .arg(aUsedToolNumbers.size()));
@@ -81,7 +81,7 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
       tSrcLbl->setToolTip(
           tFileColor.isValid()
               ? QString("Author color · %1 %2").arg(Studio::colorName(tFileColor), tFileColor.name().toUpper())
-              : QString("No color recorded for this source in the 3MF."));
+              : QString("No color recorded for this source in the file."));
 
       const int tMix = ColorMix::indexOf(mProject.mMixes, tId);
       if (tMix >= 0)
@@ -214,7 +214,7 @@ void MainWindow::editSwatch(int aIndex, bool aPrinter)
 {
    const ToolSlot &tSlot = (aPrinter ? mPrinterTools : mSourceTools).at(aIndex);
    const int tTool = tSlot.mNumber;
-   const QString tTitle = aPrinter ? "Select filament color for printer tool %1" : "Set source color for 3MF tool %1";
+   const QString tTitle = aPrinter ? "Select filament color for printer tool %1" : "Set color for source tool %1";
    const QColor tColor = QColorDialog::getColor(tSlot.mColor.isValid() ? tSlot.mColor : QColor(Qt::white), this,
                                                 tTitle.arg(tTool), QColorDialog::DontUseNativeDialog);
    if (tColor.isValid())

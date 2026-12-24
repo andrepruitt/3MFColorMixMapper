@@ -19,7 +19,7 @@ PrinterButton::PrinterButton(QWidget *aParent) : QPushButton(aParent)
 void PrinterButton::setPrinter(bool aReady, const QString &aName, const QString &aPreset, bool aOriginal)
 {
    setEnabled(aReady);
-   mName = aReady ? aName : "Open a 3MF to choose a printer";
+   mName = aReady ? aName : "Open a model to choose a printer";
    mCaption = aOriginal ? "TARGET PRINTER   /   ORIGINAL" : "TARGET PRINTER";
    mPhoto = aPreset.isEmpty() ? QPixmap() : QPixmap(PrinterTarget::image(aPreset));
    setAccessibleName("Change target printer: " + mName);

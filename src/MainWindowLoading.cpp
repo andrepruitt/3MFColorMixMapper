@@ -136,7 +136,7 @@ void MainWindow::startOperation(const QString &aPath, bool aSaving)
    mStop->setEnabled(true);
    mStop->setText(aSaving ? "Cancel save" : "Cancel loading");
    mFileName = QFileInfo(aPath).fileName();
-   mProgress->setAccessibleName(aSaving ? "Remapping and saving 3MF" : "Opening 3MF");
+   mProgress->setAccessibleName(aSaving ? "Remapping and saving 3MF" : "Opening model");
    setBusy(true);
    showProgress(0, aSaving ? "Copying and checking the original" : "Checking the project file");
 }
@@ -361,6 +361,10 @@ void MainWindow::finishPreview()
              "colors."
            : "Sources beyond the printer count start on the nearest spool. Review assignments "
              "or run Auto-match colors.");
+   if (!mProject.mImportNote.isEmpty())
+   {
+      mStatusLabel->setText(mProject.mImportNote);
+   }
    mProgress->setValue(100);
    setBusy(false);
 }

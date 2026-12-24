@@ -20,6 +20,16 @@ namespace ColorMapper
 {
 namespace
 {
+/** Create a temporary OBJ or sidecar used by one importer test. */
+QString objFile(const QTemporaryDir &aDir, const QString &aName, const QByteArray &aData)
+{
+   QFile tFile(aDir.filePath(aName));
+   if (!tFile.open(QIODevice::WriteOnly) || tFile.write(aData) != aData.size())
+   {
+      throw std::runtime_error("Cannot create OBJ fixture.");
+   }
+   return tFile.fileName();
+}
 /** Return a physical or gradient component. */
 QJsonObject component(int aId, double aValue, bool aGradient = false)
 {
@@ -103,6 +113,128 @@ class MapperCases final : public QObject
 {
    Q_OBJECT
 private slots:
+   /** Preserve material boundaries inside a single shell through a real Prusa save. */
+   void objMaterialRoundTrip()
+   {
+      QTemporaryDir tDir;
+      objFile(tDir, "my colors.mtl", "newmtl Hot red\nKd 1 0 0\nnewmtl Cold\nKd 0 0 255\n");
+      const QString tPath = objFile(tDir, "mixed.ObJ",
+         "mtllib my colors.mtl\no Prism\ng Front\nv 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 10\nvn 0 0 -1\n"
+         "usemtl Hot red\nf 1//1 3//1 2//1\nusemtl Cold\nf -4 -3 -1\nf 2 3 4\nf 3 1 4\n");
+      const Project tModel = Project::load(tPath);
+      QCOMPARE(tModel.mFormat, Project::Wavefront);
+      QCOMPARE(tModel.mMaterialNames.value(1), QString("Hot red"));
+      QVERIFY(tModel.mConvertedParts.contains("Prism / Front"));
+      QCOMPARE(tModel.mColors, rack());
+      QCOMPARE(tModel.mScene.mFaces.size(), 4);
+      QCOMPARE(tModel.suggestedName(), tDir.filePath("mixed_mapped.3mf"));
+      tModel.save(tModel.suggestedName(), {{1, 2}, {2, 1}}, rack());
+      const Project tResult = Project::load(tModel.suggestedName());
+      QCOMPARE(tResult.mFormat, Project::Prusa);
+      QCOMPARE(tResult.mScene.mFaces.size(), 4);
+      QCOMPARE(tResult.mScene.mFaces[0].mTool, 2);
+      QCOMPARE(tResult.mScene.mFaces[1].mTool, 1);
+      QCOMPARE(tResult.mColors, rack());
+   }
+   /** Preserve vertex regions and verify a many-to-one remap. */
+   void objVertexColors()
+   {
+      QTemporaryDir tDir;
+      const Project tModel = Project::load(objFile(tDir, "vertex.obj",
+          "v 0 0 0 1 0 0\nv 4 0 0 0 255 0 255\nv 0 4 0 0 0 1\nf 1 2 3\n"));
+      QCOMPARE(tModel.mColors.value(2), QColor(Qt::green));
+      QCOMPARE(tModel.mScene.mFaces.size(), 4);
+      QCOMPARE(tModel.mUsed.size(), 3);
+      tModel.save(tModel.suggestedName(), {{1, 1}, {2, 1}, {3, 2}}, rack());
+      QCOMPARE(Project::load(tModel.suggestedName()).mUsed.size(), 2);
+   }
+   /** The first byte in each ZBrush entry is a mask. */
+   void objZBrush()
+   {
+      QTemporaryDir tDir;
+      const Project tModel = Project::load(objFile(tDir, "mask.obj",
+          "v 0 0 0\nv 1 0 0\nv 0 1 0\n#MRGB FF11223300112233\n#MRGB 77112233\nf 1 2 3\n"));
+      QCOMPARE(tModel.mColors.value(1).name(), QString("#112233"));
+   }
+   /** UV origin, negative texture indices, tint and relative texture paths. */
+   void objTexture()
+   {
+      QTemporaryDir tDir;
+      QVERIFY(QDir(tDir.path()).mkdir("maps"));
+      QImage tImage(2, 2, QImage::Format_RGB32);
+      tImage.fill(Qt::blue);
+      tImage.setPixel(0, 1, qRgb(255, 0, 0));
+      QVERIFY(tImage.save(tDir.filePath("maps/my map.png")));
+      objFile(tDir, "maps/paint.mtl", "newmtl Paint\nKd 0.5 1 1\nmap_Kd -clamp on my map.png\n");
+      const Project tModel = Project::load(objFile(tDir, "uv.obj",
+          "mtllib maps/paint.mtl\nusemtl Paint\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.1 0.1\nvt 0.9 0.9\nf 1/-2 2/1 3/2\n"));
+      QCOMPARE(tModel.mColors.value(1), QColor(128, 0, 0));
+      QCOMPARE(tModel.mColors.value(2), QColor(Qt::blue));
+      tModel.save(tModel.suggestedName(), {{1, 1}, {2, 2}}, tModel.mColors);
+      QCOMPARE(Project::load(tModel.suggestedName()).mColors, tModel.mColors);
+   }
+   /** Keep the cutout and winding when triangulating a concave polygon. */
+   void objConcave()
+   {
+      QTemporaryDir tDir;
+      const Project tModel = Project::load(objFile(tDir, "concave.obj",
+          "v 0 0 0\nv 4 0 0\nv 4 4 0\nv 2 1 0\nv 0 4 0\nf 1 2 3 4 5\n"));
+      QCOMPARE(tModel.mScene.mFaces.size(), 3);
+      float tArea = 0;
+      for (const Face &tFace : tModel.mScene.mFaces)
+      {
+         const float tCross = QVector3D::crossProduct(tFace.mB-tFace.mA, tFace.mC-tFace.mA).z();
+         QVERIFY(tCross > 0);
+         tArea += tCross * 0.5f;
+      }
+      QCOMPARE(tArea, 10.0f);
+      QVERIFY(tModel.mColors.isEmpty());
+      QVERIFY(tModel.mSuggestedColors.value(1).isValid());
+   }
+   /** Missing or external materials must never appear as author colors. */
+   void objLocalMaterials()
+   {
+      QTemporaryDir tDir;
+      QVERIFY(QDir(tDir.path()).mkdir("mesh"));
+      objFile(tDir, "external.mtl", "newmtl Red\nKd 1 0 0\n");
+      const Project tModel = Project::load(objFile(tDir, "mesh/test.obj",
+         "mtllib ../external.mtl absent.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Red\nf 1 2 3\n"));
+      QVERIFY(tModel.mColors.isEmpty());
+      QVERIFY(tModel.mImportNote.contains("Missing"));
+      QCOMPARE(tModel.mMaterialNames.value(1), QString("Red"));
+   }
+   /** Reject broken indices and empty meshes before creating a project. */
+   void objInvalid()
+   {
+      QTemporaryDir tDir;
+      const QByteArray tPoints("v 0 0 0\nv 1 0 0\nv 0 1 0\n");
+      for (const QByteArray &tFace : QList<QByteArray>{"f 0 1 2", "f 1 2 -4", "f 1/2 2 3", "f 1 2", "l 1 2"})
+      {
+         const QString tPath = objFile(tDir, "bad.obj", tPoints + tFace);
+         QVERIFY_THROWS_EXCEPTION(std::runtime_error, Project::load(tPath));
+      }
+   }
+   /** Exercise high paint IDs and the bounded palette for dense scans. */
+   void objPaletteLimit()
+   {
+      QTemporaryDir tDir;
+      QByteArray tData;
+      for (int tI = 0; tI < 256; ++tI)
+      {
+         const QByteArray tRgb = " " + QByteArray::number(tI) + " 128 255\n";
+         tData += "v 0 0 0" + tRgb + "v 1 0 0" + tRgb + "v 0 1 0" + tRgb + "f -3 -2 -1\n";
+         if (tI == 31)
+         {
+            const Project tExact = Project::load(objFile(tDir, "exact.obj", tData));
+            QCOMPARE(tExact.mUsed.size(), 32);
+            QCOMPARE(tExact.mScene.mFaces.last().mTool, 32);
+         }
+      }
+      const Project tModel = Project::load(objFile(tDir, "scan.obj", tData));
+      QVERIFY(tModel.mImportNote.contains("reduced"));
+      QVERIFY(tModel.mUsed.size() <= 255);
+      QCOMPARE(tModel.mScene.mFaces.size(), 256);
+   }
    /** Preserve source identity when duplicate colors tie. */
    void duplicateSpools()
    {

@@ -16,6 +16,18 @@ namespace StudioImport
 {
 //------------------------------------------------------------------------------
 /**
+ * @brief Normalize a Wavefront file and its local materials into Prusa volumes.
+ *
+ * @param aPath Path to the OBJ file.
+ * @param aProject Receives source colors and normalized geometry.
+ * @param aProgress Optional progress receiver.
+ * @throws std::runtime_error If the mesh cannot be converted.
+ */
+//------------------------------------------------------------------------------
+void readObj(const QString &aPath, Project &aProject, LoadProgress *aProgress);
+
+//------------------------------------------------------------------------------
+/**
  * @brief Recognize a convertible project or defer native Prusa processing to the caller.
  *
  * @param aZip Open 3MF archive.

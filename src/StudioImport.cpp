@@ -13,6 +13,7 @@
  */
 
 #include "StudioModel.hpp"
+#include "ObjImport.hpp"
 #include "Validation.hpp"
 #include "PaintCodec.hpp"
 #include <algorithm>
@@ -150,16 +151,31 @@ class Converter
       {
          aObject.mFirstPaint = tA;
       }
+      return cornerPaint(tA, tB, tC);
+   }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Encode the three corner tools using Prusa's reverse paint traversal.
+    *
+    * @param aA First corner and tie breaker for the central region.
+    * @param aB Second corner.
+    * @param aC Third corner.
+    * @return Uniform or four-region triangle paint.
+    */
+   //------------------------------------------------------------------------------
+   QString cornerPaint(int aA, int aB, int aC)
+   {
       QString tPaint;
-      if (tA != tB || tB != tC)
+      if (aA != aB || aB != aC)
       {
          mProject->mVertexColors = true;
          tPaint += '3';
-         PaintCodec::append(tPaint, tB == tC ? tB : tA, mExtendedPaint);
-         PaintCodec::append(tPaint, tC, mExtendedPaint);
-         PaintCodec::append(tPaint, tB, mExtendedPaint);
+         PaintCodec::append(tPaint, aB == aC ? aB : aA, mExtendedPaint);
+         PaintCodec::append(tPaint, aC, mExtendedPaint);
+         PaintCodec::append(tPaint, aB, mExtendedPaint);
       }
-      PaintCodec::append(tPaint, tA, mExtendedPaint);
+      PaintCodec::append(tPaint, aA, mExtendedPaint);
       std::reverse(tPaint.begin(), tPaint.end());
       return tPaint;
    }
@@ -1230,6 +1246,44 @@ class Converter
 public:
    //------------------------------------------------------------------------------
    /**
+    * @brief Reuse the 3MF writer and paint codec for OBJ meshes already in memory.
+    *
+    * @param aPath Source OBJ filename.
+    * @param aProject Destination project.
+    */
+   //------------------------------------------------------------------------------
+   void convertObj(const QString &aPath, Project &aProject)
+   {
+      mProject = &aProject;
+      QVector<ObjMesh> tMeshes = parseObj(aPath, aProject, mProgress);
+      int tId = 0;
+      for (ObjMesh &tMesh : tMeshes)
+      {
+         Object &tObject = tMesh.mObject;
+         tObject.mTool = tMesh.mTools.first()[0];
+         for (int tI = 0; tI < tObject.mTriangles.size(); ++tI)
+         {
+            const ObjTools &tIds = tMesh.mTools.at(tI);
+            if (tIds[0] != tObject.mTool || tIds[1] != tObject.mTool || tIds[2] != tObject.mTool)
+            {
+               tObject.mTriangles[tI].mPaint = cornerPaint(tIds[0], tIds[1], tIds[2]);
+            }
+         }
+         QXmlStreamAttributes tAttributes;
+         tAttributes.append("objectid", QString::number(++tId));
+         mItems.append(Reference(mRoot, tAttributes));
+         mFiles[mRoot].insert(tId, tObject);
+      }
+      if (aProject.mVertexColors)
+      {
+         aProject.mImportNote += " Gradients use four paint regions per triangle.";
+      }
+      tMeshes.clear();
+      assemble(aProject);
+   }
+
+   //------------------------------------------------------------------------------
+   /**
     * @brief Bind the borrowed archive and progress sink for one conversion.
     *
     * @param aZip Borrowed archive handle that remains open for this operation.
@@ -1303,6 +1357,11 @@ public:
    }
 };
 } // namespace
+
+void readObj(const QString &aPath, Project &aProject, LoadProgress *aProgress)
+{
+   Converter(nullptr, aProgress).convertObj(aPath, aProject);
+}
 
 bool read(zip_t *aZip, Project &aProject, LoadProgress *aProgress, int aPlate)
 {

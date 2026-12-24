@@ -189,7 +189,7 @@ void MainWindow::setStage(Stage aStage)
    mScope->setVisible(tMap);
    mReviewPanel->setVisible(tReview);
    mNext->setVisible(!tReview);
-   mNext->setText(!tLoaded ? "Open 3MF  →" : tPrinter ? "Map colors  →" : "Review && save  →");
+   mNext->setText(!tLoaded ? "Open model  →" : tPrinter ? "Map colors  →" : "Review && save  →");
    mProcessBtn->setVisible(tReview);
    mMixButton->setVisible(tMap);
    mMixStrip->setVisible(tMap && !mMixButtons.isEmpty());

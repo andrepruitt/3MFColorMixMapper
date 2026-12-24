@@ -262,3 +262,20 @@ Press Escape or click the background to cancel. In **Whole tool** mode, selectin
 Click a numbered source button or a surface in Original to isolate that source. With no pending assignment, click a printer spool to select every source assigned to that destination. Clicking a surface in Mapped also selects its printer tool. Orange borders mark the selection and its linked assignments. Both previews retain the selected surfaces in color while dimming other surfaces. Rotate the model to see hidden faces.
 
 Click empty space, press Escape, click Clear selection or click the selected button again to clear. Unassigned surfaces have no explicit tool to select. Selection affects the preview only.
+
+## Wavefront OBJ import
+
+Choose a polygon mesh export and set its units to millimeters. Use relative paths and keep the material libraries and images inside the OBJ folder or its subfolders. The importer resolves `mtllib` relative to the OBJ and `map_Kd` relative to the MTL. Absolute paths, URLs and links outside the model folder are skipped. Reopen the OBJ after editing a companion file to refresh the preview and export.
+
+The importer reads positions, texture coordinates and polygon faces, including positive and negative indices, quads and simple concave polygons. Object and group boundaries make separate parts. Material changes within a part become face assignments. Export material libraries and vertex colors before the faces that use them. For ZBrush, place the mask/color blocks after the vertices and before the faces.
+
+For each face the importer uses the first available color source in this order.
+
+1. A PNG, JPEG or BMP diffuse map with UVs on all three corners. Each triangle gets three interior samples tinted by the material's RGB `Kd`. Supported map options are `-s`, `-o` and `-clamp`.
+2. Vertex RGB after XYZ (0–1 or 0–255) or ZBrush `#MRGB`. A trailing alpha value and the ZBrush mask are ignored.
+3. The active `usemtl` material's `Kd` triplet. Named flat materials stay independently assignable even when they have the same color.
+4. An editable suggestion for missing colors. **File colors** shows a dash for an unknown author color. Check MTL names, relative paths and image availability if you see unexpected suggestions.
+
+Mixed corners use four painted regions per triangle. Fine texture features can disappear on large faces. Subdivide the surface before export for finer detail. Up to 255 source slots are available. Named materials take priority and excess sampled colors are grouped into RGB cells and averaged. Reduce the material count if named materials alone exhaust the available slots.
+
+The importer accepts up to three million triangles, 1,024 corners per polygon and 32 million decoded texture pixels in total. The resulting Prusa project contains printable geometry and mapped colors. Shading normals, smoothing groups, transparency, reflectivity, UV maps, source images, lines, curves and rendering effects are not exported. Choose the target printer, nozzle and filament profile in the mapper and verify them in PrusaSlicer.

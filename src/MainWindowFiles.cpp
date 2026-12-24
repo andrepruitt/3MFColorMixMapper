@@ -128,7 +128,8 @@ QString MainWindow::droppedProject(const QMimeData *aData)
    if (tUrls.size() == 1 && tUrls.first().isLocalFile())
    {
       const QString tFile = tUrls.first().toLocalFile();
-      if (tFile.endsWith(".3mf", Qt::CaseInsensitive) && QFileInfo(tFile).isFile())
+      if ((tFile.endsWith(".3mf", Qt::CaseInsensitive) || tFile.endsWith(".obj", Qt::CaseInsensitive)) &&
+          QFileInfo(tFile).isFile())
       {
          tPath = tFile;
       }

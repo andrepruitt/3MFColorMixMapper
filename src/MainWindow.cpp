@@ -20,9 +20,12 @@ public:
     * @param aParent Owning Qt object.
     */
    //------------------------------------------------------------------------------
-   explicit ProjectFileFilter(QObject *aParent) : QSortFilterProxyModel(aParent)
+   explicit ProjectFileFilter(QFileDialog *aParent)
+       : QSortFilterProxyModel(aParent), mOpen(aParent->acceptMode() == QFileDialog::AcceptOpen)
    {
    }
+
+   const bool mOpen;
 
 protected:
    //------------------------------------------------------------------------------
@@ -31,7 +34,7 @@ protected:
     *
     * @param aRow Zero-based model row.
     * @param aParent Parent directory in the source model.
-    * @return True for a visible directory or 3MF candidate.
+    * @return True for a visible directory or supported file.
     */
    //------------------------------------------------------------------------------
    bool filterAcceptsRow(int aRow, const QModelIndex &aParent) const override
@@ -41,7 +44,8 @@ protected:
       if (tFiles)
       {
          const QModelIndex tIndex = tFiles->index(aRow, 0, aParent);
-         tShow = tFiles->isDir(tIndex) || tFiles->fileName(tIndex).endsWith(".3mf", Qt::CaseInsensitive);
+         tShow = tFiles->isDir(tIndex) || tFiles->fileName(tIndex).endsWith(".3mf", Qt::CaseInsensitive) ||
+                 (mOpen && tFiles->fileName(tIndex).endsWith(".obj", Qt::CaseInsensitive));
       }
       return tShow;
    }
@@ -57,7 +61,9 @@ protected:
 void filterProjectFiles(QFileDialog &aDialog)
 {
    aDialog.setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-   aDialog.setNameFilter("3MF projects (*.3mf *.3MF *.3Mf *.3mF)");
+   aDialog.setNameFilter(aDialog.acceptMode() == QFileDialog::AcceptOpen
+                             ? "Models (*.3mf *.3MF *.3Mf *.3mF *.obj *.OBJ *.Obj *.oBj *.obJ *.OBj *.ObJ *.oBJ)"
+                             : "3MF projects (*.3mf *.3MF *.3Mf *.3mF)");
    aDialog.setProxyModel(new ProjectFileFilter(&aDialog));
 }
 } // namespace
@@ -147,14 +153,14 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tHeader->addWidget(tLogo);
    tHeader->addWidget(new QLabel("<span style='font-size:21px'><b>3MFColorMixMapper</b></span>"));
    tHeader->addSpacing(15);
-   mOpen = Studio::action(tHeader, Studio::Folder, "Open a 3MF project", "Open");
+   mOpen = Studio::action(tHeader, Studio::Folder, "Open a 3MF or OBJ file", "Open");
    QPushButton *tBrowseBtn = mOpen;
 
    tBrowseBtn->setShortcut(QKeySequence::Open);
    mInputPathEdit = new QLineEdit;
    mInputPathEdit->setReadOnly(true);
    mInputPathEdit->setAlignment(Qt::AlignLeft);
-   mInputPathEdit->setPlaceholderText("Open or drop a .3mf project");
+   mInputPathEdit->setPlaceholderText("Open or drop a .3mf or .obj file");
    mInputPathEdit->setAcceptDrops(false);
    setAcceptDrops(true);
    tHeader->addWidget(mInputPathEdit, 1);
@@ -371,7 +377,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tLabels->addSpacing(38);
    tLabels->addWidget(new QLabel("Printer tool"), 1);
    tLeft->addWidget(tColumns);
-   mEmptyPlaceholderLabel = new QLabel("Open a 3MF file to see its source tools.");
+   mEmptyPlaceholderLabel = new QLabel("Open a 3MF or OBJ file to see its source tools.");
    mEmptyPlaceholderLabel->setAlignment(Qt::AlignCenter);
    tLeft->addWidget(mEmptyPlaceholderLabel, 1);
    mSourceScroll = new QScrollArea;
@@ -512,7 +518,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(&mWorker, &ProjectWorker::progress, this, &MainWindow::showProgress, Qt::QueuedConnection);
    connect(&mWorker, &QThread::finished, this, &MainWindow::finishOperation, Qt::QueuedConnection);
 
-   mStatusLabel = new QLabel("Open a 3MF project or drag it here. Your printer profile is saved automatically.", this);
+   mStatusLabel = new QLabel("Open or drop a 3MF or OBJ file here. Your printer profile is saved automatically.", this);
    mStatusLabel->setStyleSheet("background:#0e0f11;color:#bfc0c2;padding:3px 16px;font-size:12px;");
    mStatusLabel->setTextFormat(Qt::PlainText);
    mStatusLabel->setWordWrap(true);
@@ -598,7 +604,7 @@ void MainWindow::browseInputFile()
 {
    QFileDialog tDialog(this);
    tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
-   tDialog.setWindowTitle("Open 3MF project or model");
+   tDialog.setWindowTitle("Open 3MF or OBJ model");
    tDialog.setAcceptMode(QFileDialog::AcceptOpen);
    tDialog.setFileMode(QFileDialog::ExistingFile);
    filterProjectFiles(tDialog);
@@ -606,13 +612,13 @@ void MainWindow::browseInputFile()
    if (tDialog.exec() == QDialog::Accepted && !tDialog.selectedFiles().isEmpty())
    {
       const QString tPath = tDialog.selectedFiles().first();
-      if (tPath.endsWith(".3mf", Qt::CaseInsensitive))
+      if (tPath.endsWith(".3mf", Qt::CaseInsensitive) || tPath.endsWith(".obj", Qt::CaseInsensitive))
       {
          openProject(tPath, true);
       }
       else
       {
-         QMessageBox::information(this, "Open 3MF", "Choose a file with the .3mf extension.");
+         QMessageBox::information(this, "Open model", "Choose a .3mf or .obj file.");
       }
    }
 }

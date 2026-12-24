@@ -69,10 +69,13 @@ struct Project
       Prusa,
       Studio,
       Standard,
-      Cura
+      Cura,
+      Wavefront
    };
    Format mFormat = Prusa;
    QString mFormatName = "PrusaSlicer";
+   QString mImportNote;
+   QMap<int, QString> mMaterialNames;
    bool mVertexColors = false;
    QSet<int> mUsed;
    Scene mScene;

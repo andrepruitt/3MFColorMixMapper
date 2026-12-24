@@ -1,6 +1,6 @@
 # 3MFColorMixMapper
 
-**See how a multicolor model will look with the filament you have loaded.** Open a 3MF project, match its colors to your printer’s spools, and compare the original and mapped models side by side. Save a separate 3MF to open in PrusaSlicer.
+**See how a multicolor model will look with the filament you have loaded.** Open a 3MF project or Wavefront OBJ model, match its colors to your printer’s spools, and compare the original and mapped models side by side. Save a separate 3MF to open in PrusaSlicer.
 
 Developed by **Salt City Software** for macOS, Windows and Linux.
 
@@ -96,6 +96,7 @@ The preview estimates the printed color. A gradient appears as one average color
 | --- | --- |
 | PrusaSlicer | Extruder and filament colors, object and volume assignments, painted triangles and supported ColorMix recipes |
 | Bambu Studio and OrcaSlicer | Filament palette, component meshes, object and part assignments, triangle paint and occupied plates |
+| Wavefront OBJ | Polygon meshes, object and group names, MTL diffuse colors, UV texture samples, vertex RGB and ZBrush MRGB |
 | Standard 3MF | Base materials, color groups and supported object or face assignments |
 | UltiMaker Cura | Mesh extruder numbers, project settings and available embedded material colors |
 
@@ -104,6 +105,12 @@ For multi-plate Studio projects, choose a thumbnail to open a plate. Switch plat
 Use unsliced projects. Native PrusaSlicer files retain their geometry and unrelated archive entries. Other supported formats are converted to PrusaSlicer projects. Vendor-specific settings, modifiers and custom scripts may not transfer. Review bed placement and print settings after conversion. The previews show model surfaces before slicing.
 
 See the [detailed user guide](docs/UserGuide.md) for printer presets, paint compatibility and conversion limits, or try the [sample projects](Samples/).
+
+### Convert a Wavefront OBJ to a PrusaSlicer project
+
+Extract the download first. Keep the OBJ, MTL and texture images together in their original folder structure. Choose **Open** or drag the OBJ into the window. In **Map colors**, check **••• → File colors** for the imported colors and named material assignments. Edit any placeholder swatches, match to your spools, then choose **Review & save → Save mapped 3MF**. Open `model_mapped.3mf` as a project in PrusaSlicer and verify the size, orientation, placement and print settings.
+
+Coordinates are interpreted as millimeters. Textures and gradients become discrete filament regions. See [OBJ import details](docs/UserGuide.md#wavefront-obj-import) for supported records, color priority and limits.
 
 ## Inside a PrusaSlicer 3MF project
 

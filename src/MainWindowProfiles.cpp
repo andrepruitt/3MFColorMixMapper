@@ -10,7 +10,7 @@ void MainWindow::showAbout()
 {
    QMessageBox::about(this, "About 3MFColorMixMapper",
                       QString("<b>3MFColorMixMapper</b> &nbsp; Version %1<p>"
-                              "Preview and remap 3MF colors to your printer’s loaded filaments.</p>"
+                              "Preview and remap 3MF and OBJ colors to your printer’s loaded filaments.</p>"
                               "<p>Developed by Salt City Software</p>")
                           .arg(QApplication::applicationVersion()));
 }

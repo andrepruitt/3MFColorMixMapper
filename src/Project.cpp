@@ -1156,9 +1156,17 @@ struct ArchivePass
    //------------------------------------------------------------------------------
    void run(const QString &aPath, int aPlate)
    {
-      mZip.reset(zip_open(aPath.toUtf8().constData(), mMap ? 0 : ZIP_RDONLY, nullptr));
-      require(bool(mZip), "Cannot open this 3MF as a ZIP archive.");
-      if (mPreview && !mMap && StudioImport::read(mZip.get(), mProject, mProgress, aPlate))
+      const bool tObj = mPreview && !mMap && aPath.endsWith(".obj", Qt::CaseInsensitive);
+      if (tObj)
+      {
+         StudioImport::readObj(aPath, mProject, mProgress);
+      }
+      else
+      {
+         mZip.reset(zip_open(aPath.toUtf8().constData(), mMap ? 0 : ZIP_RDONLY, nullptr));
+         require(bool(mZip), "Cannot open this 3MF as a ZIP archive.");
+      }
+      if (tObj || (mPreview && !mMap && StudioImport::read(mZip.get(), mProject, mProgress, aPlate)))
       {
          if (mProject.needsPlate())
          {

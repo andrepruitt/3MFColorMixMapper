@@ -25,6 +25,45 @@ void MainWindow::updatePrompt()
    mPrinterGroup->setText(tText);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief List the material name and all uses of a source tool.
+ *
+ * @param aProject Imported file before mapping.
+ * @param aId Source tool number.
+ * @return Text for the file colors table.
+ */
+//------------------------------------------------------------------------------
+static QString sourceUsage(const Project &aProject, int aId)
+{
+   QStringList tWhere;
+   if (aProject.mMaterialNames.contains(aId))
+   {
+      tWhere << aProject.mMaterialNames.value(aId);
+   }
+   if (aProject.mObjectTools.contains(aId))
+   {
+      tWhere << "Object";
+   }
+   if (aProject.mVolumeTools.contains(aId))
+   {
+      tWhere << "Part";
+   }
+   if (aProject.mPaintTools.contains(aId))
+   {
+      tWhere << "Paint";
+   }
+   if (aProject.mFeatureTools.contains(aId))
+   {
+      tWhere << "Settings";
+   }
+   if (aProject.mMixInputs.contains(aId))
+   {
+      tWhere << "ColorMix";
+   }
+   return tWhere.isEmpty() ? QString("Unused") : tWhere.join(", ");
+}
+
 void MainWindow::showFileColors()
 {
    QDialog tDialog(this);
@@ -39,7 +78,11 @@ void MainWindow::showFileColors()
    QVBoxLayout tLayout(&tDialog);
    QLabel tHint("Original uses the extruder color when available, then the filament color. "
                 "Unused slots are shown here only. Virtual tools use ColorMix recipes.");
-   if (mProject.isStudio())
+   if (mProject.mFormat == Project::Wavefront)
+   {
+      tHint.setText(mProject.mImportNote);
+   }
+   else if (mProject.isStudio())
    {
       tHint.setText(
           "Original uses the filament color first, then the extruder color. Only the selected plate is mapped.");
@@ -69,7 +112,8 @@ void MainWindow::showFileColors()
    std::sort(tSorted.begin(), tSorted.end());
    QTableWidget tTable(tSorted.size(), 5);
    tTable.setHorizontalHeaderLabels({"Tool", "Original", "Extruder", "Filament", "Referenced by"});
-   if (mProject.mFormat == Project::Standard || mProject.mFormat == Project::Cura)
+   if (mProject.mFormat == Project::Standard || mProject.mFormat == Project::Cura ||
+       mProject.mFormat == Project::Wavefront)
    {
       tTable.hideColumn(2);
       tTable.hideColumn(3);
@@ -104,28 +148,7 @@ void MainWindow::showFileColors()
          }
          tTable.setItem(tI, tColumn++, tCell);
       }
-      QStringList tWhere;
-      if (mProject.mObjectTools.contains(tId))
-      {
-         tWhere << "Object";
-      }
-      if (mProject.mVolumeTools.contains(tId))
-      {
-         tWhere << "Part";
-      }
-      if (mProject.mPaintTools.contains(tId))
-      {
-         tWhere << "Paint";
-      }
-      if (mProject.mFeatureTools.contains(tId))
-      {
-         tWhere << "Settings";
-      }
-      if (mProject.mMixInputs.contains(tId))
-      {
-         tWhere << "ColorMix";
-      }
-      const QString tText = tWhere.isEmpty() ? QString("Unused") : tWhere.join(", ");
+      const QString tText = sourceUsage(mProject, tId);
       QTableWidgetItem *tUsage = new QTableWidgetItem(tText);
       tUsage->setToolTip(tText);
       tTable.setItem(tI, 4, tUsage);

@@ -88,7 +88,7 @@ add_library(Mapper STATIC
   src/Optics.cpp src/Filament.cpp src/PrinterProfile.cpp src/PartIndex.cpp
   src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/ProfileTransfer.cpp
   src/StudioModel.cpp src/StudioExport.cpp src/Validation.cpp src/ColorMatch.cpp
-  src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
+  src/ObjImport.cpp src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
   third_party/prusa_fdm_mixer/prusa_fdm_mixer.cpp)
 target_include_directories(Mapper PUBLIC inc PRIVATE third_party/prusa_fdm_mixer)
 target_link_libraries(Mapper PUBLIC Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Xml ${ZIP_TARGET})
