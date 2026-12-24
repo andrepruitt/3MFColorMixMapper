@@ -45,7 +45,7 @@ void MainWindow::resetParts()
 
 void MainWindow::beginAssignment(int aSource)
 {
-   if (mActiveSourceTools.contains(aSource))
+   if (mStage == Stage::Mapping && mActiveSourceTools.contains(aSource))
    {
       mPendingSource = aSource;
       const bool tLocal = mComparison->hasPart();
@@ -99,6 +99,12 @@ void MainWindow::chooseTool()
 {
    int tNumber = sender()->property("number").toInt();
    bool tPrinter = sender()->property("printer").toBool();
+   if (tPrinter && mStage == Stage::Printer && tNumber >= 1 && tNumber <= mToolCount)
+   {
+      mPrinterTools.at(tNumber - 1).mSlotLabel->setChecked(false);
+      editSwatch(tNumber - 1, true);
+      return;
+   }
    if (tPrinter && mPendingSource)
    {
       const int tSource = mPendingSource;
@@ -176,6 +182,7 @@ void MainWindow::showSelection(int aNumber, bool aPrinter)
                                         .arg(tAssigned)
                                         .arg(tMap.size()));
    mClear->setEnabled(aNumber != 0);
+   refreshReview();
    QSet<int> tDestinations;
    if (aNumber && !aPrinter)
    {

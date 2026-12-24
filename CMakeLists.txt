@@ -124,7 +124,7 @@ endif()
 add_library(MapperWidgets STATIC
   src/SpoolButton.cpp src/SourceButton.cpp src/Destination.cpp src/ColorRow.cpp
   src/ComparisonHistory.cpp src/Comparison.cpp inc/Comparison.hpp src/PlatePicker.cpp
-  src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
+  src/Workflow.cpp src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
   src/Preferences.cpp src/ToolSlot.cpp src/ColorSetup.cpp src/MixDialog.cpp src/PrinterButton.cpp
   src/PrinterIcons.cpp src/Studio.cpp src/TargetPicker.cpp
   src/MainWindowProfiles.cpp src/MainWindowPrinter.cpp src/MainWindowControls.cpp

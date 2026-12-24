@@ -292,6 +292,38 @@ class WindowTests
    }
 
    /**
+    * Verify navigation keeps the current mapping and its undo history.
+    * @param aWindow Main window under test.
+    */
+   static void checkWorkflow(MainWindow &aWindow)
+   {
+      typedef MainWindow::Stage Stage;
+      Comparison *tView = aWindow.mComparison;
+      const Mapping tOriginal = tView->mapping();
+      const int tHistory = tView->history().index();
+      require(aWindow.mStage == Stage::Mapping && aWindow.mScope->isVisible(), "Mapping after load");
+      aWindow.mPrinterStep->click();
+      require(aWindow.mStage == Stage::Printer && aWindow.mProfile->isVisible() && !aWindow.mMappingPanel->isVisible(),
+              "Printer panel");
+      aWindow.mNext->click();
+      require(aWindow.mStage == Stage::Mapping && aWindow.mRackPanel->isVisible(), "Return to mapping");
+      aWindow.mNext->click();
+      require(aWindow.mStage == Stage::Review && aWindow.mProcessBtn->isVisible() && !aWindow.mRackPanel->isVisible() &&
+                  aWindow.mAssignments->rowCount() == aWindow.mSourceTools.size(),
+              "Review panel");
+      aWindow.mMappingStep->click();
+      require(tOriginal == tView->mapping() && tHistory == tView->history().index(), "Navigation changed history");
+      Mapping tIncomplete = tOriginal;
+      tIncomplete[aWindow.mSourceTools.first().mNumber] = 0;
+      tView->changeMapping(tIncomplete, "Clear assignment");
+      aWindow.mReviewStep->click();
+      require(aWindow.mStage == Stage::Mapping && !aWindow.mProcessBtn->isVisible(),
+              "Review accepted incomplete mapping");
+      aWindow.undoEdit();
+      require(tOriginal == tView->mapping(), "Recover incomplete assignment");
+   }
+
+   /**
     * Check save, drop cancellation and noncontiguous plate switching.
     * @param aWindow Main window under test.
     */
@@ -301,8 +333,11 @@ class WindowTests
       require(tFolder.isValid(), "Temporary folder");
       MainWindow::rememberDirectory("dialogs/saveDirectory", tFolder.filePath("example.3mf"));
       aWindow.autoMatchClosestColors();
+      checkWorkflow(aWindow);
+      aWindow.mReviewStep->click();
+      require(aWindow.mProcessBtn->isEnabled(), "Save disabled after review");
       QTimer::singleShot(150, acceptDialog);
-      aWindow.processFile();
+      aWindow.mProcessBtn->click();
       waitForIdle(aWindow);
       const QString tOutput = tFolder.filePath("ColorBars_mapped.3mf");
       require(QFileInfo::exists(tOutput) && aWindow.mProgress->value() == 100, "Save missing or unfinished");

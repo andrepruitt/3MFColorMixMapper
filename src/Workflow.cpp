@@ -1,0 +1,302 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file Workflow.cpp */
+
+#include "MainWindow.hpp"
+#include <QHeaderView>
+#include <QPainter>
+#include <QScrollBar>
+
+namespace ColorMapper
+{
+/**
+ * Paint a numbered step or a completion mark at high resolution.
+ * @param aNumber Step number in the workflow.
+ * @param aCurrent Currently selected step.
+ * @return Toolbar badge.
+ */
+static QIcon stepBadge(int aNumber, int aCurrent)
+{
+   QPixmap tImage(56, 56);
+   tImage.setDevicePixelRatio(2);
+   tImage.fill(Qt::transparent);
+   QPainter tPainter(&tImage);
+   tPainter.setRenderHint(QPainter::Antialiasing);
+   tPainter.setPen(Qt::NoPen);
+   tPainter.setBrush(QColor(aNumber <= aCurrent ? "#ff7100" : "#48494d"));
+   tPainter.drawEllipse(QRectF(0, 0, 28, 28));
+   tPainter.setPen(Qt::white);
+   if (aNumber < aCurrent)
+   {
+      tPainter.setPen(QPen(Qt::white, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      tPainter.drawPolyline(QPolygon() << QPoint(7, 14) << QPoint(12, 19) << QPoint(21, 9));
+   }
+   else
+   {
+      QFont tFont = tPainter.font();
+      tFont.setPixelSize(17);
+      tFont.setBold(true);
+      tPainter.setFont(tFont);
+      tPainter.drawText(QRect(0, 0, 28, 28), Qt::AlignCenter, QString::number(aNumber));
+   }
+   tPainter.end();
+   return QIcon(tImage);
+}
+
+void MainWindow::buildSteps(QVBoxLayout *aLayout)
+{
+   QFrame *tBar = new QFrame;
+   tBar->setObjectName("steps");
+   QHBoxLayout *tLayout = new QHBoxLayout(tBar);
+   tLayout->setContentsMargins(20, 0, 20, 0);
+   tLayout->setSpacing(18);
+   tLayout->addStretch(1);
+   mPrinterStep = new QPushButton("Printer");
+   mMappingStep = new QPushButton("Map colors");
+   mReviewStep = new QPushButton("Review && save");
+   for (QPushButton *tButton : {mPrinterStep, mMappingStep, mReviewStep})
+   {
+      if (tButton != mPrinterStep)
+      {
+         QFrame *tRule = new QFrame;
+         tRule->setFixedHeight(1);
+         tRule->setStyleSheet("background:#56585c;");
+         tLayout->addWidget(tRule, 2);
+      }
+      tButton->setCheckable(true);
+      tButton->setIconSize(QSize(28, 28));
+      tButton->setCursor(Qt::PointingHandCursor);
+      tButton->setMinimumHeight(54);
+      connect(tButton, &QPushButton::clicked, this, &MainWindow::navigate);
+      tLayout->addWidget(tButton);
+   }
+   tLayout->addStretch(1);
+   aLayout->addWidget(tBar);
+}
+
+void MainWindow::buildReview(QVBoxLayout *aPanel)
+{
+   mReviewPanel = new QWidget;
+   aPanel->addWidget(mReviewPanel, 1);
+   QVBoxLayout *tReview = new QVBoxLayout(mReviewPanel);
+   tReview->setContentsMargins(0, 10, 0, 8);
+   tReview->setSpacing(12);
+   QLabel *tTitle = new QLabel("Review assignments");
+   tTitle->setObjectName("title");
+   tReview->addWidget(tTitle);
+   mSummary = new QLabel;
+   mSummary->setWordWrap(true);
+   mSummary->setTextFormat(Qt::PlainText);
+   tReview->addWidget(mSummary);
+   mAssignments = new QTableWidget(0, 2);
+   mAssignments->setHorizontalHeaderLabels({"Source", "Printer tool"});
+   mAssignments->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+   mAssignments->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+   mAssignments->verticalHeader()->hide();
+   mAssignments->verticalHeader()->setDefaultSectionSize(44);
+   mAssignments->setEditTriggers(QAbstractItemView::NoEditTriggers);
+   mAssignments->setSelectionMode(QAbstractItemView::NoSelection);
+   mAssignments->setShowGrid(false);
+   mAssignments->setAlternatingRowColors(true);
+   mAssignments->setAccessibleName("Whole tool assignments");
+   tReview->addWidget(mAssignments, 1);
+   mChecks = new QLabel;
+   mChecks->setTextFormat(Qt::PlainText);
+   mChecks->setWordWrap(true);
+   tReview->addWidget(mChecks);
+   QPushButton *tBack = new QPushButton("←  Edit mapping");
+   tBack->setObjectName("match");
+   connect(tBack, &QPushButton::clicked, mMappingStep, &QPushButton::click);
+   tReview->addWidget(tBack);
+
+   QFrame *tFooter = new QFrame;
+   tFooter->setObjectName("footer");
+   QHBoxLayout *tActions = new QHBoxLayout(tFooter);
+   tActions->setContentsMargins(0, 12, 0, 0);
+   mCount = new QLabel;
+   mCount->setObjectName("count");
+   mCount->setTextFormat(Qt::RichText);
+   tActions->addWidget(mCount, 1);
+   mNext = new QPushButton;
+   mNext->setObjectName("next");
+   mNext->setCursor(Qt::PointingHandCursor);
+   connect(mNext, &QPushButton::clicked, this, &MainWindow::navigate);
+   tActions->addWidget(mNext);
+   mProcessBtn = Studio::action(tActions, Studio::Save, "Save mapped project as a separate 3MF", "Save mapped 3MF");
+   mProcessBtn->setObjectName("save");
+   QShortcut *tSave = new QShortcut(QKeySequence::SaveAs, mBody);
+   connect(tSave, &QShortcut::activated, this, &MainWindow::reviewProject);
+   aPanel->addWidget(tFooter);
+}
+
+void MainWindow::navigate()
+{
+   if (sender() == mPrinterStep)
+   {
+      setStage(Stage::Printer);
+   }
+   else if (sender() == mMappingStep || (sender() == mNext && mStage == Stage::Printer))
+   {
+      if (mProject.mPath.isEmpty())
+      {
+         mOpen->click();
+      }
+      else
+      {
+         setStage(Stage::Mapping);
+      }
+   }
+   else
+   {
+      reviewProject();
+   }
+}
+
+void MainWindow::setStage(Stage aStage)
+{
+   const bool tLoaded = !mProject.mPath.isEmpty();
+   mStage = tLoaded ? aStage : Stage::Printer;
+   const bool tPrinter = mStage == Stage::Printer;
+   const bool tMap = mStage == Stage::Mapping;
+   const bool tReview = mStage == Stage::Review;
+   mExpand->setChecked(false);
+   cancelAssignment();
+   mPrinterStep->setChecked(tPrinter);
+   mMappingStep->setChecked(tMap);
+   mMappingStep->setEnabled(tLoaded);
+   mReviewStep->setChecked(tReview);
+   mReviewStep->setEnabled(tLoaded);
+   const int tCurrent = tPrinter ? 1 : tMap ? 2 : 3;
+   mPrinterStep->setIcon(stepBadge(1, tCurrent));
+   mMappingStep->setIcon(stepBadge(2, tCurrent));
+   mReviewStep->setIcon(stepBadge(3, tCurrent));
+   if (tPrinter || tMap)
+   {
+      mStatusLabel->setText(tPrinter ? "Choose a profile and check the loaded filament."
+                                     : "Select a source or a surface in Original, then choose a spool.");
+   }
+   for (const ToolSlot &tTool : mPrinterTools)
+   {
+      tTool.mSlotLabel->setToolTip(tPrinter ? "Edit loaded filament color"
+                                            : "Highlight all sources using this printer tool");
+   }
+   mProfilesPanel->setVisible(tPrinter);
+   mMappingPanel->setVisible(tMap);
+   mRackPanel->setVisible(!tReview);
+   mScope->setVisible(tMap);
+   mReviewPanel->setVisible(tReview);
+   mNext->setVisible(!tReview);
+   mNext->setText(!tLoaded ? "Open 3MF  →" : tPrinter ? "Map colors  →" : "Review && save  →");
+   mProcessBtn->setVisible(tReview);
+   mMixButton->setVisible(tMap);
+   mMixStrip->setVisible(tMap && !mMixButtons.isEmpty());
+   mCount->setVisible(tLoaded);
+   mTools->verticalScrollBar()->setValue(0);
+   if (!tMap)
+   {
+      mComparison->selectTool(0, false);
+   }
+   if (tReview)
+   {
+      refreshReview();
+   }
+   updatePrompt();
+}
+
+void MainWindow::reviewProject()
+{
+   if (mBusy || mProject.mPath.isEmpty())
+   {
+      return;
+   }
+   const Mapping &tMap = mComparison->mapping();
+   for (const ToolSlot &tSource : mSourceTools)
+   {
+      if (!tMap.value(tSource.mNumber))
+      {
+         setStage(Stage::Mapping);
+         mComparison->selectTool(tSource.mNumber, false);
+         tSource.mTargetCombo->setFocus();
+         mStatusLabel->setText(QString("Choose a destination for source %1 before saving.").arg(tSource.mNumber));
+         return;
+      }
+   }
+   if (mStage == Stage::Review && sender() != mReviewStep)
+   {
+      processFile();
+   }
+   else
+   {
+      setStage(Stage::Review);
+      mStatusLabel->setText("Check the colors and target printer before saving a separate 3MF.");
+   }
+}
+
+void MainWindow::refreshReview()
+{
+   if (mStage != Stage::Review || mBusy)
+   {
+      return;
+   }
+   const Mapping &tMap = mComparison->mapping();
+   const Palette tColors = ColorMix::destinations(rack(), mComparison->mixes());
+   const QString tName = QFileInfo(mProject.suggestedName()).fileName();
+   const PrinterProfiles &tProfiles = mComparison->profiles();
+   mSummary->setText(QString("%1\n%2  ·  %3 slots  ·  %4 virtual")
+                         .arg(tName, tProfiles.mPrinters.at(tProfiles.mActive).mName)
+                         .arg(mToolCount)
+                         .arg(mComparison->mixes().size()));
+   QSet<int> tUsed;
+   bool tMissing = false;
+   mAssignments->setRowCount(mSourceTools.size());
+   for (int tRow = 0; tRow < mSourceTools.size(); ++tRow)
+   {
+      const ToolSlot &tSlot = mSourceTools.at(tRow);
+      const int tTarget = tMap.value(tSlot.mNumber);
+      const QColor tColor = tColors.value(tTarget);
+      const QString tCode =
+          tTarget > mToolCount ? QString("V%1").arg(tTarget - mToolCount) : QString("T%1").arg(tTarget);
+      tMissing |= !tTarget;
+      tUsed.insert(tTarget);
+      mAssignments->setItem(
+          tRow, 0,
+          new QTableWidgetItem(Studio::sphere(tSlot.mColor),
+                               QString("%1   %2").arg(tSlot.mNumber).arg(Studio::colorName(tSlot.mColor))));
+      mAssignments->setItem(tRow, 1,
+                            new QTableWidgetItem(Studio::sphere(tColor),
+                                                 tTarget ? tCode + "   " + Studio::colorName(tColor) : "Unassigned"));
+   }
+   QStringList tNotes;
+   if (tMissing)
+   {
+      tNotes << "Complete the unassigned rows in Map colors.";
+   }
+   else if (tUsed.size() < mSourceTools.size())
+   {
+      tNotes << QString("%1 source colors share %2 destinations. Check merged colors.")
+                    .arg(mSourceTools.size())
+                    .arg(tUsed.size());
+   }
+   if (!mComparison->edits().isEmpty())
+   {
+      tNotes << "Part overrides take priority over the defaults above.";
+   }
+   if (mProject.mMultiplePlates)
+   {
+      tNotes << QString("Only plate %1 will be exported.").arg(mProject.mPlate);
+   }
+   if (mProject.needsConversion())
+   {
+      tNotes << "Converting to PrusaSlicer. Verify placement and print settings before slicing.";
+   }
+   if (mComparison->profiles().outputTarget().isEmpty())
+   {
+      tNotes << "No printer override. Verify the machine and nozzle in your slicer.";
+   }
+   tNotes << "The original file will be preserved.";
+   mChecks->setText(tNotes.join("\n\n"));
+   mProcessBtn->setEnabled(!tMissing);
+}
+} // namespace ColorMapper
+
+// UNCLASSIFIED

@@ -8,7 +8,8 @@ namespace ColorMapper
 {
 void MainWindow::updatePrompt()
 {
-   QString tText = mPartOnly->isChecked() ? "Pick a part in Original" : "Choose a 3MF color or click the model";
+   QString tText =
+       mPartOnly->isChecked() ? "Pick a part in Original" : "Pick a color on the model, then choose a spool.";
    if (mPendingSource)
    {
       const QColor tColor = mComparison->sourceColors().value(mPendingSource);
@@ -216,7 +217,7 @@ void MainWindow::refreshMixButtons(const Palette &aColors)
    tLayout->addStretch();
    mMixStrip->setWidget(tRow);
    tRow->setAutoFillBackground(false);
-   mMixStrip->setVisible(!mMixButtons.isEmpty());
+   mMixStrip->setVisible(mStage == Stage::Mapping && !mMixButtons.isEmpty());
 }
 
 QString MainWindow::originalPrinter() const
@@ -365,6 +366,7 @@ void MainWindow::syncSetup()
    }
    savePrinterRack();
    refreshTargetDropdowns();
+   refreshReview();
    mStatusLabel->setText(mComparison->mapping().values().contains(0)
                              ? "Choose new destinations for unassigned sources or use Auto-match."
                              : "Colors and tools updated. Use Auto-match to recalculate assignments.");

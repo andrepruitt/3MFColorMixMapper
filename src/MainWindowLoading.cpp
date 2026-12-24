@@ -136,10 +136,6 @@ void MainWindow::setBusy(bool aBusy)
    mBusy = aBusy;
    setAcceptDrops(!aBusy);
    mBody->setEnabled(!aBusy);
-   mAutoMatchBtn->setVisible(!aBusy);
-   mResetMapping->setVisible(!aBusy);
-   mMatchMode->setVisible(!aBusy);
-   mProcessBtn->setVisible(!aBusy);
    // Keep completion visible even when a small project takes less than one frame.
    if (aBusy)
    {
@@ -310,7 +306,7 @@ void MainWindow::finishPreview()
    mAutoMatchBtn->setEnabled(true);
    mMatchMode->setEnabled(true);
    mResetMapping->setEnabled(true);
-   mProcessBtn->setEnabled(true);
+   setStage(Stage::Mapping);
    mStatusLabel->setText(
        !mProject.mMixes.isEmpty() && mComparison->mixes().isEmpty()
            ? "ColorMix needs more physical slots. Choose a compatible profile and reopen, or map the virtual sources "

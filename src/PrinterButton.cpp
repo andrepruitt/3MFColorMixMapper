@@ -10,7 +10,7 @@ PrinterButton::PrinterButton(QWidget *aParent) : QPushButton(aParent)
 {
    setObjectName("printerTarget");
    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-   setFixedHeight(100);
+   setFixedHeight(76);
    setCursor(Qt::PointingHandCursor);
    setFocusPolicy(Qt::StrongFocus);
    setPrinter(false, QString(), QString(), false);
@@ -34,12 +34,12 @@ void PrinterButton::paintEvent(QPaintEvent *)
    tPainter.setRenderHint(QPainter::SmoothPixmapTransform);
    const bool tHot = isEnabled() && (isDown() || underMouse() || hasFocus());
    const QColor tAccent(isEnabled() ? "#ff893b" : "#888b92");
-   tPainter.setPen(QPen(tAccent, tHot ? 3 : 1));
+   tPainter.setPen(QPen(tHot ? tAccent : QColor("#5e6065"), tHot ? 2 : 1));
    tPainter.setBrush(QColor(tHot ? "#422d23" : "#24262b"));
    tPainter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 12, 12);
-   const QRect tTile(10, 10, 100, height() - 20);
+   const QRect tTile(9, 6, 86, height() - 12);
    tPainter.setPen(Qt::NoPen);
-   tPainter.setBrush(QColor("#f6f7f9"));
+   tPainter.setBrush(QColor("#24262b"));
    tPainter.drawRoundedRect(tTile, 8, 8);
    if (!mPhoto.isNull())
    {
@@ -51,39 +51,37 @@ void PrinterButton::paintEvent(QPaintEvent *)
    {
       // A generic printer avoids showing an unrelated machine for custom profiles.
       tPainter.setBrush(Qt::NoBrush);
-      tPainter.setPen(QPen(QColor("#3c424b"), 4, Qt::SolidLine, Qt::RoundCap));
-      tPainter.drawRoundedRect(36, 24, 48, 52, 4, 4);
-      tPainter.drawLine(37, 38, 82, 38);
-      tPainter.drawLine(45, 67, 75, 67);
+      tPainter.setPen(QPen(QColor("#aeb1b6"), 4, Qt::SolidLine, Qt::RoundCap));
+      tPainter.drawRoundedRect(27, 14, 48, 46, 4, 4);
+      tPainter.drawLine(27, 24, 75, 24);
+      tPainter.drawLine(34, 54, 68, 54);
       tPainter.setPen(Qt::NoPen);
       tPainter.setBrush(tAccent);
-      tPainter.drawRoundedRect(52, 32, 16, 15, 3, 3);
-      tPainter.drawRect(57, 47, 6, 5);
+      tPainter.drawRoundedRect(43, 22, 16, 15, 3, 3);
+      tPainter.drawRect(48, 37, 6, 5);
    }
    const int tWidth = qMax(0, width() - 140);
    QFont tFont = font();
    tFont.setBold(true);
-   tFont.setPixelSize(12);
+   tFont.setPixelSize(18);
    tPainter.setFont(tFont);
-   tPainter.setPen(tAccent);
-   tPainter.drawText(124, 11, tWidth, 19, Qt::AlignVCenter,
-                     tPainter.fontMetrics().elidedText(mCaption, Qt::ElideRight, tWidth));
-   tFont.setPixelSize(16);
+   tPainter.setPen(Qt::white);
+   const bool tIndx = mName.startsWith("Prusa CORE One INDX ");
+   const QString tLabel = tIndx ? "Prusa CORE One" : mName;
+   tPainter.drawText(102, 10, tWidth, 28, Qt::AlignVCenter,
+                     tPainter.fontMetrics().elidedText(tLabel, Qt::ElideMiddle, tWidth));
+   tFont.setPixelSize(14);
+   tFont.setBold(false);
    tPainter.setFont(tFont);
-   tPainter.setPen(QColor("#fafafa"));
-   tPainter.drawText(124, 30, tWidth, 26, Qt::AlignVCenter,
-                     tPainter.fontMetrics().elidedText(mName, Qt::ElideMiddle, tWidth));
-   if (isEnabled())
-   {
-      const QRect tAction(124, 60, qMin(tWidth, 153), 28);
-      tPainter.setPen(Qt::NoPen);
-      tPainter.setBrush(QColor(tHot ? "#ffae70" : "#ff893b"));
-      tPainter.drawRoundedRect(tAction, 6, 6);
-      tFont.setPixelSize(13);
-      tPainter.setFont(tFont);
-      tPainter.setPen(QColor("#17191c"));
-      tPainter.drawText(tAction, Qt::AlignCenter, "Change printer  ›");
-   }
+   tPainter.setPen(QColor("#c8c9ce"));
+   const QString tDetail = tIndx ? mName.mid(15).replace("T HF", "  ·  HF ").replace(" nozzle", " mm")
+                           : mCaption.contains("ORIGINAL") ? "Original target  ·  Change printer"
+                                                           : "Change printer or nozzle";
+   tPainter.drawText(102, 39, tWidth, 24, Qt::AlignVCenter,
+                     tPainter.fontMetrics().elidedText(tDetail, Qt::ElideRight, tWidth));
+   tPainter.setPen(QPen(Qt::white, 2));
+   tPainter.drawPolyline(QPolygon() << QPoint(width() - 30, 34) << QPoint(width() - 23, 41)
+                                    << QPoint(width() - 16, 34));
 }
 } // namespace ColorMapper
 

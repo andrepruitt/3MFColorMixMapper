@@ -21,14 +21,14 @@ void SpoolButton::paintEvent(QPaintEvent *)
    tPainter.setPen(QPen(QColor(tActive ? "#ff7613" : tHover ? "#ffc38c" : "#606165"), tActive ? 3 : 1));
    tPainter.setBrush(QColor(isDown() ? "#52301a" : tHover ? "#292a2e" : "#1a1b1e"));
    tPainter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 10, 10);
-   const QRect tArt = rect().adjusted(10, 12, -10, -33);
+   const QRect tArt = rect().adjusted(7, 5, -7, -27);
    icon().paint(&tPainter, tArt, Qt::AlignCenter);
    QFont tFont = font();
-   tFont.setPixelSize(width() < 138 ? 13 : 17);
+   tFont.setPixelSize(15);
+   tFont.setBold(true);
    tPainter.setFont(tFont);
    tPainter.setPen(Qt::white);
-   tPainter.drawText(QRect(4, height() - 32, width() - 8, 25), Qt::AlignCenter,
-                     tPainter.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 8));
+   tPainter.drawText(QRect(4, height() - 27, width() - 8, 25), Qt::AlignCenter, text().section(' ', 0, 0));
    if (tActive)
    {
       static const QIcon tCheck = Studio::icon(Check);
