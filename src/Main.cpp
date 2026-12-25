@@ -19,6 +19,10 @@ int main(int aArgumentCount, char *aArguments[])
    QApplication tApp(aArgumentCount, aArguments);
    QApplication::setApplicationName(QStringLiteral(MAPPER_APP_NAME));
    QApplication::setApplicationDisplayName(QStringLiteral(MAPPER_APP_NAME));
+   QApplication::setWindowIcon(QIcon(QStringLiteral(":/studio/Mapper.png")));
+#ifdef Q_OS_LINUX
+   QApplication::setDesktopFileName(QStringLiteral(MAPPER_APP_NAME));
+#endif
    QApplication::setOrganizationName("Salt City Software");
    ColorMapper::migrateSettings();
    QApplication::setApplicationVersion(QStringLiteral(MAPPER_VERSION));

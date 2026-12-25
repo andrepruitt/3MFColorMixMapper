@@ -114,14 +114,57 @@ QByteArray readEntry(const QString &aFile, const char *aName)
    check(tZip, "reopen");
    zip_file_t *tIn = zip_fopen(tZip, aName, 0);
    check(tIn, "missing member");
-   QByteArray tResult(4096, 0);
-   int tSize = zip_fread(tIn, tResult.data(), 4096);
-   check(tSize > 0, "empty member");
-   tResult.resize(tSize);
+   QByteArray tResult;
+   char tBuffer[4096];
+   zip_int64_t tSize = 0;
+   while ((tSize = zip_fread(tIn, tBuffer, sizeof(tBuffer))) > 0)
+   {
+      tResult.append(tBuffer, int(tSize));
+   }
+   check(tSize == 0 && !tResult.isEmpty(), "empty or unreadable member");
    zip_fclose(tIn);
    zip_discard(tZip);
    return tResult;
 }
+//------------------------------------------------------------------------------
+/** @brief Exercise native placement with tower XML preceding the slicer config. */
+//------------------------------------------------------------------------------
+void checkBedExport(const QString &aDir)
+{
+   const QString tPath = aDir + "/xl-layout.3mf";
+   const QString tOut = aDir + "/indx-layout.3mf";
+   const QByteArray tModel = R"(<model unit="millimeter" xmlns:slic3rpe="urn:prusa">
+      <resources><object id="1"><mesh><vertices>
+      <vertex x="0" y="0" z="0"/><vertex x="20" y="0" z="0"/><vertex x="0" y="10" z="5"/>
+      </vertices><triangles><triangle v1="0" v2="1" v3="2" slic3rpe:mmu_segmentation="4"/>
+      </triangles></mesh></object></resources><build>
+      <item objectid="1" transform="1 0 0 0 1 0 0 0 1 200 250 3"/>
+      <item objectid="1" transform="1 0 0 0 1 0 0 0 1 250 250 3"/></build></model>)";
+   const QByteArray tTower = "<wipe_tower_information bed_idx='0' position_x='150' position_y='307' rotation_deg='30'/>";
+   const QByteArray tConfig = "; printer_model = XL5IS\n; wipe_tower = 1\n; wipe_tower_width = 60\n"
+                              "; wipe_tower_y = 307\n; filament_colour = #FF0000\n";
+   zip_t *tZip = zip_open(tPath.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
+   check(tZip, "placement fixture");
+   add(tZip, "Metadata/Prusa_Slicer_wipe_tower_information.xml", tTower);
+   add(tZip, "3D/3dmodel.model", tModel);
+   add(tZip, "Metadata/Slic3r_PE.config", tConfig);
+   check(zip_close(tZip) == 0, "placement fixture close");
+   Project tProject = Project::load(tPath);
+   tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+   Palette tRack;
+   for (int tI = 1; tI <= 8; ++tI)
+   {
+      tRack[tI] = Qt::red;
+   }
+   tProject.save(tOut, {{1, 1}}, tRack);
+   const Project tSaved = Project::load(tOut);
+   const QVector<Face> &tFaces = tSaved.mScene.mFaces;
+   check(tFaces.size() == 2 && tFaces.first().mA == QVector3D(53, 97.5, 3) &&
+             tFaces.last().mA == QVector3D(103, 97.5, 3), "translated instances");
+   check(tSaved.mBedSettings.value("xml_y") == "6" && tSaved.mBedSettings.value("wipe_tower_y") == "6",
+         "matching tower positions");
+}
+
 /** Exercise all three Prusa records in a single archive. Unpainted children
  * inherit the part tool, and an explicit paint leaf overrides the part. */
 void checkPrusaColors(const QString &aDir)
@@ -291,7 +334,7 @@ void checkManyTools(const QString &aDir, const Palette &aRack)
                 "'><metadata key='extruder' value='" + QByteArray::number(tI) + "'/></volume>";
    }
    tParts += "</object></config>";
-   QByteArray tConfig = "; perimeter_extruder = 12\n; filament_colour = ";
+   QByteArray tConfig = "; wipe_tower = 1\n; perimeter_extruder = 12\n; filament_colour = ";
    Palette tColors;
    for (int tI = 1; tI <= 16; ++tI)
    {
@@ -398,6 +441,11 @@ void checkManyTools(const QString &aDir, const Palette &aRack)
              tMixFile.mMixes.at(1).toObject().value("components") == tMixes.at(1).toObject().value("components"),
          "FullSpectrum v1 metadata");
    check(readEntry(tMixed, "Metadata/Slic3r_PE.config").count('#') == 36, "physical spools only");
+   const QByteArray tSettings = readEntry(tMixed, "Metadata/Slic3r_PE.config");
+   const QByteArray tMatrixKey = "; wiping_volumes_matrix = ";
+   check(tSettings.contains(tMatrixKey) &&
+             tSettings.mid(tSettings.indexOf(tMatrixKey) + tMatrixKey.size()).split('\n').first().count(',') == 36 * 36 - 1,
+         "virtual recipes must not add purge rows");
    check(Project::match(Palette{{1, tMixFile.mColors.value(37)}}, tMixFile.mColors).value(1) == 37,
          "auto-match virtual color");
    Mapping tIdentityMix;
@@ -870,6 +918,7 @@ int main()
    try
    {
       QTemporaryDir tDir;
+      checkBedExport(tDir.path());
       checkPrinterProfiles(tDir.filePath("profiles.ini"));
       QString tFile = tDir.filePath("two.parts.3mf");
       create(tFile, "841");

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=3MFColorMixMapper
+Comment=Map 3MF and OBJ colors to printer filaments
+Exec=3MFColorMixMapper %f
+Icon=3MFColorMixMapper
+Terminal=false
+Categories=Graphics;3DGraphics;

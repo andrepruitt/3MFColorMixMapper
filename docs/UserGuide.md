@@ -309,3 +309,19 @@ For each face the importer uses the first available color source in this order.
 Mixed corners use four painted regions per triangle. Fine texture features can disappear on large faces. Subdivide the surface before export for finer detail. Up to 255 source slots are available. Named materials take priority and excess sampled colors are grouped into RGB cells and averaged. Reduce the material count if named materials alone exhaust the available slots.
 
 The importer accepts up to six million triangles, nine million vertices, twelve million expanded preview faces, 1,024 corners per polygon and 32 million decoded texture pixels in total. The resulting Prusa project contains printable geometry and mapped colors. Shading normals, smoothing groups, transparency, reflectivity, UV maps, source images, lines, curves and rendering effects are not exported. Choose the target printer, nozzle and filament profile in the mapper and verify them in PrusaSlicer.
+
+## Moving a project to a different printer
+
+Select a target printer and nozzle before saving. When the printer model or
+bed changes, the mapper centers the entire layout on the target bed at export.
+Parts keep their spacing, rotation, scale and Z coordinates. A project already
+marked for that printer is also repositioned if the layout is outside the bed.
+Keep the original printer to retain the file's placement. Automatic placement
+requires a readable 3D preview.
+
+For a multi-tool target with an enabled wipe tower, the mapper reserves space
+on the right or at the back using the configured width, brim and an estimated
+60 mm depth. A relocated tower has zero rotation. If the group and tower cannot
+fit in separate rectangles, rearrange the source before exporting. This check
+does not simulate tool paths, supports, brims around the model or printer
+exclusion zones. Review the final bed layout and tower depth in PrusaSlicer.

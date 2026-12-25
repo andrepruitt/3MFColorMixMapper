@@ -86,7 +86,7 @@ else()
 endif()
 add_library(Mapper STATIC
   src/Optics.cpp src/Filament.cpp src/PrinterProfile.cpp src/PartIndex.cpp
-  src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/ProfileTransfer.cpp
+  src/PaintCodec.cpp src/PrinterProfiles.cpp src/PrinterTarget.cpp src/BedPlacement.cpp src/ProfileTransfer.cpp
   src/StudioModel.cpp src/StudioExport.cpp src/Validation.cpp src/ColorMatch.cpp
   src/ObjSize.cpp src/ObjImport.cpp src/StudioImport.cpp src/Project.cpp src/ColorMix.cpp src/Scene.cpp
   third_party/prusa_fdm_mixer/prusa_fdm_mixer.cpp)
@@ -165,6 +165,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES AUTORCC ON
   MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
 target_link_libraries(${PROJECT_NAME} PRIVATE MapperWidgets)
+include(cmake/Icons.cmake)
 # Keep development builds available on toolchains without portable deployment.
 get_target_property(_qt_type Qt${QT_VERSION_MAJOR}::Core TYPE)
 set(_portable_default OFF)

@@ -3,6 +3,7 @@
 /** @file MapperCases.cpp */
 
 #include "ColorMix.hpp"
+#include "BedPlacement.hpp"
 #include "ObjSize.hpp"
 #include "Filament.hpp"
 #include "PaintCodec.hpp"
@@ -114,6 +115,87 @@ class MapperCases final : public QObject
 {
    Q_OBJECT
 private slots:
+   //------------------------------------------------------------------------------
+   /** @brief Changing XL to INDX centers an assembly as one rigid group. */
+   //------------------------------------------------------------------------------
+   void centerBuild()
+   {
+      Project tProject;
+      tProject.mPrinterModel = "XL5IS";
+      tProject.mScene.mFaces.append(Face{{10, 10, 0}, {30, 10, 0}, {20, 20, 1}, 1, 1, 1});
+      tProject.mScene.mFaces.append(Face{{50, 30, 0}, {90, 30, 0}, {50, 40, 1}, 1, 2, 2});
+      QVERIFY(BedPlacement::plan(tProject).mDelta.isNull());
+      tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      const BedPlacement tPlan = BedPlacement::plan(tProject);
+      QCOMPARE(tPlan.mDelta, QPointF(74, 77.5));
+      QXmlStreamAttributes tAttrs;
+      tAttrs.append("transform", "0 2 0 -2 0 0 0 0 2 20 30 7");
+      tPlan.translate(tAttrs);
+      QCOMPARE(tAttrs.value("transform").toString(), QString("0 2 0 -2 0 0 0 0 2 94 107.5 7"));
+      tProject.mPrinterModel = "COREONE_INDX8T";
+      QVERIFY(BedPlacement::plan(tProject).mDelta.isNull());
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Convert millimeter bed dimensions to native build units. */
+   //------------------------------------------------------------------------------
+   void inchBuild()
+   {
+      Project tProject;
+      tProject.mPrinterModel = "XL5IS";
+      tProject.mBedSettings["unit"] = "inch";
+      tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      tProject.mScene.mFaces.append(Face{{0, 0, 0}, {2, 0, 0}, {0, 2, 1}, 1, 1, 1});
+      const BedPlacement tPlan = BedPlacement::plan(tProject);
+      QVERIFY(qAbs((tPlan.mDelta.x() + 1) * 25.4 - 124.) < .0001);
+      QXmlStreamAttributes tAttrs;
+      tPlan.translate(tAttrs);
+      QCOMPARE(tAttrs.value("transform").toString().split(' ').size(), 12);
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Recover an already retargeted fish with obsolete XL coordinates. */
+   //------------------------------------------------------------------------------
+   void relocateFish()
+   {
+      Project tProject;
+      tProject.mPrinterModel = "COREONE_INDX8T";
+      tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      tProject.mBedSettings["wipe_tower"] = "1";
+      tProject.mBedSettings["wipe_tower_y"] = "307";
+      tProject.mScene.mFaces.append(Face{{112, 206, 0}, {265, 206, 0}, {180, 281, 150}, 1, 1, 1});
+      const BedPlacement tPlan = BedPlacement::plan(tProject);
+      QVERIFY(tPlan.mMoveTower);
+      QVERIFY(112 + tPlan.mDelta.x() >= 0 && 265 + tPlan.mDelta.x() < tPlan.mTower.x());
+      QVERIFY(206 + tPlan.mDelta.y() >= 0 && 281 + tPlan.mDelta.y() <= 205);
+      QVERIFY(tPlan.mTower.x() + 60 <= 248 && tPlan.mTower.y() + 60 <= 205);
+      const QByteArray tXml = tPlan.towerXml("<wipe_tower_information bed_idx='0' position_y='307'/>", tProject);
+      BedPlacement().towerXml(tXml, tProject);
+      QCOMPARE(tProject.mBedSettings.value("xml_y").toDouble(), tPlan.mTower.y());
+      const QByteArray tConfig = tPlan.settings("; wipe_tower_y = 307\n; wipe_tower = 1\n");
+      QCOMPARE(tConfig.count("wipe_tower_y = "), 1);
+      QVERIFY(tConfig.contains("; wipe_tower_y = " + QByteArray::number(tPlan.mTower.y())));
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Try the rear strip before rejecting a build that cannot fit. */
+   //------------------------------------------------------------------------------
+   void towerClearance()
+   {
+      Project tProject;
+      tProject.mPrinterModel = "XL5IS";
+      tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      tProject.mBedSettings["wipe_tower"] = "1";
+      tProject.mScene.mFaces.append(Face{{0, 0, 0}, {220, 0, 0}, {0, 100, 1}, 1, 1, 1});
+      const BedPlacement tPlan = BedPlacement::plan(tProject);
+      QVERIFY(tPlan.mTower.y() > tPlan.mDelta.y() + 100);
+      tProject.mScene.mFaces[0].mC.setY(200);
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, BedPlacement::plan(tProject));
+      tProject.mBedSettings["wipe_tower"] = "0";
+      tProject.mScene.mFaces[0].mB.setX(260);
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error, BedPlacement::plan(tProject));
+   }
+
    //------------------------------------------------------------------------------
    /** @brief Prefer declared source units and reject unrelated comments. */
    //------------------------------------------------------------------------------
@@ -664,6 +746,52 @@ private slots:
       const QByteArray tSettings = "; printer_model = Custom\r\n";
       QCOMPARE(PrinterTarget::apply(tSettings, QString(), rack()), tSettings);
    }
+   //------------------------------------------------------------------------------
+   /** @brief The XL fish project must supply eight rows for an eight-tool INDX. */
+   //------------------------------------------------------------------------------
+   void fishWipeTower()
+   {
+      const QByteArray tSource = "; wipe_tower = 1\n; wiping_volumes_matrix = "
+                                 "0,140,113,113,113,125,0,113,113,113,113,113,0,113,113,"
+                                 "113,113,113,0,113,113,113,113,113,0\n; wiping_volumes_use_custom_matrix = 0\n";
+      Palette tRack;
+      for (int tI = 1; tI <= 8; ++tI)
+      {
+         tRack[tI] = Qt::blue;
+      }
+      const QByteArray tResult = PrinterTarget::apply(tSource, "Prusa CORE One INDX 8T HF0.4 nozzle", tRack);
+      const QByteArray tKey = "; wiping_volumes_matrix = ";
+      QCOMPARE(tResult.count(tKey), 1);
+      const QList<QByteArray> tValues = tResult.mid(tResult.indexOf(tKey) + tKey.size()).split('\n').first().split(',');
+      QCOMPARE(tValues.size(), 64);
+      QCOMPARE(tValues.at(8), QByteArray("125"));
+      QCOMPARE(tValues.at(7), QByteArray("140"));
+      QCOMPARE(tValues.at(63), QByteArray("0"));
+      QVERIFY(tResult.contains("wiping_volumes_use_custom_matrix = 0"));
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Shrinking a custom table must retain the correct row stride. */
+   //------------------------------------------------------------------------------
+   void smallerWipeTower()
+   {
+      const QByteArray tSource = "; wiping_volumes_matrix = 0,90,110,150,0,80,100,90,0\r\n";
+      const QByteArray tExpected = "; wiping_volumes_matrix = 0,90,150,0\r\n";
+      QCOMPARE(PrinterTarget::apply(tSource, {}, rack()), tExpected);
+      QCOMPARE(PrinterTarget::apply(tExpected, {}, rack()), tExpected);
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Supply missing transitions only when the project requests a tower. */
+   //------------------------------------------------------------------------------
+   void missingWipeTable()
+   {
+      const QByteArray tSource = "; wipe_tower = 1\n; multimaterial_purging = 180\n";
+      QCOMPARE(PrinterTarget::apply(tSource, {}, rack()), QByteArray("; wiping_volumes_matrix = 0,180,180,0\n") + tSource);
+      const QByteArray tOff = "; wipe_tower = 0\n";
+      QCOMPARE(PrinterTarget::apply(tOff, {}, rack()), tOff);
+   }
+
    /** An unsupported preset must not be applied to a rack. */
    void missingPrinter()
    {

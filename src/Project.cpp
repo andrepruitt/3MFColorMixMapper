@@ -14,6 +14,7 @@
  */
 
 #include "Validation.hpp"
+#include "BedPlacement.hpp"
 #include "ColorMix.hpp"
 #include "PaintCodec.hpp"
 #include "PrinterTarget.hpp"
@@ -391,12 +392,13 @@ QByteArray finishModel(const QByteArray &aData, QByteArray &aOutput, const Paint
  * @param aMap Source-to-destination lookup, null when only inspecting the archive.
  * @param aEdits Overrides keyed by one-based XML paint leaf.
  * @param aProgress Optional progress receiver.
+ * @param aBed Rigid shift of build items in model units.
  * @return Original bytes during inspection or when unchanged, otherwise the remapped XML.
  * @throws std::runtime_error If archive processing or validation fails.
  */
 //------------------------------------------------------------------------------
 QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap, const PartEdits &aEdits,
-                 LoadProgress *aProgress = nullptr)
+                 LoadProgress *aProgress = nullptr, const BedPlacement &aBed = BedPlacement())
 {
    QXmlStreamReader tReader(aData);
    tReader.setNamespaceProcessing(false);
@@ -410,6 +412,7 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
    bool tVersionSeen = false;
    int tMetadataOffset = -1;
 
+   bool tBuild = false;
    int tEvents = 0;
    while (!tReader.atEnd())
    {
@@ -421,9 +424,20 @@ QByteArray model(const QByteArray &aData, Project &aProject, const Mapping *aMap
                                 : QStringLiteral("Checking tool assignments"));
       }
       require(!tReader.isDTD(), "DTD declarations are unsupported.");
+      if (!aBed.mDelta.isNull() && (tReader.isStartElement() || tReader.isEndElement()) &&
+          (tReader.qualifiedName() == QLatin1String("build") || tReader.qualifiedName().endsWith(QLatin1String(":build"))))
+      {
+         tBuild = tReader.isStartElement();
+      }
       if (tReader.isStartElement())
       {
-         const QXmlStreamAttributes tAttrs = tReader.attributes();
+         QXmlStreamAttributes tAttrs = tReader.attributes();
+         if (tBuild && (tReader.qualifiedName() == QLatin1String("item") ||
+                        tReader.qualifiedName().endsWith(QLatin1String(":item"))))
+         {
+            aBed.translate(tAttrs);
+            tPaint.mChanged = true;
+         }
          if (tReader.name() == QLatin1String("metadata") &&
              tAttrs.value("name") == QLatin1String("slic3rpe:MmPaintingVersion"))
          {
@@ -655,6 +669,10 @@ QByteArray settings(const QByteArray &aData, Project &aProject, const Mapping *a
       QString tKey = tMatch.captured(2);
       QString tValue = tMatch.captured(3).trimmed();
       aProject.mOptics.read(tKey, tValue);
+      if (tKey == "bed_shape" || tKey == "wipe_tower" || tKey.startsWith("wipe_tower_"))
+      {
+         aProject.mBedSettings.insert(tKey, tValue);
+      }
       if (tKey == "printer_settings_id")
       {
          aProject.mPrinterId = tValue;
@@ -753,6 +771,7 @@ struct ArchivePass
    const QString &mTarget;
    const OpticalWeights &mWeights;
    const QString mMixPath = "Metadata/Prusa_Slicer_full_spectrum.json";
+   BedPlacement mBed;
    QByteArray mRecipes;
    Project mProject;
    // libzip borrows these bytes until close or discard. Keep the buffers and
@@ -885,6 +904,7 @@ struct ArchivePass
       Parts,
       Manifest,
       Settings,
+      Tower,
       Recipes,
       Other
    };
@@ -910,6 +930,10 @@ struct ArchivePass
       if (aName == "metadata/slic3r_pe.config")
       {
          return Member::Settings;
+      }
+      if (aName == "metadata/prusa_slicer_wipe_tower_information.xml")
+      {
+         return Member::Tower;
       }
       if (aName == mMixPath.toLower())
       {
@@ -950,7 +974,7 @@ struct ArchivePass
             ProgressRange tEntry(&aPass, 25 + int(75 * (mRead - aData.size()) / tBytes), 25 + int(75 * mRead / tBytes));
             tEntry.report(0, mMap ? QStringLiteral("Remapping tools and painted triangles")
                                   : QStringLiteral("Checking tool assignments"));
-            tNew = model(aData, mProject, mMap, mEdits, mProgress ? &tEntry : nullptr);
+            tNew = model(aData, mProject, mMap, mEdits, mProgress ? &tEntry : nullptr, mBed);
          }
       }
       else if (aMember == Member::Parts)
@@ -965,6 +989,10 @@ struct ArchivePass
       {
          tNew = manifest(aData);
       }
+      else if (aMember == Member::Tower)
+      {
+         tNew = mBed.towerXml(aData, mSettings);
+      }
       else if (aMember == Member::Recipes)
       {
          mRecipes = aData;
@@ -974,7 +1002,7 @@ struct ArchivePass
          tNew = settings(aData, mSettings, mMap, mRack, !mMixes.isEmpty());
          if (mRack)
          {
-            tNew = PrinterTarget::apply(tNew, mTarget, *mRack);
+            tNew = mBed.settings(PrinterTarget::apply(tNew, mTarget, *mRack));
          }
       }
       return tNew;
@@ -1039,6 +1067,12 @@ struct ArchivePass
          {
             mProgress->report(25, QStringLiteral("Reading vertices and painted triangles"));
          }
+         QXmlStreamReader tRoot(mMeshData);
+         tRoot.setNamespaceProcessing(false);
+         if (tRoot.readNextStartElement())
+         {
+            mSettings.mBedSettings["unit"] = tRoot.attributes().value("unit").toString();
+         }
          mProject.mScene.read(mMeshData, mConfigData, mProgress);
          if (mProject.mScene.mWarning.isEmpty())
          {
@@ -1068,6 +1102,7 @@ struct ArchivePass
    {
       require(mModel && !mProject.mUsed.isEmpty(),
               "No supported tool assignments. Open a PrusaSlicer project with MMU paint or part tools.");
+      mProject.mBedSettings = mSettings.mBedSettings;
       mProject.mPrinterId = mSettings.mPrinterId;
       mProject.mPrinterModel = mSettings.mPrinterModel;
       mProject.mPrinterVariant = mSettings.mPrinterVariant;
@@ -1225,6 +1260,7 @@ struct ArchivePass
  * @param aMixes Virtual recipes in output slot order.
  * @param aTarget Export printer and nozzle preset ID, empty to retain the file setting.
  * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ * @param aBed Placement shared by the model and the wipe tower records.
  * @return Project populated from the input entries and their tool references.
  * @throws std::runtime_error If archive processing or validation fails.
  */
@@ -1232,9 +1268,10 @@ struct ArchivePass
 Project process(const QString &aPath, const Mapping *aMap = nullptr, const Palette *aRack = nullptr,
                 bool aPreview = false, const PartEdits &aEdits = PartEdits(), LoadProgress *aProgress = nullptr,
                 int aPlate = 0, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
-                const OpticalWeights &aWeights = OpticalWeights())
+                const OpticalWeights &aWeights = OpticalWeights(), const BedPlacement &aBed = BedPlacement())
 {
    ArchivePass tPass(aMap, aRack, aPreview, aEdits, aProgress, aMixes, aTarget, aWeights);
+   tPass.mBed = aBed;
    tPass.run(aPath, aPlate);
    return std::move(tPass.mProject);
 }
@@ -1372,11 +1409,12 @@ static void commitCopy(const QString &aCopy, const QString &aOutput, LoadProgres
  * @param aEdits Overrides keyed by one-based XML paint leaf.
  * @param aMap Final source-to-destination assignments.
  * @param aVerification Progress range used for the verification pass.
+ * @param aDelta Expected XY translation of converted faces.
  * @throws std::runtime_error If the saved geometry or assignments disagree with the preview.
  */
 //------------------------------------------------------------------------------
 static void verifyFaces(const Project &aOriginal, const Project &aResult, const Palette &aRack, int aCount,
-                        const PartEdits &aEdits, const Mapping &aMap, ProgressRange &aVerification)
+                        const PartEdits &aEdits, const Mapping &aMap, ProgressRange &aVerification, const QPointF &aDelta)
 {
    require(!aOriginal.mScene.mFaces.isEmpty() && aOriginal.mScene.mFaces.size() == aResult.mScene.mFaces.size(),
            "Saved part geometry could not be verified.");
@@ -1400,7 +1438,10 @@ static void verifyFaces(const Project &aOriginal, const Project &aResult, const 
       if (aOriginal.needsConversion())
       {
          const Face &tSaved = aResult.mScene.mFaces.at(tI);
-         require(tF.mA == tSaved.mA && tF.mB == tSaved.mB && tF.mC == tSaved.mC,
+         const QVector3D tOffset(aDelta);
+         require((tF.mA + tOffset - tSaved.mA).length() < .001f &&
+                     (tF.mB + tOffset - tSaved.mB).length() < .001f &&
+                     (tF.mC + tOffset - tSaved.mC).length() < .001f,
                  "Converted geometry differs from the preview.");
       }
       if (aEdits.contains(tF.mLeaf))
@@ -1441,19 +1482,20 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
    {
       require(tTarget >= 1 && tTarget <= tCount, "Invalid part assignment.");
    }
+   const BedPlacement tBed = BedPlacement::plan(*this);
    ProgressRange tMapping(aProgress, 5, 70);
    if (needsConversion())
    {
       Project tValidation;
       ProgressRange tPaint(&tMapping, 0, 80);
-      const QByteArray tModel = model(mConvertedModel, tValidation, &aMap, aEdits, &tPaint);
+      const QByteArray tModel = model(mConvertedModel, tValidation, &aMap, aEdits, &tPaint, tBed);
       const QByteArray tParts = assignments(mConvertedParts, tValidation, &aMap);
       StudioImport::write(tCopy, tModel, tParts, aRack, &tMapping, aMixes, mOutputTarget, mOutputWeights);
    }
    else
    {
       process(tCopy, &aMap, &aRack, false, aEdits, aProgress ? &tMapping : nullptr, 0, aMixes, mOutputTarget,
-              mOutputWeights);
+              mOutputWeights, tBed);
    }
    ProgressRange tVerification(aProgress, 70, 93, QStringLiteral("Verifying mapped tools and parts"));
    tVerification.report(0);
@@ -1475,7 +1517,7 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
       Project tResult = process(tCopy, nullptr, nullptr, true, PartEdits(), &tVerification);
       verifyPrinter(tResult, mOutputTarget);
       require(tResult.mMixes == tExpectedMixes, "ColorMix verification failed.");
-      verifyFaces(*this, tResult, aRack, tCount, aEdits, aMap, tVerification);
+      verifyFaces(*this, tResult, aRack, tCount, aEdits, aMap, tVerification, tBed.mDelta);
    }
    commitCopy(tCopy, aOutput, aProgress);
 }

@@ -460,6 +460,8 @@ class WindowTests
    static void checkWorkflow(MainWindow &aWindow)
    {
       typedef MainWindow::Stage Stage;
+      require(!QApplication::windowIcon().pixmap(32, 32).isNull(), "Application icon loads");
+      require(!aWindow.windowIcon().pixmap(64, 64).isNull(), "Window inherits application icon");
       Comparison *tView = aWindow.mComparison;
       const Mapping tOriginal = tView->mapping();
       const int tHistory = tView->history().index();

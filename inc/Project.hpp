@@ -96,6 +96,7 @@ struct Project
    QSet<int> mObjectTools, mVolumeTools, mFeatureTools, mPaintTools, mMixInputs;
    QJsonArray mMixes;
    QString mPrinterId, mPrinterModel, mPrinterVariant;
+   QMap<QString, QString> mBedSettings; // Placement metadata in millimeters.
    QString mOutputTarget; // Empty preserves the original printer.
    QString mPath;
    QByteArray mDigest; // Binds the preview and any leaf edits to the exact input bytes.

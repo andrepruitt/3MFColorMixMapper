@@ -157,7 +157,6 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
 {
    setWindowTitle(QApplication::applicationDisplayName());
    resize(1440, 930);
-   setWindowIcon(QIcon(":/studio/Mapper.png"));
    setMinimumWidth(790);
    populatePrusamentCustomColors();
 
@@ -752,7 +751,7 @@ void MainWindow::processFile()
       const PrinterProfiles &tProfiles = mComparison->profiles();
       const QString tInfo =
           !tTarget.isEmpty()
-              ? QString("Target printer • %1. Verify print and material settings in PrusaSlicer.").arg(tTarget)
+              ? QString("Target printer • %1. On printer changes, the layout moves to fit the new bed. Verify placement and material settings in PrusaSlicer.").arg(tTarget)
               : QString("PrusaSlicer 3MF for %1 (%2 slots). Geometry and colors only. "
                         "Replace the 0.4 mm placeholders with your actual printer profile before slicing.")
                     .arg(tProfiles.mPrinters.at(tProfiles.mActive).mName)

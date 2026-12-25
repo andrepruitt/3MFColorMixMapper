@@ -97,3 +97,19 @@ Install the matching Qt Wayland plugins on the build machine to include native W
 - INDX_RUNTIME_DIRS accepts a semicolon-separated list of additional library directories, for example `-DINDX_RUNTIME_DIRS=C:/deps/bin`. Use the appropriate Qt deploy tool for your Qt version. INDX_QT_PLUGINS can override the Linux Qt plugins directory.
 - To include redistribution notices, pass `-DINDX_NOTICES_DIR=/path/to/notices`. Notices go into `3MFColorMixMapper.app/Contents/Resources/licenses` on macOS and `licenses` on Windows and Linux. Review the licenses and redistribution requirements of the actual Qt, compiler and third-party libraries shipped with your build. No license files are generated automatically.
 - Before publishing, install or extract on a clean target machine without the SDK. Open a multicolor 3MF, rotate both previews, remap one part, save and reopen the result. Check the CPU fallback as well. A successful dependency scan cannot verify optional drivers or every dynamically loaded component.
+
+## Application icons
+
+The macOS app bundle and Windows executable embed their native icons.
+Linux installs the desktop entry and seven hicolor PNG sizes under `share`.
+For the portable Linux archive, keep the extracted directory in its final
+location. To add a menu entry, run these commands there with `~/.local/bin`
+on your desktop session's PATH. The symlink uses the bundled launcher so
+the app can find its libraries.
+
+```sh
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons
+ln -s "$PWD/3MFColorMixMapper" ~/.local/bin/3MFColorMixMapper
+cp share/applications/3MFColorMixMapper.desktop ~/.local/share/applications/
+cp -R share/icons/hicolor ~/.local/share/icons/
+```

@@ -1,3 +1,5 @@
+<img align="right" src="resources/Mapper.png" width="96" alt="3MFColorMixMapper icon">
+
 # 3MFColorMixMapper
 
 **See how a multicolor model will look with the filament you have loaded.** Open a 3MF project or Wavefront OBJ model, match its colors to your printer’s spools, and compare the original and mapped models side by side. Save a separate 3MF to open in PrusaSlicer.
