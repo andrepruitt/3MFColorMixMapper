@@ -13,6 +13,7 @@
  */
 
 #include "MainWindow.hpp"
+#include "ObjSizeDialog.hpp"
 
 namespace ColorMapper
 {
@@ -26,6 +27,21 @@ void MainWindow::openProject(const QString &aName, bool aFromDialog)
       startOperation(aName, false);
       mWorker.begin(aName);
    }
+}
+
+void MainWindow::chooseObjSize(QVector3D aExtent, const QString &aDeclared)
+{
+   if (mCanceled || !mBusy)
+   {
+      return;
+   }
+   mStatusLabel->setText("Confirm OBJ dimensions.");
+   ObjSizeDialog tDialog(ObjSize{aExtent, aDeclared}, mFileName, this);
+   if (tDialog.exec() != QDialog::Accepted)
+   {
+      mCanceled = true;
+   }
+   mWorker.answerObjSize(mCanceled ? 0 : tDialog.scale());
 }
 
 void MainWindow::populatePlateMenu()

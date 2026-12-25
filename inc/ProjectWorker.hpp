@@ -7,6 +7,7 @@
 
 #include "Project.hpp"
 #include <QThread>
+#include <QSemaphore>
 
 namespace ColorMapper
 {
@@ -59,7 +60,26 @@ public:
    //------------------------------------------------------------------------------
    QString error() const;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Resume the pending OBJ import after the dialog closes.
+    *
+    * @param aScale Uniform multiplier, or zero to cancel.
+    */
+   //------------------------------------------------------------------------------
+   void answerObjSize(double aScale);
+
 signals:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Ask the GUI to size a parsed OBJ before its geometry is serialized.
+    *
+    * @param aExtent Bounds in source units.
+    * @param aDeclared Unit symbol from a file comment, if present.
+    */
+   //------------------------------------------------------------------------------
+   void objSizeRequested(QVector3D aExtent, QString aDeclared);
+
    //------------------------------------------------------------------------------
    /**
     * @brief Notify the GUI about completed work.
@@ -74,6 +94,19 @@ private:
    struct Canceled
    {
    };
+   QSemaphore mSizeReady;
+   double mObjScale = 1;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Await the GUI decision while remaining interruptible during shutdown.
+    *
+    * @param aSize Measured bounds and declared units.
+    * @return Scale in millimeters per OBJ unit.
+    * @throws Canceled If the user declines or interrupts the import.
+    */
+   //------------------------------------------------------------------------------
+   double objScale(const ObjSize &aSize) override;
    QString mPath, mError;
    Project mResult;
    int mPlate = -1;

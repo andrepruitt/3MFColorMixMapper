@@ -265,7 +265,21 @@ Click empty space, press Escape, click Clear selection or click the selected but
 
 ## Wavefront OBJ import
 
-Choose a polygon mesh export and set its units to millimeters. Use relative paths and keep the material libraries and images inside the OBJ folder or its subfolders. The importer resolves `mtllib` relative to the OBJ and `map_Kd` relative to the MTL. Absolute paths, URLs and links outside the model folder are skipped. Reopen the OBJ after editing a companion file to refresh the preview and export.
+Choose a polygon mesh export. Use relative paths and keep the material libraries and images inside the OBJ folder or its subfolders. The importer resolves `mtllib` relative to the OBJ and `map_Kd` relative to the MTL. Absolute paths, URLs and links outside the model folder are skipped. Reopen the OBJ after editing a companion file to refresh the preview and export.
+
+### Confirm the physical size
+
+After reading the OBJ, the mapper measures the vertices used by faces across all objects and groups. The **Import OBJ** dialog shows the overall X, Y and Z spans in millimeters in the original orientation. No axes are swapped. Choose millimeters, centimeters, meters, inches or feet as the source units.
+
+The first supported unit comment, such as `# Units: mm` or `# File units = inches`, takes priority. Without a recognized comment the mapper suggests meters for models whose longest side is at most one coordinate unit and millimeters for larger models. This is a size estimate. Check it against a known measurement, especially for small parts and inch-based exports.
+
+1. Confirm **Source units** first. Changing this selection resets any custom dimensions.
+2. Type the desired length into any nonzero axis and press Tab. The other two axes and scale percentage update together. A flat axis stays at zero.
+3. Select **Import OBJ**. The mapper applies one multiplier to every part about the original origin, preserving proportions and relative placement. The exported 3MF uses these scaled coordinates in millimeters. The OBJ stays unchanged.
+
+For example, a bottle spanning 0.15 units along Y initially shows 150 mm when meters are suggested. Entering 120 mm for Y scales every axis to 80% of that size. **Reset** restores the suggested units and size. **Cancel** keeps the previous project open.
+
+### Geometry and colors
 
 The importer reads positions, texture coordinates and polygon faces, including positive and negative indices, quads and simple concave polygons. Object and group boundaries make separate parts. Material changes within a part become face assignments. Export material libraries and vertex colors before the faces that use them. For ZBrush, place the mask/color blocks after the vertices and before the faces.
 

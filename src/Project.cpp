@@ -65,6 +65,19 @@ public:
 
    //------------------------------------------------------------------------------
    /**
+    * @brief Forward OBJ sizing to the outer loader without changing progress.
+    *
+    * @param aSize Bounds and unit declaration from the OBJ.
+    * @return Uniform coordinate multiplier.
+    */
+   //------------------------------------------------------------------------------
+   double objScale(const ObjSize &aSize) override
+   {
+      return mParent ? mParent->objScale(aSize) : 1;
+   }
+
+   //------------------------------------------------------------------------------
+   /**
     * @brief Forward the highest percentage seen so a second mesh cannot move the bar backward.
     *
     * @param aPercent Completion percentage within the operation.

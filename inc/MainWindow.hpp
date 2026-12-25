@@ -791,6 +791,16 @@ private:
    bool prepareDraft(int aPlate, PlateDraft &aDraft);
 
    ProjectWorker mWorker;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Confirm physical dimensions before publishing a new project.
+    *
+    * @param aExtent Referenced OBJ vertex bounds.
+    * @param aDeclared Source unit from the file, if present.
+    */
+   //------------------------------------------------------------------------------
+   void chooseObjSize(QVector3D aExtent, const QString &aDeclared);
    QWidget *mBody = nullptr;
    QProgressBar *mProgress = nullptr;
    QPushButton *mStop = nullptr;

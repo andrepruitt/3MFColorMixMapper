@@ -3,6 +3,9 @@
 /** @file WindowTests.cpp */
 
 #include "MainWindow.hpp"
+#include "ObjSizeDialog.hpp"
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QInputDialog>
 #include <QListWidget>
@@ -188,6 +191,93 @@ void checkMixes(const Palette &aRack)
 
 class WindowTests
 {
+   //------------------------------------------------------------------------------
+   /** @brief Exercise all axes, unit overrides, reset and a planar model. */
+   //------------------------------------------------------------------------------
+   static void checkSizingControls()
+   {
+      ObjSizeDialog tDialog(ObjSize{QVector3D(0.1f, 0.15f, 0.05f), QString()}, "bottle.obj", nullptr);
+      QComboBox *tUnits = tDialog.findChild<QComboBox *>();
+      QDoubleSpinBox *tX = tDialog.findChild<QDoubleSpinBox *>("sizeX");
+      QDoubleSpinBox *tY = tDialog.findChild<QDoubleSpinBox *>("sizeY");
+      QDoubleSpinBox *tZ = tDialog.findChild<QDoubleSpinBox *>("sizeZ");
+      require(tUnits->currentData() == "m" && tY->value() == 150, "Meter estimate");
+      tX->setValue(40);
+      require(tY->value() == 60 && tZ->value() == 20, "X scaling");
+      tY->setValue(30);
+      require(tX->value() == 20 && tZ->value() == 10, "Y scaling");
+      tZ->setValue(15);
+      require(tX->value() == 30 && tY->value() == 45, "Z scaling");
+      tUnits->setCurrentIndex(tUnits->findData("in"));
+      require(tX->value() == 2.54, "Unit override");
+      tDialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Reset)->click();
+      require(tDialog.scale() == 1000 && tY->value() == 150, "Reset scale");
+      ObjSizeDialog tFlat(ObjSize{QVector3D(10, 0, 50), "cm"}, "sheet.obj", nullptr);
+      require(!tFlat.findChild<QDoubleSpinBox *>("sizeY")->isEnabled() && tFlat.scale() == 10, "Flat axis");
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Reject the active OBJ size dialog to verify cancellation. */
+   //------------------------------------------------------------------------------
+   static void cancelSizing()
+   {
+      ObjSizeDialog *tDialog = dynamic_cast<ObjSizeDialog *>(QApplication::activeModalWidget());
+      if (tDialog)
+      {
+         tDialog->reject();
+      }
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Resize the full assembly to 120 mm along X and import. */
+   //------------------------------------------------------------------------------
+   static void applySizing()
+   {
+      ObjSizeDialog *tDialog = dynamic_cast<ObjSizeDialog *>(QApplication::activeModalWidget());
+      if (tDialog)
+      {
+         tDialog->findChild<QDoubleSpinBox *>("sizeX")->setValue(120);
+         tDialog->findChild<QPushButton *>("import")->click();
+      }
+   }
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Check the asynchronous import dialog and saved coordinates.
+    *
+    * @param aWindow Window with a previously loaded project.
+    */
+   //------------------------------------------------------------------------------
+   static void checkObjImport(MainWindow &aWindow)
+   {
+      QTemporaryDir tDir;
+      QFile tFile(tDir.filePath("assembly.obj"));
+      require(tFile.open(QIODevice::WriteOnly), "Create OBJ fixture");
+      tFile.write("# Units: cm\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nv 900 0 0\n"
+                  "o part1\nf 1 2 3\no part2\nf 4 5 6\n");
+      tFile.close();
+      const QString tPrevious = aWindow.mProject.mPath;
+      QTimer tPrompt;
+      QObject::connect(&tPrompt, &QTimer::timeout, cancelSizing);
+      tPrompt.start(50);
+      aWindow.openProject(tFile.fileName());
+      waitForIdle(aWindow);
+      require(aWindow.mProject.mPath == tPrevious, "Cancel replaced current project");
+      tPrompt.disconnect();
+      QObject::connect(&tPrompt, &QTimer::timeout, applySizing);
+      aWindow.openProject(tFile.fileName());
+      waitForIdle(aWindow);
+      tPrompt.stop();
+      const Project &tModel = aWindow.mProject;
+      require(tModel.mFormat == Project::Wavefront && tModel.mScene.mFaces.size() == 2, "OBJ load");
+      require(tModel.mScene.mFaces.first().mB.x() == 40 && tModel.mScene.mFaces.last().mA.x() == 80,
+              "Uniform part spacing or unused vertex bounds");
+      tModel.save(tModel.suggestedName(), {{1, 1}}, {{1, Qt::red}});
+      const Project tSaved = Project::load(tModel.suggestedName());
+      require(tSaved.mScene.mFaces.last().mB.x() == 120 && tSaved.mScene.mFaces.first().mC.y() == 40,
+              "Prusa scaled dimensions");
+   }
+
    /** Change two tools in one dialog and exclude the first from automatic mapping. */
    static void fillFilaments()
    {
@@ -439,6 +529,8 @@ public:
                checkMapping(*tWindow);
                checkDialogs(*tWindow);
                checkFiles(*tWindow);
+               checkSizingControls();
+               checkObjImport(*tWindow);
                tWindow->close();
                QApplication::exit(0);
                return;

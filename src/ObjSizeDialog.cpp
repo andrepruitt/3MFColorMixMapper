@@ -1,0 +1,154 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/** @file ObjSizeDialog.cpp */
+#include "ObjSizeDialog.hpp"
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QGridLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
+#include <cmath>
+
+namespace ColorMapper
+{
+ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget *aParent)
+    : QDialog(aParent), mSize(aSize)
+{
+   setWindowTitle("Import OBJ");
+   setMinimumWidth(540);
+   setStyleSheet(R"(
+      QDialog {background:#14161a;}
+      QLabel {color:#c7cbd3; font-size:13px;}
+      QLabel#title {color:white; font-size:23px; font-weight:bold;}
+      QLabel#badge {color:#ff873c; font-weight:bold; letter-spacing:1px;}
+      QLabel#summary {background:#20242a; padding:12px; border-radius:6px; color:#f1f3f5;}
+      QDoubleSpinBox, QComboBox, QPushButton {
+         background:#262a31; color:#f7f7fa; border:1px solid #464c56; border-radius:5px; padding:7px;}
+      QDoubleSpinBox {font-size:15px; font-weight:bold; padding-right:8px;}
+      QComboBox QAbstractItemView {background:#262a31; color:white; selection-background-color:#b44b13;}
+      QDoubleSpinBox:focus, QComboBox:focus, QPushButton:hover {border-color:#ff873c;}
+      QDoubleSpinBox:disabled, QPushButton:disabled {color:#838892;}
+      QPushButton {padding:8px 15px;}
+      QPushButton#import:enabled {background:#d85610; border-color:#ff873c; color:white; font-weight:bold;}
+   )");
+   QVBoxLayout *tLayout = new QVBoxLayout(this);
+   tLayout->setContentsMargins(24, 22, 24, 22);
+   tLayout->setSpacing(12);
+   QLabel *tTitle = new QLabel("Import OBJ");
+   tTitle->setObjectName("title");
+   tLayout->addWidget(tTitle);
+   QLabel *tFile = new QLabel(fontMetrics().elidedText(aName, Qt::ElideMiddle, 455));
+   tFile->setTextFormat(Qt::PlainText);
+   tLayout->addWidget(tFile);
+
+   QHBoxLayout *tRow = new QHBoxLayout;
+   tRow->addWidget(new QLabel("Source units"));
+   mUnits = new QComboBox;
+   mUnits->addItem("Millimeters (mm)", "mm");
+   mUnits->addItem("Centimeters (cm)", "cm");
+   mUnits->addItem("Meters (m)", "m");
+   mUnits->addItem("Inches (in)", "in");
+   mUnits->addItem("Feet (ft)", "ft");
+   tRow->addWidget(mUnits, 1);
+   tLayout->addLayout(tRow);
+   QLabel *tHint = new QLabel(mSize.mDeclared.isEmpty()
+      ? QString("Estimated units (%1) from model size. Confirm before importing.").arg(mSize.suggested())
+      : QString("File declares %1. Change the units to override the file.").arg(mSize.mDeclared));
+   tHint->setWordWrap(true);
+   tLayout->addWidget(tHint);
+   tLayout->addSpacing(6);
+   QLabel *tBadge = new QLabel("PRINT SIZE    /    PROPORTIONS LOCKED");
+   tBadge->setObjectName("badge");
+   tLayout->addWidget(tBadge);
+   QGridLayout *tGrid = new QGridLayout;
+   for (int tI = 0; tI < 3; ++tI)
+   {
+      const QString tAxis = QString("XYZ").mid(tI, 1);
+      QLabel *tLabel = new QLabel(tAxis);
+      QDoubleSpinBox *tField = new QDoubleSpinBox;
+      mAxis[tI] = tField;
+      tField->setObjectName("size" + tAxis);
+      tField->setAccessibleName(tAxis + " dimension in millimeters");
+      tField->setButtonSymbols(QAbstractSpinBox::NoButtons);
+      tField->setDecimals(4);
+      tField->setRange(mSize.mExtent[tI] > 0 ? 0.0001 : 0, 1000000);
+      tField->setSuffix(" mm");
+      tField->setEnabled(mSize.mExtent[tI] > 0);
+      tField->setKeyboardTracking(false);
+      tField->setMinimumWidth(135);
+      tField->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+      tGrid->addWidget(tLabel, 0, tI);
+      tGrid->addWidget(tField, 1, tI);
+      tGrid->setColumnStretch(tI, 1);
+      connect(tField, static_cast<void (QDoubleSpinBox::*)(double)>(&QDoubleSpinBox::valueChanged),
+              this, &ObjSizeDialog::dimensionChanged);
+   }
+   tLayout->addLayout(tGrid);
+   tLayout->addWidget(new QLabel("Edit any axis to resize the whole model. Changing units resets the size."));
+   mSummary = new QLabel;
+   mSummary->setObjectName("summary");
+   tLayout->addWidget(mSummary);
+   QDialogButtonBox *tButtons = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Reset);
+   mImport = tButtons->addButton("Import OBJ", QDialogButtonBox::AcceptRole);
+   mImport->setObjectName("import");
+   mImport->setDefault(true);
+   connect(tButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+   connect(tButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+   connect(tButtons->button(QDialogButtonBox::Reset), &QPushButton::clicked, this, &ObjSizeDialog::resetSize);
+   connect(mUnits, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+           this, &ObjSizeDialog::unitChanged);
+   tLayout->addWidget(tButtons);
+   resetSize();
+}
+
+double ObjSizeDialog::scale() const
+{
+   return mScale;
+}
+
+void ObjSizeDialog::resetSize()
+{
+   const QSignalBlocker tBlock(mUnits);
+   mUnits->setCurrentIndex(mUnits->findData(mSize.suggested()));
+   unitChanged();
+}
+
+void ObjSizeDialog::unitChanged()
+{
+   mScale = ObjSize::factor(mUnits->currentData().toString());
+   refresh();
+}
+
+void ObjSizeDialog::dimensionChanged(double aLength)
+{
+   for (int tI = 0; tI < 3; ++tI)
+   {
+      if (sender() == mAxis[tI] && mSize.mExtent[tI] > 0)
+      {
+         mScale = aLength / mSize.mExtent[tI];
+         refresh();
+         break;
+      }
+   }
+}
+
+void ObjSizeDialog::refresh()
+{
+   bool tValid = std::isfinite(mScale) && mScale > 0;
+   for (int tI = 0; tI < 3; ++tI)
+   {
+      const QSignalBlocker tBlock(mAxis[tI]);
+      const double tLength = mSize.mExtent[tI] * mScale;
+      mAxis[tI]->setValue(tLength);
+      tValid = tValid && tLength <= mAxis[tI]->maximum() + 0.00005 && tLength >= mAxis[tI]->minimum() - 0.00005;
+   }
+   mImport->setEnabled(tValid);
+   const double tPercent = 100 * mScale / ObjSize::factor(mUnits->currentData().toString());
+   mSummary->setText(tValid ? QString("Uniform scale    %1%").arg(tPercent, 0, 'g', 6)
+                            : QString("Choose a size between 0.0001 and 1,000,000 mm on each nonzero axis."));
+}
+}
+// UNCLASSIFIED

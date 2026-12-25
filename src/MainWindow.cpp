@@ -515,6 +515,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tBottomLayout->addWidget(mStop);
    tRoot->addLayout(tBottomLayout);
    connect(mStop, &QPushButton::clicked, this, &MainWindow::cancelOperation);
+   connect(&mWorker, &ProjectWorker::objSizeRequested, this, &MainWindow::chooseObjSize, Qt::QueuedConnection);
    connect(&mWorker, &ProjectWorker::progress, this, &MainWindow::showProgress, Qt::QueuedConnection);
    connect(&mWorker, &QThread::finished, this, &MainWindow::finishOperation, Qt::QueuedConnection);
 

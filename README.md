@@ -110,7 +110,7 @@ See the [detailed user guide](docs/UserGuide.md) for printer presets, paint comp
 
 Extract the download first. Keep the OBJ, MTL and texture images together in their original folder structure. Choose **Open** or drag the OBJ into the window. In **Map colors**, check **••• → File colors** for the imported colors and named material assignments. Edit any placeholder swatches, match to your spools, then choose **Review & save → Save mapped 3MF**. Open `model_mapped.3mf` as a project in PrusaSlicer and verify the size, orientation, placement and print settings.
 
-Coordinates are interpreted as millimeters. Textures and gradients become discrete filament regions. See [OBJ import details](docs/UserGuide.md#wavefront-obj-import) for supported records, color priority and limits.
+In **Import OBJ**, confirm the suggested source units, then enter the desired X, Y or Z dimension in millimeters. The other two dimensions follow automatically. The preview and exported project use the same physical size. Textures and gradients become discrete filament regions. See [OBJ import details](docs/UserGuide.md#wavefront-obj-import) for supported records, color priority and limits.
 
 ## Inside a PrusaSlicer 3MF project
 

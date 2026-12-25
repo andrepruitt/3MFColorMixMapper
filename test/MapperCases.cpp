@@ -3,6 +3,7 @@
 /** @file MapperCases.cpp */
 
 #include "ColorMix.hpp"
+#include "ObjSize.hpp"
 #include "Filament.hpp"
 #include "PaintCodec.hpp"
 #include "PartIndex.hpp"
@@ -113,6 +114,33 @@ class MapperCases final : public QObject
 {
    Q_OBJECT
 private slots:
+   //------------------------------------------------------------------------------
+   /** @brief Prefer declared source units and reject unrelated comments. */
+   //------------------------------------------------------------------------------
+   void objDeclaredUnits()
+   {
+      QCOMPARE(ObjSize::declaration("# Units: millimetres"), QString("mm"));
+      QCOMPARE(ObjSize::declaration("# File units=inches"), QString("in"));
+      QCOMPARE(ObjSize::declaration("# unit cm"), QString("cm"));
+      QCOMPARE(ObjSize::declaration("# units = meters"), QString("m"));
+      QCOMPARE(ObjSize::declaration("# Model units: feet"), QString("ft"));
+      QVERIFY(ObjSize::declaration("# object 10 mm").isEmpty());
+      const ObjSize tDeclared{QVector3D(0.05f, 0.15f, 0.1f), "mm"};
+      QCOMPARE(tDeclared.suggested(), QString("mm"));
+      QCOMPARE(ObjSize::factor("ft"), 304.8);
+      QCOMPARE(ObjSize::factor("in"), 25.4);
+   }
+   //------------------------------------------------------------------------------
+   /** @brief Estimate meters for a small Tripo export and retain ordinary mm dimensions. */
+   //------------------------------------------------------------------------------
+   void objEstimate()
+   {
+      const ObjSize tBottle{QVector3D(0.070407f, 0.15f, 0.027108f), QString()};
+      const ObjSize tMetric{QVector3D(12, 50, 0), QString()};
+      QCOMPARE(tBottle.suggested(), QString("m"));
+      QCOMPARE(tMetric.suggested(), QString("mm"));
+      QCOMPARE(ObjSize::factor(tBottle.suggested()), 1000.0);
+   }
    /** Preserve material boundaries inside a single shell through a real Prusa save. */
    void objMaterialRoundTrip()
    {

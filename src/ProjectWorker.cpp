@@ -10,12 +10,15 @@
  */
 
 #include "ProjectWorker.hpp"
+#include "ObjSize.hpp"
+#include <QMetaMethod>
 
 namespace ColorMapper
 {
 void ProjectWorker::begin(const QString &aPath, const Project &aProject, const Mapping &aMap, const Palette &aRack,
                           const PartEdits &aEdits, int aPlate, const QJsonArray &aMixes)
 {
+   mSizeReady.tryAcquire(mSizeReady.available());
    mPlate = aPlate;
    mMixes = aMixes;
    mSaving = !aProject.mPath.isEmpty();
@@ -63,6 +66,34 @@ void ProjectWorker::report(int aPercent, const QString &aStage)
       mStage = aStage;
       emit progress(aPercent, aStage);
    }
+}
+
+void ProjectWorker::answerObjSize(double aScale)
+{
+   mObjScale = aScale;
+   mSizeReady.release();
+}
+
+double ProjectWorker::objScale(const ObjSize &aSize)
+{
+   if (!isSignalConnected(QMetaMethod::fromSignal(&ProjectWorker::objSizeRequested)))
+   {
+      return 1;
+   }
+   emit objSizeRequested(aSize.mExtent, aSize.mDeclared);
+   // A blocking GUI connection can deadlock when the window closes and joins us.
+   while (!mSizeReady.tryAcquire(1, 100))
+   {
+      if (isInterruptionRequested())
+      {
+         throw Canceled();
+      }
+   }
+   if (mObjScale <= 0 || isInterruptionRequested())
+   {
+      throw Canceled();
+   }
+   return mObjScale;
 }
 
 void ProjectWorker::run()

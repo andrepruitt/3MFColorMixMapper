@@ -9,6 +9,7 @@
  */
 #include "MeshLimits.hpp"
 #include "ObjImport.hpp"
+#include "ObjSize.hpp"
 #include "Validation.hpp"
 #include <QDir>
 #include <QFile>
@@ -45,10 +46,11 @@ struct Material
  * @brief Read a bounded logical line, including Wavefront continuation lines.
  *
  * @param aFile Open input stream.
+ * @param aUnits Optional destination for the first recognized unit comment.
  * @return Logical record without ordinary comments.
  */
 //------------------------------------------------------------------------------
-QString line(QFile &aFile)
+QString line(QFile &aFile, QString *aUnits = nullptr)
 {
    QByteArray tData;
    do
@@ -64,6 +66,10 @@ QString line(QFile &aFile)
       tData += ' ';
    } while (!aFile.atEnd());
    QString tText = QString::fromUtf8(tData).simplified();
+   if (aUnits && aUnits->isEmpty() && tText.startsWith('#') && tText.size() < 512)
+   {
+      *aUnits = ObjSize::declaration(tText);
+   }
    if (!tText.startsWith("#MRGB ", Qt::CaseInsensitive))
    {
       tText = tText.section('#', 0, 0).trimmed();
@@ -217,6 +223,7 @@ QColor sample(const Material &aMaterial, const QVector2D &aUv)
 class Reader
 {
    Project &mProject;
+   ObjSize mSize;
    QDir mRoot;
    QVector<QVector3D> mPoints;
    QVector<QColor> mRgb;
@@ -681,6 +688,47 @@ class Reader
 
    //------------------------------------------------------------------------------
    /**
+    * @brief Measure only referenced vertices and scale every part about the same origin.
+    *
+    * @param aProgress Optional interactive import and cancellation handler.
+    * @return Physical bounding box for the status line.
+    */
+   //------------------------------------------------------------------------------
+   QString sizeModel(LoadProgress *aProgress)
+   {
+      QVector3D tLow = mMeshes.first().mObject.mPoints.first(), tHigh = tLow;
+      for (const ObjMesh &tMesh : mMeshes)
+      {
+         for (const QVector3D &tPoint : tMesh.mObject.mPoints)
+         {
+            for (int tAxis = 0; tAxis < 3; ++tAxis)
+            {
+               tLow[tAxis] = qMin(tLow[tAxis], tPoint[tAxis]);
+               tHigh[tAxis] = qMax(tHigh[tAxis], tPoint[tAxis]);
+            }
+         }
+      }
+      mSize.mExtent = tHigh - tLow;
+      require(!mSize.mExtent.isNull(), "OBJ has no measurable dimensions.");
+      const double tScale = aProgress ? aProgress->objScale(mSize) : 1;
+      require(std::isfinite(tScale) && tScale > 0, "Invalid OBJ scale.");
+      if (tScale != 1)
+      {
+         for (ObjMesh &tMesh : mMeshes)
+         {
+            for (QVector3D &tPoint : tMesh.mObject.mPoints)
+            {
+               tPoint *= float(tScale);
+               require(tPoint.lengthSquared() < 1e18f, "Scaled OBJ coordinates exceed the preview range.");
+            }
+         }
+      }
+      const QVector3D tMm = mSize.mExtent * float(tScale);
+      return QString("OBJ %1 × %2 × %3 mm.").arg(tMm.x(), 0, 'g', 7).arg(tMm.y(), 0, 'g', 7).arg(tMm.z(), 0, 'g', 7);
+   }
+
+   //------------------------------------------------------------------------------
+   /**
     * @brief Keep exact sampled colors when possible. Otherwise pool nearby RGB samples.
     */
    //------------------------------------------------------------------------------
@@ -777,7 +825,7 @@ public:
          ++tLine;
          try
          {
-            record(line(aFile));
+            record(line(aFile, &mSize.mDeclared));
          }
          catch (const std::runtime_error &aError)
          {
@@ -790,10 +838,10 @@ public:
       }
       require(!mMeshes.isEmpty(), "No polygon faces in this OBJ. Export a triangulated mesh.");
       require(!mMasks || mMasks == mRgb.size(), "OBJ MRGB count does not match the vertices.");
+      QString tNote = sizeModel(aProgress);
       palette();
       mProject.mFormat = Project::Wavefront;
       mProject.mFormatName = "Wavefront OBJ";
-      QString tNote = "OBJ in mm.";
       if (mMissing)
       {
          tNote += " Missing or unsupported material or texture data.";
