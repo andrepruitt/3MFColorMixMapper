@@ -88,6 +88,19 @@ class MainWindow : public QWidget
    QWidget *mMappingPanel = nullptr;
    QWidget *mRackPanel = nullptr;
    QWidget *mScope = nullptr;
+   QComboBox *mRenderMode = nullptr;
+   QDoubleSpinBox *mLayerHeight = nullptr;
+   QComboBox *mBuildAxis = nullptr;
+
+   //------------------------------------------------------------------------------
+   /** @brief Create mapped preview controls shared by mapping and review. */
+   //------------------------------------------------------------------------------
+   QWidget *layerControls();
+
+   //------------------------------------------------------------------------------
+   /** @brief Refresh only the preview when display parameters change. */
+   //------------------------------------------------------------------------------
+   void updateLayers();
    QWidget *mReviewPanel = nullptr;
    QLabel *mSummary = nullptr;
    QLabel *mChecks = nullptr;

@@ -31,7 +31,23 @@ Changing the mode in **Color mapping** immediately restores the active plate's o
 
 Auto-match considers imported blends first, then other source colors in tool order. The virtual modes retain custom recipes and part overrides. Each match is one undo step. Review approximations in **Edit ColorMix** before saving. The mapper reads and writes PrusaSlicer FullSpectrum version 1.
 
-The mapper compares two- and three-spool blends using CIEDE2000 color difference. An eight-slot printer uses 5% steps. Larger palettes use coarser steps for triples. Matching keeps the existing mix if no candidate improves it. Previews and export colors use the [Prusa FDM Mixer](https://github.com/prusa3d/prusa-fdm-mixer) (MIT, bundled with C++11 compatibility changes). Gradients appear as one height-averaged color. Actual prints can vary with filament, layer height and lighting.
+The mapper compares two- and three-spool blends using CIEDE2000 color difference. An eight-slot printer uses 5% steps. Larger palettes use coarser steps for triples. Matching keeps the existing mix if no candidate improves it. Previews and export colors use the [Prusa FDM Mixer](https://github.com/prusa3d/prusa-fdm-mixer) (MIT, bundled with C++11 compatibility changes). The Blended view represents a gradient with one height-averaged color. Actual prints can vary with filament, layer height and lighting.
+
+## Inspect ColorMix layers
+
+Use the **Mapped** menu below the previews. Assign a virtual tool with **+ ColorMix** or use **Auto-match** with virtual colors enabled. A tool assigned to one physical spool retains that filament throughout the height.
+
+| Mode | What to look for |
+| --- | --- |
+| Blended | The original FDM Mixer prediction. Use it for quick color matching. |
+| Physical layers | Each layer shows one component spool per virtual tool. Zoom in to avoid display aliasing. |
+| Realistic | Distant layers approach the predicted blend. Zoom in to see individual bands, with contrast estimated from surface angle, layer height and the available filament optics. |
+
+**Layer** starts at the project layer height, or 0.15 mm when unavailable. Type 0.010–2.000 mm or use the minus and plus buttons for 0.01 mm steps. **Up** defaults to Z. Choose Y for an upright preview of a Y-up OBJ such as a bottle. This changes the simulated deposition direction without rotating the mesh. The lowest point of the whole model defines layer zero. A horizontal top uses the last layer beneath it.
+
+Point at a feature in either pane and scroll to zoom, up to 160×. Shift-drag to pan and drag to orbit. The original and mapped views share a camera. Selecting a visible stripe selects the assigned virtual tool. Changing a preview setting leaves the project, assignments, Auto-match weights, undo history and exported file unchanged. Set the actual print orientation and layer height in PrusaSlicer.
+
+The layer sequence is an estimate. For fixed recipes the simulator tracks each spool's share and selects the spool furthest behind its target. It repeats the first complete cycle or a maximum of 4,096 layers. Gradients transition between neighboring stops over the model height or recipe height bounds, using up to 16,384 height samples. **Use filament optics** lets Realistic use the profile’s opacity and transmission hints. Without those hints the simulation uses a generic contrast estimate. The renderer does not simulate toolpaths, infill, variable layer heights, separate first layers or exact light scattering. Check the sliced preview for the actual tool order.
 
 ## Restore the author’s colors
 

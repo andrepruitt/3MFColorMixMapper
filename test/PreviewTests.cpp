@@ -338,6 +338,107 @@ void click(Comparison &aView, QPoint aPoint)
    sendMouse(aView, QEvent::MouseButtonRelease, aPoint, Qt::LeftButton, Qt::NoButton);
 }
 
+//------------------------------------------------------------------------------
+/** @brief Check physical ratios, zoom filtering and gradients at known heights. */
+//------------------------------------------------------------------------------
+void checkLayerSamples()
+{
+   LayerPreview tPreview;
+   LayerCamera tCamera;
+   tCamera.mRight = QVector3D(1, 0, 0);
+   tCamera.mEye = QVector3D(0, -1, 0);
+   tCamera.mUp = QVector3D(0, 0, 1);
+   tCamera.mExtent = QVector3D(5, 0, 5);
+   tCamera.mCenter = QVector3D(0, 0, 5);
+   tCamera.mScale = 10;
+   tCamera.mY = 50;
+   const Face tWall{{-5, 0, 0}, {5, 0, 0}, {5, 0, 10}, 1, 1, 1};
+   QVector<QRgb> tLut(5 * 256);
+   for (int tI = 0; tI < 256; ++tI)
+   {
+      tLut[256 + tI] = qRgb(tI, 0, 0);
+      tLut[512 + tI] = qRgb(0, 0, tI);
+      tLut[768 + tI] = qRgb(0, tI, 0);
+      tLut[1024 + tI] = qRgb(tI / 2, 0, tI / 2);
+   }
+   const QRgb *tData = tLut.constData();
+   const QJsonArray tParts{QJsonObject{{"extruder", 1}, {"ratio", 50}}, QJsonObject{{"extruder", 2}, {"ratio", 40}},
+                           QJsonObject{{"extruder", 3}, {"ratio", 10}}};
+   const QJsonArray tMixes{QJsonObject{{"kind", "fullspectrum"}, {"components", tParts}}};
+   tPreview.configure(LayerPreview::Physical, .1, 2);
+   tPreview.prepare(tCamera, 3, tMixes, {});
+   QMap<QRgb, int> tCounts;
+   for (int tY = 90; tY < 100; ++tY)
+   {
+      ++tCounts[tPreview.sample(tWall, 1, 5, tY, 4, 255, tData)];
+   }
+   check(tCounts[qRgb(255, 0, 0)] == 5 && tCounts[qRgb(0, 0, 255)] == 4 && tCounts[qRgb(0, 255, 0)] == 1,
+         "Physical spool ratios");
+   // A sloped face has changing height along a single screen row when
+   // looking down on it. Screen-space stripes would fail this check.
+   LayerCamera tTop = tCamera;
+   tTop.mUp = QVector3D(0, 1, 0);
+   tTop.mEye = QVector3D(0, 0, 1);
+   const Face tSlope{{0, 0, 0}, {5, 0, 5}, {5, 5, 5}, 1, 1, 1};
+   tPreview.prepare(tTop, 3, tMixes, {});
+   check(tPreview.sample(tSlope, 2, 0, 49, 4, 255, tData) == qRgb(255, 0, 0) &&
+             tPreview.sample(tSlope, 2, 1, 49, 4, 255, tData) == qRgb(0, 0, 255), "Tilted surface bands");
+   const Face tCap{{0, 0, 1}, {5, 0, 1}, {5, 5, 1}, 1, 1, 1};
+   check(tPreview.sample(tCap, 3, 2, 49, 4, 255, tData) == tPreview.sample(tCap, 3, 20, 47, 4, 255, tData),
+         "Horizontal cap should use one spool");
+   tCamera.mY += 14;
+   tPreview.prepare(tCamera, 3, tMixes, {});
+   check(tPreview.sample(tWall, 1, 5, 113, 4, 255, tData) == qRgb(255, 0, 0), "Pan moved the layer origin");
+   tPreview.configure(LayerPreview::Realistic, .1, 2);
+   tCamera.mScale = 1;
+   tPreview.prepare(tCamera, 3, tMixes, {});
+   check(tPreview.sample(tWall, 1, 5, 68, 4, 255, tData) == tData[1279], "Distant wall should approach blend");
+   tCamera.mScale = 50;
+   tPreview.prepare(tCamera, 3, tMixes, {{1, 1.15}});
+   const QRgb tOpaque = tPreview.sample(tWall, 1, 5, 311, 4, 255, tData);
+   tPreview.prepare(tCamera, 3, tMixes, {{1, .85}});
+   const QRgb tClear = tPreview.sample(tWall, 1, 5, 311, 4, 255, tData);
+   check(qRed(tOpaque) > qRed(tClear) && qRed(tClear) > qRed(tData[1279]), "Optical contrast and zoom");
+   const QJsonArray tStops{QJsonObject{{"extruder", 1}, {"position", 0}},
+                           QJsonObject{{"extruder", 2}, {"position", 1}}};
+   const QJsonObject tGradient{{"kind", "gradient"}, {"minz", 3}, {"maxz", 7}, {"components", tStops}};
+   tPreview.configure(LayerPreview::Physical, .2, 2);
+   tPreview.prepare(tCamera, 3, {tGradient}, {});
+   check(tPreview.sample(tWall, 1, 5, 300, 4, 255, tData) == qRgb(255, 0, 0), "Gradient low stop");
+   check(tPreview.sample(tWall, 1, 5, -175, 4, 255, tData) == qRgb(0, 0, 255), "Gradient high stop");
+}
+
+//------------------------------------------------------------------------------
+/** @brief Exercise the shared mapped pass with the active CPU or GPU renderer. */
+//------------------------------------------------------------------------------
+void checkLayerPanes()
+{
+   Comparison tView(nullptr);
+   tView.resize(808, 360);
+   Scene tScene;
+   tScene.mFaces.append(Face{{-5, 0, 0}, {5, 0, 0}, {5, 0, 10}, 1, 1, 1});
+   tScene.mFaces.append(Face{{-5, 0, 0}, {5, 0, 10}, {-5, 0, 10}, 1, 2, 1});
+   const QJsonArray tParts{QJsonObject{{"extruder", 1}, {"ratio", 1}}, QJsonObject{{"extruder", 2}, {"ratio", 1}}};
+   tView.setScene(tScene);
+   tView.initializeMixes({QJsonObject{{"kind", "fullspectrum"}, {"components", tParts}}});
+   tView.setColors({{1, Qt::yellow}}, {{1, Qt::red}, {2, Qt::blue}}, {{1, 3}});
+   const QImage tOriginal = pane(tView, 0);
+   const QImage tBlend = pane(tView, 1);
+   tView.setLayerPreview(LayerPreview::Physical, .15, 2);
+   const QImage tBands = pane(tView, 1);
+   check(tBands != tBlend && pane(tView, 0) == tOriginal, "Physical layers changed wrong pane");
+   tView.setLayerPreview(LayerPreview::Physical, .30, 2);
+   check(pane(tView, 1) != tBands, "Layer height did not update");
+   tView.setLayerPreview(LayerPreview::Realistic, .15, 2);
+   const QImage tReal = pane(tView, 1);
+   check(tReal != tBands && tReal != tBlend && pane(tView, 0) == tOriginal, "Realistic surface");
+   click(tView, QPoint(608, 180));
+   check(tView.selectedTool() == 3 && tView.printerSelection(), "Bands must pick their virtual tool");
+   tView.selectTool(0, false);
+   tView.setLayerPreview(LayerPreview::Blended, .15, 2);
+   check(pane(tView, 1) == tBlend && tView.history().count() == 0, "Preview mutated mapping or history");
+}
+
 /** Locate the centers of the blue and yellow sample bars from their rendered pixels. */
 QPoint barCenter(const QImage &aImage, bool aBlue)
 {
@@ -824,6 +925,8 @@ int main(int aArgumentCount, char **aArguments)
       checkPaint();
       checkPartIndex();
       checkFishBlends();
+      checkLayerSamples();
+      checkLayerPanes();
       Project tProject = Project::load(tApp.arguments().at(1));
       const QImage tThumbnail = Comparison::thumbnail(tProject.mScene, tProject.mColors);
       check(!tThumbnail.isNull() && Comparison::thumbnail(Scene(), Palette()).isNull(),

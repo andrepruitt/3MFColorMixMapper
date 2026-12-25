@@ -88,7 +88,7 @@ Click a row to highlight its surfaces in both views. Click the model to identify
 
 Click **+ ColorMix** or **Edit ColorMix**. Choose two or three spools and set their relative weights, or create a height gradient. Here the weights 2 and 1 give **66.7% red and 33.3% blue**. On an eight-slot printer, V1 is destination T9. Hover over a virtual color to inspect its ingredients.
 
-The preview estimates the printed color. A gradient appears as one average color. Check the layers in a ColorMix-capable PrusaSlicer before printing. A project can have up to 255 physical and virtual destinations combined.
+Under the previews, choose **Blended**, **Physical layers** or **Realistic** for the mapped model. Set **Layer** in millimeters and **Up** to the build axis. Scroll over a detail to inspect the filament sequence. Blended uses one swatch for a gradient. The other views follow its color stops. [See preview controls and limits](docs/UserGuide.md#inspect-colormix-layers). Check the layers in a ColorMix-capable PrusaSlicer before printing. A project can have up to 255 physical and virtual destinations combined.
 
 ### Import projects and work by plate
 

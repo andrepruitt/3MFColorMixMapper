@@ -89,6 +89,25 @@ void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
    mColorsDirty = true;
    update();
 }
+void Comparison::setLayerPreview(LayerPreview::Mode aMode, double aHeight, int aAxis)
+{
+   mLayers.configure(aMode, aHeight, aAxis);
+   mColorsDirty = true;
+   update();
+}
+
+OpticalWeights Comparison::previewWeights() const
+{
+   if (mLayers.mode() != LayerPreview::Realistic || !mUseOptics)
+   {
+      return optics();
+   }
+   FilamentOptics tPreview = mOptics;
+   tPreview.mHeight = mLayers.height();
+   return tPreview.weights(mRack, mProfiles.mPrinters.isEmpty() ? QJsonObject()
+                                    : mProfiles.mPrinters.at(mProfiles.mActive).mFilaments);
+}
+
 void Comparison::setColors(const Palette &aSource, const Palette &aRack, const Mapping &aMap)
 {
    mSource = aSource;
@@ -439,6 +458,15 @@ void Comparison::render(QSize aSize, float aScale)
    tCam.mScale = .46f * qMin(tW / tHalfX, tH / tHalfY) * mZoom;
    tCam.mX = tW * .5f + float(mPan.x()) * aScale;
    tCam.mY = tH * .5f + float(mPan.y()) * aScale;
+   mLayerCamera.mCenter = mCenter;
+   mLayerCamera.mExtent = mExtent;
+   mLayerCamera.mRight = tCam.mRight;
+   mLayerCamera.mUp = tCam.mUp;
+   mLayerCamera.mEye = tCam.mEye;
+   mLayerCamera.mScale = tCam.mScale;
+   mLayerCamera.mX = tCam.mX;
+   mLayerCamera.mY = tCam.mY;
+   mLayerCamera.mSamples = aScale;
    Point tLight = (tCam.mEye * .55f + tCam.mUp * .78f - tCam.mRight * .35f).normalized();
 #if defined(INDX_METAL) || defined(INDX_D3D11) || defined(INDX_OPENGL)
    mUsingGpu = mGpu.draw(mScene.mFaces, aSize, mCenter, tCam.mRight, tCam.mUp, tCam.mEye, tLight, tCam.mScale, tCam.mX,
@@ -584,6 +612,23 @@ void Comparison::buildShades(QVector<QRgb> (&aLut)[2][2], const Palette &aTarget
    }
 }
 
+bool Comparison::selectionEdge(int aIndex, int aWidth) const
+{
+   if (aIndex < 2 * aWidth || aIndex >= mPixels.size() - 2 * aWidth ||
+       aIndex % aWidth < 2 || aIndex % aWidth >= aWidth - 2)
+   {
+      return true;
+   }
+   for (int tD : {-2, 2, -2 * aWidth, 2 * aWidth, -1, 1, -aWidth, aWidth})
+   {
+      if (!mStyles.at(mPixels.at(aIndex + tD) >> 8).mActive)
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
 void Comparison::recolor()
 {
    // Cache the destination and highlight once per face instead of hashing per pixel.
@@ -599,7 +644,13 @@ void Comparison::recolor()
          tPalette.append(mSource.value(tId));
       }
    }
-   const Palette tTargets = ColorMix::destinations(mRack, mMixes, optics());
+   const OpticalWeights tWeights = previewWeights();
+   const Palette tTargets = ColorMix::destinations(mRack, mMixes, tWeights);
+   const bool tLayers = mLayers.enabled();
+   if (tLayers)
+   {
+      mLayers.prepare(mLayerCamera, mRack.size(), mMixes, tWeights);
+   }
    FaceStyle *tStyles = mStyles.data();
    for (int tId : static_cast<const QVector<int> &>(mVisibleFaces))
    {
@@ -625,25 +676,14 @@ void Comparison::recolor()
       int tSource = tStyles[tId].mSource;
       int tDim = mSelected && !tStyles[tId].mActive;
       tLeft[tI] = tLut[0][tDim][tSource * 256 + tShade];
-      tRight[tI] = tLut[1][tDim][tStyles[tId].mTarget * 256 + tShade];
-      if (tStyles[tId].mActive)
+      const int tTarget = tStyles[tId].mTarget;
+      const QRgb *tMapped = tLut[1][tDim].constData();
+      tRight[tI] = tLayers && tTarget
+                       ? mLayers.sample(mScene.mFaces.at(tId - 1), tId, tI % tW, tI / tW, tTarget, tShade, tMapped)
+                       : tMapped[tTarget * 256 + tShade];
+      if (tStyles[tId].mActive && selectionEdge(tI, tW))
       {
-         bool tEdge = tI < 2 * tW || tI >= mPixels.size() - 2 * tW || tI % tW < 2 || tI % tW >= tW - 2;
-         if (!tEdge)
-         {
-            for (int tD : {-2, 2, -2 * tW, 2 * tW, -1, 1, -tW, tW})
-            {
-               if (!tStyles[mPixels.at(tI + tD) >> 8].mActive)
-               {
-                  tEdge = true;
-                  break;
-               }
-            }
-         }
-         if (tEdge)
-         {
-            tLeft[tI] = tRight[tI] = qRgb(64, 255, 220);
-         }
+         tLeft[tI] = tRight[tI] = qRgb(64, 255, 220);
       }
    }
    mColorsDirty = false;
@@ -977,13 +1017,25 @@ void Comparison::mouseMoveEvent(QMouseEvent *aE)
 }
 void Comparison::wheelEvent(QWheelEvent *aE)
 {
+   // Keep the inspected layer under the pointer in either synchronized pane.
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+   const QPointF tPointer = aE->position();
+#else
+   const QPointF tPointer = aE->posF();
+#endif
+   const QRect tPane = paneRect(paneRect(1).contains(tPointer.toPoint()) ? 1 : 0);
+   const float tBefore = mZoom;
    zoomBy(aE->angleDelta().y() / 120.);
+   if (tPane.contains(tPointer.toPoint()))
+   {
+      mPan += (tPointer - QRectF(tPane).center()) * (1. - mZoom / tBefore);
+   }
    aE->accept();
 }
 void Comparison::zoomBy(double aSteps)
 {
    float tOld = mZoom;
-   mZoom = qBound(.2f, mZoom * float(std::pow(1.15, aSteps)), 12.f);
+   mZoom = qBound(.2f, mZoom * float(std::pow(1.15, aSteps)), 160.f);
    mPan *= mZoom / tOld;
    mSettle.start(160);
    mDirty = true;

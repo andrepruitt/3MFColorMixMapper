@@ -243,6 +243,9 @@ void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
    mStatusLabel->repaint();
    mProject = std::move(aLoaded);
    mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
+   mBuildAxis->setCurrentIndex(2);
+   mLayerHeight->setValue(mProject.mOptics.mHeight > 0 ? mProject.mOptics.mHeight : .15);
+   updateLayers();
    refreshPrinterTarget();
    populatePlateMenu();
    if (mOpenedFromDialog)

@@ -6,6 +6,7 @@
 #define COLORMAPPER_COMPARISON_HPP
 
 #include "PartIndex.hpp"
+#include "LayerPreview.hpp"
 #include "PrinterProfiles.hpp"
 #include "ColorMix.hpp"
 #ifdef INDX_METAL
@@ -39,6 +40,16 @@ class Comparison : public QWidget
 {
    Q_OBJECT
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Change only the mapped preview, leaving assignments and export untouched.
+    *
+    * @param aMode Blended, physical layers or realistic.
+    * @param aHeight Preview layer height in millimeters.
+    * @param aAxis Build direction, 0 for X, 1 for Y or 2 for Z.
+    */
+   //------------------------------------------------------------------------------
+   void setLayerPreview(LayerPreview::Mode aMode, double aHeight, int aAxis);
    //------------------------------------------------------------------------------
    /**
     * @brief Initialize Comparison for synchronized model previews.
@@ -595,6 +606,17 @@ private:
 
    //------------------------------------------------------------------------------
    /**
+    * @brief Test the selection outline separately from deposited layer colors.
+    *
+    * @param aIndex Linear pixel position.
+    * @param aWidth Render width.
+    * @return True if a selected sample touches the edge of the selection.
+    */
+   //------------------------------------------------------------------------------
+   bool selectionEdge(int aIndex, int aWidth) const;
+
+   //------------------------------------------------------------------------------
+   /**
     * @brief Select the frontmost surface at the click location.
     *
     * @param aPosition Position in widget coordinates.
@@ -648,7 +670,18 @@ private:
    Scene mScene;
    PrinterProfiles mProfiles;
    Palette mSource, mRack;
+   LayerCamera mLayerCamera;
+   LayerPreview mLayers;
    FilamentOptics mOptics;
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Calculate visual weights at the independent preview height.
+    *
+    * @return Estimated spool visibility for the mapped panel only.
+    */
+   //------------------------------------------------------------------------------
+   OpticalWeights previewWeights() const;
    bool mUseOptics = true;
    QJsonArray mMixes;
    Mapping mMap;

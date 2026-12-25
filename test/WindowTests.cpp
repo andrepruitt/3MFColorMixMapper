@@ -278,6 +278,32 @@ class WindowTests
               "Prusa scaled dimensions");
    }
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Confirm the mapped-only controls never rewrite the loaded project.
+    *
+    * @param aWindow Main window after opening the initial project.
+    */
+   //------------------------------------------------------------------------------
+   static void checkPreviewControls(MainWindow &aWindow)
+   {
+      const double tHeight = aWindow.mProject.mOptics.mHeight;
+      const Mapping tBefore = aWindow.mComparison->mapping();
+      const int tIndex = aWindow.mComparison->history().index();
+      require(!aWindow.mLayerHeight->isEnabled() && aWindow.mBuildAxis->currentText() == "Z",
+              "Default preview settings");
+      require(qAbs(aWindow.mLayerHeight->value() - (tHeight > 0 ? tHeight : .15)) < .001, "Layer height source");
+      aWindow.mRenderMode->setCurrentIndex(1);
+      require(aWindow.mLayerHeight->isEnabled() && aWindow.mBuildAxis->isEnabled(), "Missing layer controls");
+      aWindow.mLayerHeight->setValue(.20);
+      aWindow.mBuildAxis->setCurrentIndex(1);
+      aWindow.mRenderMode->setCurrentIndex(2);
+      pump(25);
+      aWindow.mRenderMode->setCurrentIndex(0);
+      require(tHeight == aWindow.mProject.mOptics.mHeight && tBefore == aWindow.mComparison->mapping() &&
+                  tIndex == aWindow.mComparison->history().index(), "Preview changed underlying mapping");
+   }
+
    /** Change two tools in one dialog and exclude the first from automatic mapping. */
    static void fillFilaments()
    {
@@ -522,6 +548,7 @@ public:
                            tSettings.value("dialogs/openDirectory").toString() ==
                                QDir::cleanPath(QFileInfo(tSettings.fileName()).absolutePath() + "/.."),
                        "Settings migration");
+               checkPreviewControls(*tWindow);
                checkColorRow();
                checkSetup(tWindow->mComparison->profiles());
                checkMixes(tWindow->rack());

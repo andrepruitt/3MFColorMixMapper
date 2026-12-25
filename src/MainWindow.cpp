@@ -71,6 +71,88 @@ void filterProjectFiles(QFileDialog &aDialog)
 
 namespace ColorMapper
 {
+QWidget *MainWindow::layerControls()
+{
+   QFrame *tBar = new QFrame;
+   tBar->setObjectName("layerControls");
+   tBar->setStyleSheet(R"(
+      #layerControls {background:#191b20; border:1px solid #363b43; border-radius:7px;}
+      #layerControls QPushButton {background:#292d33; border:1px solid #50565f; padding:0; border-radius:4px;}
+      #layerControls QPushButton:hover {border-color:#ff7a24;}
+      #layerControls QPushButton:disabled {color:#82868c;}
+      #layerControls QLabel {font-size:13px; color:#c4cbd4;}
+      #layerControls QComboBox, #layerControls QDoubleSpinBox {
+         background:#272b31; color:#f4f6fa; border:1px solid #464c55; border-radius:4px; padding:4px;}
+      #layerControls QComboBox:focus, #layerControls QDoubleSpinBox:focus {border-color:#ff7a24;}
+      #layerControls QComboBox:disabled, #layerControls QDoubleSpinBox:disabled {color:#888f99;}
+   )");
+   QHBoxLayout *tRow = new QHBoxLayout(tBar);
+   tRow->setContentsMargins(10, 5, 10, 5);
+   tRow->addWidget(new QLabel("<b>Mapped</b>"));
+   mRenderMode = new QComboBox;
+   mRenderMode->setObjectName("mappedRendering");
+   mRenderMode->setAccessibleName("Mapped preview rendering");
+   mRenderMode->addItems({"Blended", "Physical layers", "Realistic"});
+   mRenderMode->setToolTip("Blended shows the predicted color. Physical layers shows the estimated spool sequence. "
+                           "Realistic blends unresolved layers. Zoom in to see individual layers.");
+   tRow->addWidget(mRenderMode, 1);
+   tRow->addWidget(new QLabel("Layer"));
+   mLayerHeight = new QDoubleSpinBox;
+   mLayerHeight->setObjectName("previewLayerHeight");
+   mLayerHeight->setAccessibleName("Preview layer height in millimeters");
+   mLayerHeight->setRange(.01, 2);
+   mLayerHeight->setDecimals(3);
+   mLayerHeight->setSingleStep(.01);
+   mLayerHeight->setSuffix(" mm");
+   mLayerHeight->setValue(.15);
+   mLayerHeight->setKeyboardTracking(false);
+   mLayerHeight->setToolTip("Preview only. Starts at the project layer height or 0.15 mm. Set print height in the slicer.");
+   mLayerHeight->setButtonSymbols(QAbstractSpinBox::NoButtons);
+   mLayerHeight->setAlignment(Qt::AlignCenter);
+   QPushButton *tLess = new QPushButton("−");
+   QPushButton *tMore = new QPushButton("+");
+   for (QPushButton *tButton : {tLess, tMore})
+   {
+      tButton->setFixedSize(27, 27);
+      tButton->setAutoRepeat(true);
+      tButton->setAccessibleName(tButton == tLess ? "Decrease preview layer height" : "Increase preview layer height");
+      tButton->setToolTip(tButton->accessibleName());
+      connect(mRenderMode, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+              tButton, &QPushButton::setEnabled);
+      tButton->setEnabled(false);
+   }
+   connect(tLess, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepDown);
+   connect(tMore, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepUp);
+   tRow->addWidget(tLess);
+   tRow->addWidget(mLayerHeight);
+   tRow->addWidget(tMore);
+   tRow->addWidget(new QLabel("Up"));
+   mBuildAxis = new QComboBox;
+   mBuildAxis->setObjectName("previewBuildAxis");
+   mBuildAxis->setAccessibleName("Preview build direction");
+   mBuildAxis->addItems({"X", "Y", "Z"});
+   mBuildAxis->setCurrentIndex(2);
+   mBuildAxis->setToolTip("Preview build direction. Use Z for sliced orientation or Y for a Y-up OBJ. "
+                          "Orient the actual print in your slicer.");
+   tRow->addWidget(mBuildAxis);
+   connect(mRenderMode, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+           this, &MainWindow::updateLayers);
+   connect(mBuildAxis, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+           this, &MainWindow::updateLayers);
+   connect(mLayerHeight, static_cast<void (QDoubleSpinBox::*)(double)>(&QDoubleSpinBox::valueChanged),
+           this, &MainWindow::updateLayers);
+   updateLayers();
+   return tBar;
+}
+
+void MainWindow::updateLayers()
+{
+   const LayerPreview::Mode tMode = static_cast<LayerPreview::Mode>(mRenderMode->currentIndex());
+   mBuildAxis->setEnabled(tMode != LayerPreview::Blended);
+   mLayerHeight->setEnabled(tMode != LayerPreview::Blended);
+   mComparison->setLayerPreview(tMode, mLayerHeight->value(), mBuildAxis->currentIndex());
+}
+
 MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
 {
    setWindowTitle(QApplication::applicationDisplayName());
@@ -264,6 +346,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tPreviewLayout->setContentsMargins(12, 12, 12, 10);
    mComparison = new Comparison(tCanvas);
    tPreviewLayout->addWidget(mComparison, 1);
+   tPreviewLayout->addWidget(layerControls());
    tPreviewLayout->addWidget(tControls);
    mSplitter->addWidget(tCanvas);
    mComparison->initializeProfiles(tProfiles);

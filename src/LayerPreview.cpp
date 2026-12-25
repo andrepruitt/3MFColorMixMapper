@@ -1,0 +1,249 @@
+// UNCLASSIFIED
+// Copyright (c) 2026 Salt City Software
+/**
+ * @file LayerPreview.cpp
+ * @brief Simulate physical filament changes in the common mapped-color pass.
+ *
+ * The GPU or CPU has already chosen the frontmost triangle. Its plane gives
+ * height at the sample center without a second depth readback or mesh split.
+ * Only a color changes here. Picking always retains the original face ID.
+ */
+#include "LayerPreview.hpp"
+#include "ColorMix.hpp"
+#include <cmath>
+
+namespace ColorMapper
+{
+namespace
+{
+//------------------------------------------------------------------------------
+/**
+ * @brief Interpolate two shaded colors using an eight-bit share of the second.
+ *
+ * @param aFirst Underlying predicted shade.
+ * @param aSecond Deposited filament shade.
+ * @param aShare Contribution of the deposited shade.
+ * @return Weighted output color.
+ */
+//------------------------------------------------------------------------------
+QRgb interpolate(QRgb aFirst, QRgb aSecond, int aShare)
+{
+   const int tRest = 255 - aShare;
+   return qRgb((qRed(aFirst) * tRest + qRed(aSecond) * aShare + 127) / 255,
+               (qGreen(aFirst) * tRest + qGreen(aSecond) * aShare + 127) / 255,
+               (qBlue(aFirst) * tRest + qBlue(aSecond) * aShare + 127) / 255);
+}
+} // namespace
+
+void LayerPreview::configure(Mode aMode, double aHeight, int aAxis)
+{
+   mMode = aMode;
+   mHeight = qBound(.01, aHeight, 2.);
+   mAxis = qBound(0, aAxis, 2);
+}
+bool LayerPreview::enabled() const
+{
+   return mMode != Blended;
+}
+double LayerPreview::height() const
+{
+   return mHeight;
+}
+LayerPreview::Mode LayerPreview::mode() const
+{
+   return mMode;
+}
+
+QVector<LayerPreview::Band> LayerPreview::fixedBands(const QJsonArray &aParts)
+{
+   QVector<double> tShares, tDebt;
+   QVector<quint8> tIds;
+   double tTotal = 0;
+   for (const QJsonValue &tPart : aParts)
+   {
+      const QJsonObject tComponent = tPart.toObject();
+      const double tRatio = tComponent.value("ratio").toDouble();
+      tShares.append(tRatio);
+      tTotal += tRatio;
+      tIds.append(quint8(tComponent.value("extruder").toInt()));
+      tDebt.append(0);
+   }
+   QVector<Band> tBands;
+   // Stop at the first complete cycle for exact ratios such as 2:1.
+   // Bound memory even for arbitrary fractional recipes.
+   for (int tLayer = 0; tLayer < 4096; ++tLayer)
+   {
+      int tBest = 0;
+      for (int tI = 0; tI < tShares.size(); ++tI)
+      {
+         tDebt[tI] += tShares[tI] / tTotal;
+         if (tDebt[tI] > tDebt[tBest])
+         {
+            tBest = tI;
+         }
+      }
+      tDebt[tBest] -= 1;
+      tBands.append(Band{tIds[tBest], 0, 0, 0});
+      double tError = 0;
+      for (double tDebtValue : tDebt)
+      {
+         tError += std::abs(tDebtValue);
+      }
+      if (tError < 1e-9)
+      {
+         break;
+      }
+   }
+   return tBands;
+}
+
+QVector<LayerPreview::Band> LayerPreview::gradientBands(const QJsonObject &aMix) const
+{
+   const QJsonArray tStops = aMix.value("components").toArray();
+   const double tStart = aMix.value("minz").toDouble(0);
+   const double tEnd = aMix.value("maxz").toDouble(mSpan);
+   const int tSize = int(qBound(1., mLayers, 16384.));
+   QVector<Band> tBands;
+   tBands.reserve(tSize);
+   int tIndex = 1;
+   double tDebt = .5;
+   for (int tI = 0; tI < tSize; ++tI)
+   {
+      const double tZ = (tI + .5) * mLayers * mHeight / tSize;
+      const double tAt = tEnd > tStart ? qBound(0., (tZ - tStart) / (tEnd - tStart), 1.) : 0;
+      while (tIndex + 1 < tStops.size() && tAt > tStops.at(tIndex).toObject().value("position").toDouble())
+      {
+         ++tIndex;
+      }
+      const QJsonObject tA = tStops.at(tIndex - 1).toObject(), tB = tStops.at(tIndex).toObject();
+      const double tLow = tA.value("position").toDouble(), tHigh = tB.value("position").toDouble();
+      const double tFraction = qBound(0., (tAt - tLow) / (tHigh - tLow), 1.);
+      const quint8 tFirst = quint8(tA.value("extruder").toInt()), tSecond = quint8(tB.value("extruder").toInt());
+      tDebt += tFraction;
+      const bool tUseSecond = tDebt >= 1;
+      if (tUseSecond)
+      {
+         tDebt -= 1;
+      }
+      tBands.append(Band{tUseSecond ? tSecond : tFirst, tFirst, tSecond, quint8(qRound(255 * tFraction))});
+   }
+   return tBands;
+}
+
+void LayerPreview::prepare(const LayerCamera &aCamera, int aCount, const QJsonArray &aMixes,
+                           const OpticalWeights &aWeights)
+{
+   mCamera = aCamera;
+   for (Plane &tPlane : mPlanes)
+   {
+      tPlane.mId = 0;
+   }
+   const double tSpan = 2. * mCamera.mExtent[mAxis];
+   const double tLayers = qMax(1., std::ceil(tSpan / mHeight - 1e-6));
+   mContrast.resize(aCount + 1);
+   for (int tId = 1; tId <= aCount; ++tId)
+   {
+      // Reuse profile opacity and transmission weights. Thin, translucent
+      // roads allow more of the predicted blend to show through.
+      const double tSignal = aWeights.value(tId, 1.) - 1;
+      mContrast[tId] = float(qBound(.12, .65 + 1.8 * tSignal + .18 * (mHeight - .15) / (mHeight + .15), 1.));
+   }
+   if (mRecipes == aMixes && mCount == aCount && mSpan == tSpan && mLayers == tLayers && mCachedHeight == mHeight)
+   {
+      return;
+   }
+   mCount = aCount;
+   mSpan = tSpan;
+   mLayers = tLayers;
+   mCachedHeight = mHeight;
+   mRecipes = aMixes;
+   mBands.clear();
+   if (!ColorMix::valid(aMixes, aCount))
+   {
+      return;
+   }
+   for (const QJsonValue &tValue : aMixes)
+   {
+      const QJsonObject tMix = tValue.toObject();
+      mBands.append(ColorMix::gradient(tMix) ? gradientBands(tMix) : fixedBands(tMix.value("components").toArray()));
+   }
+}
+
+void LayerPreview::project(Plane &aPlane, const Face &aFace, int aId) const
+{
+   const QVector3D tN = QVector3D::crossProduct(aFace.mB - aFace.mA, aFace.mC - aFace.mA);
+   const double tDot = QVector3D::dotProduct(tN, mCamera.mEye);
+   const QVector3D tV = aFace.mA - mCamera.mCenter;
+   aPlane = Plane();
+   aPlane.mId = aId;
+   aPlane.mBase = (double(tV[mAxis]) + mCamera.mExtent[mAxis]) / mHeight;
+   if (std::abs(tDot) < 1e-25)
+   {
+      return;
+   }
+   // Move in the image plane, then along the eye ray back to the face.
+   // The resulting height function is affine even on sloping walls.
+   const double tSlope = mCamera.mEye[mAxis] / tDot;
+   const double tScale = mCamera.mScale * mHeight;
+   aPlane.mDx = (mCamera.mRight[mAxis] - tSlope * QVector3D::dotProduct(tN, mCamera.mRight)) / tScale;
+   aPlane.mDy = (tSlope * QVector3D::dotProduct(tN, mCamera.mUp) - mCamera.mUp[mAxis]) / tScale;
+   const double tX = mCamera.mX + QVector3D::dotProduct(tV, mCamera.mRight) * mCamera.mScale;
+   const double tY = mCamera.mY - QVector3D::dotProduct(tV, mCamera.mUp) * mCamera.mScale;
+   aPlane.mBase += (.5 - tX) * aPlane.mDx + (.5 - tY) * aPlane.mDy;
+   aPlane.mWall = 1.f - qMin(1.f, std::abs(tN[mAxis]) / tN.length());
+   if (tN[(mAxis + 1) % 3] == 0 && tN[(mAxis + 2) % 3] == 0)
+   {
+      // A horizontal cap belongs to the last deposited layer beneath it.
+      aPlane.mDx = aPlane.mDy = 0;
+      aPlane.mBase = (double(tV[mAxis]) + mCamera.mExtent[mAxis]) / mHeight - 1e-5;
+   }
+   const double tFootprint = std::hypot(aPlane.mDx, aPlane.mDy) * qMax(1.f, mCamera.mSamples);
+   const double tPixels = 1. / qMax(1e-9, tFootprint);
+   aPlane.mDetail = float(qBound(0., (tPixels - .35) / 1.45, 1.));
+}
+
+QRgb LayerPreview::sample(const Face &aFace, int aId, int aX, int aY, int aTarget, int aShade, const QRgb *aLut)
+{
+   Plane &tPlane = mPlanes[aId & 255];
+   if (tPlane.mId != aId)
+   {
+      project(tPlane, aFace, aId);
+   }
+   const double tPosition = qBound(0., tPlane.mBase + tPlane.mDx * aX + tPlane.mDy * aY, mSpan / mHeight);
+   const double tLayer = qMin(mLayers - 1, std::floor(tPosition));
+   const int tIndex = aTarget - mCount - 1;
+   int tTool = aTarget;
+   QRgb tBlend = aLut[aTarget * 256 + aShade];
+   if (tIndex >= 0)
+   {
+      if (tIndex >= mBands.size())
+      {
+         return tBlend;
+      }
+      const QVector<Band> &tBands = mBands.at(tIndex);
+      const bool tGradient = tBands.first().mLow != 0;
+      const int tStep =
+          tGradient ? int(tLayer * tBands.size() / mLayers) : int(std::fmod(tLayer, double(tBands.size())));
+      const Band &tBand = tBands.at(tStep);
+      tTool = tBand.mTool;
+      if (tGradient)
+      {
+         tBlend = interpolate(aLut[tBand.mLow * 256 + aShade], aLut[tBand.mHigh * 256 + aShade], tBand.mFraction);
+      }
+   }
+   if (mMode == Physical && tIndex >= 0)
+   {
+      return aLut[tTool * 256 + aShade];
+   }
+   if (tPlane.mDetail <= 0)
+   {
+      return tBlend;
+   }
+   const double tEdge = 2 * (tPosition - tLayer) - 1;
+   const double tRidge = 1. - .22 * tPlane.mWall * tEdge * tEdge;
+   const int tLight = qBound(1, qRound(tRidge * aShade), 255);
+   const float tContrast = tIndex < 0 ? 1.f : 1 - tPlane.mWall * (1 - mContrast.at(tTool));
+   return interpolate(tBlend, aLut[tTool * 256 + tLight], qRound(255 * tPlane.mDetail * tContrast));
+}
+} // namespace ColorMapper
+// UNCLASSIFIED
