@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MixDialog.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MixDialog.cpp
+ * @brief Edit virtual filament recipes.
+ * @date 2026-12-25
+ *
+ * @details Component tools refer to physical slots. The order of the accepted recipes determines their
+ *    destination numbers.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MixDialog.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Add an editable two-spool blend to the draft.
+ *
+ * @details Append after existing recipes so their destination numbers remain stable.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MixDialog::appendMix()
 {
    const QJsonArray tParts{QJsonObject{{"extruder", 1}, {"ratio", 0.5}}, QJsonObject{{"extruder", 2}, {"ratio", 0.5}}};
@@ -14,6 +38,17 @@ void MixDialog::appendMix()
    mList->setCurrentIndex(mRecipes.size() - 1);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Remove the final virtual slot without shifting earlier IDs.
+ *
+ * @details Removing the last item avoids renumbering earlier entries.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MixDialog::removeLast()
 {
    const int tIndex = mList->currentIndex();
@@ -24,6 +59,17 @@ void MixDialog::removeLast()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Load a recipe into the component editors.
+ *
+ * @details Populate the editor from the selected recipe before accepting further changes.
+ *
+ * @param aIndex Zero-based selection index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MixDialog::showMix(int aIndex)
 {
    mLoading = true;
@@ -49,6 +95,17 @@ void MixDialog::showMix(int aIndex)
    refresh();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Rebuild the selected recipe after component edits.
+ *
+ * @details Record the current ingredients against their physical slot numbers.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MixDialog::updateRecipe()
 {
    const int tIndex = mList->currentIndex();
@@ -81,6 +138,17 @@ void MixDialog::updateRecipe()
    refresh();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update blend feedback and recipe editing controls.
+ *
+ * @details Invalid component combinations must not leave an apparently usable preview.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MixDialog::refresh()
 {
    const int tIndex = mList->currentIndex();
@@ -92,6 +160,7 @@ void MixDialog::refresh()
    mList->setEnabled(tValid && tIndex >= 0);
    mAdd->setEnabled(tValid && mRack.size() + mRecipes.size() < Project::MaxDestinations);
    mApply->setEnabled(tValid);
+   // Accumulate the recipe shares before updating the percentage display.
    double tTotal = 0;
    for (const QJsonValue &tPart : tParts)
    {
@@ -131,6 +200,21 @@ void MixDialog::refresh()
                     : "Weights are relative. For example, 2 and 1 give 66.7% and 33.3%.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize MixDialog for editing virtual filaments.
+ *
+ * @details Keep recipe editing isolated until the dialog is accepted.
+ *
+ * @param aParent Owning Qt widget.
+ * @param aRack Physical slot colors.
+ * @param aRecipes Initial blend definitions.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ * @param aHeight Nominal layer height in millimeters.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &aRecipes, const OpticalWeights &aWeights,
                      double aHeight)
     : QDialog(aParent), mRack(aRack), mOpticalWeights(aWeights), mRecipes(aRecipes)
@@ -147,6 +231,7 @@ MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &a
       QPushButton#apply:enabled { background:#d95300; border-color:#ff7626; font-weight:bold; }
       QWidget:disabled { color:#91939a; }
     )");
+   // Separate recipe selection from the physical component editors.
    QGridLayout *tGrid = new QGridLayout(this);
    tGrid->setContentsMargins(22, 20, 22, 20);
    tGrid->setSpacing(12);
@@ -190,6 +275,7 @@ MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &a
       connect(mTools[tI], QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MixDialog::updateRecipe);
       connect(mWeights[tI], QOverload<int>::of(&QSpinBox::valueChanged), this, &MixDialog::updateRecipe);
    }
+   // Keep validation feedback next to the resulting swatch.
    mMessage = new QLabel;
    mMessage->setWordWrap(true);
    tGrid->addWidget(mMessage, 7, 0, 1, 4);
@@ -233,6 +319,17 @@ MixDialog::MixDialog(QWidget *aParent, const Palette &aRack, const QJsonArray &a
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the recipes staged by the virtual tool editor.
+ *
+ * @details The caller uses array order to determine each virtual destination.
+ *
+ * @param None.
+ *
+ * @return Staged virtual colors in printer order.
+ */
+//------------------------------------------------------------------------------
 QJsonArray MixDialog::recipes() const
 {
    return mRecipes;

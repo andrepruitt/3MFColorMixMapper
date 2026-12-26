@@ -1,13 +1,21 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file Scene.cpp
- * @brief Expand reusable mesh definitions into world-space faces.
+ * @brief Expand a build into world-space preview faces.
+ * @date 2026-12-25
  *
- * Assembly reads volume settings before decoding triangles, then expands objects at their build
- * placements. PaintTree::split and the archive writer in Project.cpp must visit terminal nodes in the
- * same order. A change to either traversal should be tested by saving a local edit and reopening it.
+ * @details Assembly reads volume settings before decoding triangles, then expands objects at their
+ *    build placements. PaintTree::split and the archive writer in Project.cpp must visit terminal
+ *    nodes in the same order. A change to either traversal should be tested by saving a local edit and
+ *    reopening it.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "MeshLimits.hpp"
 #include "PartIndex.hpp"
@@ -33,8 +41,12 @@ using Attributes = QXmlStreamAttributes;
 /**
  * @brief Reject a broken geometry invariant before dereferencing model data.
  *
+ * @details Abort this preview pass before using invalid indices or malformed coordinates.
+ *
  * @param aValid Condition required to continue.
  * @param aReason Explanation displayed when the preview cannot be built.
+ *
+ * @return None.
  * @throws std::runtime_error If the geometry or its metadata fails validation.
  */
 //------------------------------------------------------------------------------
@@ -50,7 +62,10 @@ void check(bool aValid, const char *aReason = "Invalid model geometry")
 /**
  * @brief Parse a bounded coordinate or transform coefficient.
  *
+ * @details Reject extreme or nonfinite coordinates before they enter geometric operations.
+ *
  * @param aValue Numeric XML field.
+ *
  * @return Finite floating-point component.
  * @throws std::runtime_error If the geometry or its metadata fails validation.
  */
@@ -67,7 +82,10 @@ template <typename Text> float number(const Text &aValue)
 /**
  * @brief Read an object reference or triangle vertex index.
  *
+ * @details An XML reference must be valid before it can index the local object table.
+ *
  * @param aValue XML identifier or index.
+ *
  * @return Nonnegative integer parsed from the field.
  * @throws std::runtime_error If the geometry or its metadata fails validation.
  */
@@ -79,6 +97,19 @@ template <typename Text> int indexOf(const Text &aValue)
    check(tOk && tValue >= 0);
    return tValue;
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Placed reference to a mesh or component group.
+ *
+ * @details The ID identifies shared geometry. Each occurrence supplies its own transform into
+ *    its parent coordinate system.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Instance
 {
    int mId;
@@ -88,7 +119,11 @@ struct Instance
    /**
     * @brief Read the referenced object and its optional placement transform.
     *
+    * @details Transpose the serialized row-vector basis into Qt's column-vector convention.
+    *
     * @param aAttr Attributes of the current XML element.
+    *
+    * @return No value is returned by a constructor.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
@@ -107,6 +142,19 @@ struct Instance
       }
    }
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Local geometry and child references held before build expansion.
+ *
+ * @details Retain volume ranges alongside the faces they describe. Component references allow an
+ *    assembly to reuse other parts without copying their geometry.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Part
 {
    int mTool = 0;
@@ -119,7 +167,10 @@ struct Part
 /**
  * @brief Find the extruder setting attached to an object or volume.
  *
+ * @details Resolve the applicable tool from the surrounding volume and object settings.
+ *
  * @param aNode Object or volume metadata element.
+ *
  * @return Tool ID, or zero when the setting is inherited.
  * @throws std::runtime_error If the geometry or its metadata fails validation.
  */
@@ -137,8 +188,18 @@ int toolOf(const QDomElement &aNode)
    return tTool;
 }
 
-/** Read the subdivision tree from right to left. Prusa writes the last
- * child first in the bit stream. Rotating the vertices selects the split edge. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the subdivision tree from right to left.
+ *
+ * @details Prusa writes the last child first in the bit stream. Rotating the vertices selects the
+ *    split edge.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class PaintTree
 {
    const QString &mText;
@@ -154,12 +215,16 @@ public:
    /**
     * @brief Bind one triangle's encoded tree to the shared leaf numbering for this mesh.
     *
+    * @details The recursive traversal shares its leaf sequence with the archive writer.
+    *
     * @param aText Encoded paint tree with its root at the right.
     * @param aBase Inherited tool, negative for a hidden volume.
     * @param aFaces Receives visible leaf triangles.
     * @param aCount Running XML leaf count including hidden surfaces.
     * @param aPainted Receives explicit tool IDs, including paint on hidden volumes.
     * @param aFormat Encoding used for leaf tool IDs.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    PaintTree(const QString &aText, int aBase, QVector<Face> &aFaces, int &aCount, QSet<int> &aPainted,
@@ -173,10 +238,15 @@ public:
    /**
     * @brief Expand a subdivision in the same child order used when rewriting the paint string.
     *
+    * @details Each terminal region becomes a pickable face. Keep its stable leaf identifier separate
+    *    from its screen index.
+    *
     * @param aA First corner in object space.
     * @param aB Second corner in object space.
     * @param aC Third corner in object space.
     * @param aDepth Current recursion depth, starting at zero.
+    *
+    * @return None.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
@@ -234,6 +304,19 @@ public:
       }
    }
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Local object definitions and build references used to create a scene.
+ *
+ * @details The build list can refer to the same definition several times. Expansion preserves
+ *    placement order and the original paint references.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class Assembly
 {
    QMap<int, Part> mParts;
@@ -248,7 +331,11 @@ public:
    /**
     * @brief Index object defaults and volume ranges before visiting the mesh.
     *
+    * @details Read volume boundaries before assigning inherited colors to individual triangles.
+    *
     * @param aConfig Prusa object and volume configuration XML.
+    *
+    * @return None.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
@@ -289,9 +376,12 @@ public:
    /**
     * @brief Resolve the volume override or use the object tool.
     *
+    * @details A more specific volume setting takes priority over the containing object.
+    *
     * @param aPart Mesh owning this triangle.
     * @param aIndex Zero-based triangle index within the object.
     * @param aRangeId Receives the start of the matching volume range, or -1.
+    *
     * @return Effective volume or object tool.
     */
    //------------------------------------------------------------------------------
@@ -319,15 +409,21 @@ public:
    /**
     * @brief Decode object-local geometry and build references before expanding instances.
     *
+    * @details Collect local meshes and references first. A later expansion supplies each instance's
+    *    world transform.
+    *
     * @param aModel Model XML with optional triangle paint.
     * @param aPainted Receives explicit tool IDs, including paint on hidden volumes.
     * @param aProgress Optional progress receiver.
+    *
+    * @return None.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
    void parse(const QByteArray &aModel, QSet<int> &aPainted, LoadProgress *aProgress)
    {
       mProgress = aProgress;
+      // Read the member incrementally so geometry can be processed in document order.
       QXmlStreamReader tXml(aModel);
       int tEvents = 0;
       QVector<Point> tPoints;
@@ -413,10 +509,14 @@ public:
    /**
     * @brief Place a component subtree while preserving the original XML leaf IDs.
     *
+    * @details Compose parent and local transforms once per instance before visiting its children.
+    *
     * @param aItem Current build instance.
     * @param aParent Parent transform into world space.
     * @param aTool Tool inherited from the parent instance.
     * @param aFaces Receives transformed world-space faces.
+    *
+    * @return None.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
@@ -458,7 +558,11 @@ public:
    /**
     * @brief Expand the build list in order and reject an empty printable scene.
     *
+    * @details Reserve for expanded faces and traverse build items in their original order.
+    *
     * @param aFaces Receives all visible world-space faces.
+    *
+    * @return None.
     * @throws std::runtime_error If the geometry or its metadata fails validation.
     */
    //------------------------------------------------------------------------------
@@ -473,6 +577,22 @@ public:
    }
 };
 } // namespace
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Build world-space geometry.
+ *
+ * @details A preview failure is recorded in mWarning so callers can distinguish it from a missing tool
+ *    assignment. Discard partially decoded faces if the mesh cannot be represented and retain a
+ *    diagnostic.
+ *
+ * @param aModel Model XML data.
+ * @param aConfig Object and volume metadata.
+ * @param aProgress Optional progress receiver.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Scene::read(const QByteArray &aModel, const QByteArray &aConfig, LoadProgress *aProgress)
 {
    mFaces.clear();
@@ -493,8 +613,18 @@ void Scene::read(const QByteArray &aModel, const QByteArray &aConfig, LoadProgre
    }
 }
 
-/** Join same-source faces along shared edges within one volume. A reused
- * mesh has only one paint stream, so never silently edit every instance. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Join same-source faces along shared edges within one volume.
+ *
+ * @details A reused mesh has only one paint stream, so never silently edit every instance. Selection
+ *    is constrained by connectivity and source identity rather than color alone.
+ *
+ * @param aFace Triangle index.
+ *
+ * @return Mask of faces belonging to the clicked component.
+ */
+//------------------------------------------------------------------------------
 QBitArray Scene::connectedPart(int aFace) const
 {
    PartIndex tIndex;

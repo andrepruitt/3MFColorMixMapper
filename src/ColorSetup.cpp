@@ -1,15 +1,41 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ColorSetup.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file ColorSetup.cpp
+ * @brief Stage source colors and printer profiles in one dialog.
+ * @date 2026-12-25
+ *
+ * @details The selected printer can change while the dialog is open. Capture the visible rows before
+ *    replacing them with another rack.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "ColorSetup.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Switch only the printer column.
+ *
+ * @details The current 3MF edits stay in place. Block name changes while refreshing the selected
+ *    profile's visible slot values.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::showPrinter()
 {
    const PrinterProfile &tPrinter = mDraft.mPrinters.at(mDraft.mActive);
    mSearch->clear();
+   // Reflect the current state in the controls without recording another user edit.
    QSignalBlocker tBlock(mNames);
    mNames->clear();
    for (const PrinterProfile &tItem : mDraft.mPrinters)
@@ -32,6 +58,17 @@ void ColorSetup::showPrinter()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate visible spools before leaving the current printer.
+ *
+ * @details Validate active rows before copying them into the draft printer.
+ *
+ * @param None.
+ *
+ * @return True if all visible slot edits were copied into the draft profile.
+ */
+//------------------------------------------------------------------------------
 bool ColorSetup::capture()
 {
    for (int tI = 1; tI <= mCount->value(); ++tI)
@@ -54,6 +91,17 @@ bool ColorSetup::capture()
    return true;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Display the selected printer and its stored slot colors.
+ *
+ * @details Preserve the current printer edits before swapping the visible palette.
+ *
+ * @param aIndex Zero-based selection index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::loadPrinter(int aIndex)
 {
    if (aIndex < 0 || aIndex == mDraft.mActive)
@@ -62,6 +110,7 @@ void ColorSetup::loadPrinter(int aIndex)
    }
    if (!capture())
    {
+      // Reflect the current state in the controls without recording another user edit.
       QSignalBlocker tBlock(mNames);
       mNames->setCurrentIndex(mDraft.mActive);
       return;
@@ -70,6 +119,18 @@ void ColorSetup::loadPrinter(int aIndex)
    showPrinter();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Keep list indices stable.
+ *
+ * @details A search must never change the active profile. Filtering limits the visible preset list
+ *    without changing the configured spools.
+ *
+ * @param aSearch Printer search text.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::filterPresets(const QString &aSearch)
 {
    const QStringList tWords = aSearch.simplified().split(' ');
@@ -100,6 +161,17 @@ void ColorSetup::filterPresets(const QString &aSearch)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Adjust the slot count for the selected printer model.
+ *
+ * @details A family with a known capacity supplies the proposed number of tools.
+ *
+ * @param aIndex Zero-based selection index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::choosePreset(int aIndex)
 {
    if (aIndex > 0)
@@ -108,16 +180,49 @@ void ColorSetup::choosePreset(int aIndex)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Prompt for a unique name and copy the edited printer.
+ *
+ * @details Use a separate record so the earlier name and rack remain available.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::saveAs()
 {
    namePrinter(true);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Rename the current draft without changing the other printers.
+ *
+ * @details Keep the active profile's settings while changing its lookup name.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::renamePrinter()
 {
    namePrinter(false);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Stage a name change or a new copy after validating the name.
+ *
+ * @details Check uniqueness against the other printers before applying the name.
+ *
+ * @param aCopy Whether to preserve the existing profile.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::namePrinter(bool aCopy)
 {
    const PrinterProfile tOriginal = mDraft.mPrinters.at(mDraft.mActive);
@@ -157,6 +262,17 @@ void ColorSetup::namePrinter(bool aCopy)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Ask before removing a printer and keep at least one profile.
+ *
+ * @details At least one profile must remain available to the comparison widget.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::deletePrinter()
 {
    if (mDraft.mPrinters.size() > 1 &&
@@ -170,6 +286,18 @@ void ColorSetup::deletePrinter()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Build one scrollable group of color editors.
+ *
+ * @details Scrolling one palette need not move the other palette.
+ *
+ * @param aBody Column contents.
+ * @param aCaption Column heading.
+ *
+ * @return Layout for one scrollable palette.
+ */
+//------------------------------------------------------------------------------
 QVBoxLayout *ColorSetup::column(QHBoxLayout *aBody, const QString &aCaption)
 {
    QVBoxLayout *tColumn = new QVBoxLayout;
@@ -188,6 +316,17 @@ QVBoxLayout *ColorSetup::column(QHBoxLayout *aBody, const QString &aCaption)
    return tRows;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Synchronize visible slot editors after a tool count change.
+ *
+ * @details Hidden rows retain their colors for later expansion.
+ *
+ * @param aCount Physical slot count.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::countChanged(int aCount)
 {
    if (mModels->currentRow() > 0 && printerPresets().at(mModels->currentRow()).mCount != aCount)
@@ -212,6 +351,17 @@ void ColorSetup::countChanged(int aCount)
    mNotice->setVisible(!tWarnings.isEmpty());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate both palettes and commit the dialog result.
+ *
+ * @details Check source and destination entries before accepting the draft.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ColorSetup::apply()
 {
    for (ColorRow *tRow : mSources)
@@ -233,6 +383,22 @@ void ColorSetup::apply()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize ColorSetup for staging palette and profile changes.
+ *
+ * @details The dialog works on a snapshot so canceling can abandon both palettes at once.
+ *
+ * @param aParent Owning Qt widget.
+ * @param aSource Editable source colors.
+ * @param aFile Original source colors.
+ * @param aProfiles Saved printers and active index.
+ * @param aMap Source-to-destination assignments.
+ * @param aEdits Per-leaf overrides.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &aFile, const PrinterProfiles &aProfiles,
                        const Mapping &aMap, const PartEdits &aEdits)
     : QDialog(aParent), mLargestTarget(0), mLargestOverride(0), mDraft(aProfiles)
@@ -258,6 +424,7 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
       QPushButton#apply { background:#d95300; border-color:#ff7626; font-weight:bold; }
       QLabel#notice { color:#ffac6a; }
     )");
+   // Separate printer management from the two color columns.
    QVBoxLayout *tLayout = new QVBoxLayout(this);
    tLayout->setContentsMargins(20, 18, 20, 18);
    tLayout->setSpacing(14);
@@ -308,6 +475,7 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
    QVBoxLayout *tPicker = new QVBoxLayout;
    tBody->addLayout(tPicker);
    tPicker->addWidget(new QLabel("<b>Printer presets</b> &nbsp; · &nbsp; Slots"));
+   // Filter the preset list independently of the names of saved profiles.
    mSearch = new QLineEdit;
    mSearch->setPlaceholderText("Search model or slots, e.g. H3C 9");
    mSearch->setAccessibleName("Filter printer presets");
@@ -339,6 +507,7 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
    {
       tLeft->addWidget(new QLabel("Open a model to edit its source colors."));
    }
+   // Build source rows from actual IDs, including sources beyond the physical rack.
    for (int tI : aSource.keys())
    {
       mSources[tI] = new ColorRow(QString("Source %1").arg(tI), aSource.value(tI), aFile.value(tI), true);
@@ -349,6 +518,7 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
       mTools[tI] = new ColorRow(QString("T%1").arg(tI), tAPrinter.value(tI), tAPrinter.value(tI));
       tRight->addWidget(mTools[tI]);
    }
+   // Record the highest assignment that a smaller rack could invalidate.
    for (int tTarget : aMap)
    {
       if (tTarget <= aProfiles.mPrinters.at(aProfiles.mActive).mCount)
@@ -373,6 +543,7 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
            &ColorSetup::loadPrinter);
    connect(mModels, &QListWidget::currentRowChanged, this, &ColorSetup::choosePreset);
    connect(mCount, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this, &ColorSetup::countChanged);
+   // Keep acceptance separate from editing so Cancel can discard the draft.
    QHBoxLayout *tFooter = new QHBoxLayout;
    tLayout->addLayout(tFooter);
    tFooter->addWidget(
@@ -388,6 +559,17 @@ ColorSetup::ColorSetup(QWidget *aParent, const Palette &aSource, const Palette &
    connect(tCancel, &QPushButton::clicked, this, &QDialog::reject);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the source palette staged by the dialog.
+ *
+ * @details The source keys retain their file identifiers across edits.
+ *
+ * @param None.
+ *
+ * @return Staged colors indexed by source tool.
+ */
+//------------------------------------------------------------------------------
 Palette ColorSetup::sources() const
 {
    Palette tResult;
@@ -398,6 +580,17 @@ Palette ColorSetup::sources() const
    return tResult;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect the printer collection and its active index.
+ *
+ * @details The active index travels with the collection when the user accepts it.
+ *
+ * @param None.
+ *
+ * @return Printer profiles and active selection.
+ */
+//------------------------------------------------------------------------------
 const PrinterProfiles &ColorSetup::profiles() const
 {
    return mDraft;

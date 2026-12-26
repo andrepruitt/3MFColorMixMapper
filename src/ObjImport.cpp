@@ -1,12 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file ObjImport.cpp
- * @brief Import printable Wavefront surfaces, preserving independent UV and vertex indices.
+ * @brief Convert Wavefront polygons and materials into painted geometry.
+ * @date 2026-12-25
  *
- * One material change can occur in the middle of a closed shell. Keep those
- * faces together and paint them, so the slicer need not repair open patches.
+ * @details One material change can occur in the middle of a closed shell. Keep those faces together
+ *    and paint them, so the slicer need not repair open patches.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 #include "MeshLimits.hpp"
 #include "ObjImport.hpp"
 #include "ObjSize.hpp"
@@ -27,11 +34,36 @@ namespace StudioImport
 namespace
 {
 using Validation::require;
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Pair of independent OBJ position and texture indices.
+ *
+ * @details A shared vertex may appear more than once with different UV coordinates along a texture
+ *    seam.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Corner
 {
    int mPoint;
    int mUv;
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Diffuse appearance and texture addressing for a named OBJ material.
+ *
+ * @details Scale and offset belong to the material map. Apply them before selecting the texture pixel.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Material
 {
    QColor mDiffuse;
@@ -45,8 +77,11 @@ struct Material
 /**
  * @brief Read a bounded logical line, including Wavefront continuation lines.
  *
+ * @details Continuation records can span physical lines. Unit declarations can occur in comments.
+ *
  * @param aFile Open input stream.
  * @param aUnits Optional destination for the first recognized unit comment.
+ *
  * @return Logical record without ordinary comments.
  */
 //------------------------------------------------------------------------------
@@ -81,7 +116,10 @@ QString line(QFile &aFile, QString *aUnits = nullptr)
 /**
  * @brief Parse a finite coordinate within the range of the preview.
  *
+ * @details Check each numeric field before using it in geometry or color calculations.
+ *
  * @param aText Input field or logical record.
+ *
  * @return Validated floating-point value.
  */
 //------------------------------------------------------------------------------
@@ -97,8 +135,11 @@ float scalar(const QString &aText)
 /**
  * @brief Convert normalized or byte RGB triplets to opaque filament colors.
  *
+ * @details The color extension may express channels as fractions or byte values.
+ *
  * @param aFields Tokenized input record.
  * @param aStart Index of the red component.
+ *
  * @return Opaque RGB swatch.
  */
 //------------------------------------------------------------------------------
@@ -123,8 +164,11 @@ QColor rgb(const QStringList &aFields, int aStart)
 /**
  * @brief Resolve positive and relative indices against the correct attribute list.
  *
+ * @details Positive OBJ indices start at one and negative indices count back from the current list.
+ *
  * @param aText Input field or logical record.
  * @param aCount Number of attributes defined so far.
+ *
  * @return Zero-based index.
  */
 //------------------------------------------------------------------------------
@@ -140,9 +184,12 @@ int indexOf(const QString &aText, int aCount)
 /**
  * @brief Compute a signed area in the polygon's dominant projection.
  *
+ * @details The sign identifies the local winding in the projected polygon.
+ *
  * @param aA First corner.
  * @param aB Second corner.
  * @param aC Third corner.
+ *
  * @return Twice the signed area.
  */
 //------------------------------------------------------------------------------
@@ -155,9 +202,12 @@ double turn(const QVector2D &aA, const QVector2D &aB, const QVector2D &aC)
 /**
  * @brief Test a candidate ear without cutting across a concave boundary.
  *
+ * @details A candidate diagonal must leave the other polygon vertices outside the clipped triangle.
+ *
  * @param aPoints Projected polygon in winding order.
  * @param aI First vertex of the candidate triangle.
  * @param aSign Orientation of the polygon.
+ *
  * @return True when the triangle is safe to remove.
  */
 //------------------------------------------------------------------------------
@@ -189,8 +239,11 @@ bool ear(const QVector<QVector2D> &aPoints, int aI, float aSign)
 /**
  * @brief Fold repeating UVs or clamp the final sample to the texture edge.
  *
+ * @details Texture addressing can either clamp at the edge or wrap to the next repeat.
+ *
  * @param aValue Transformed UV component.
  * @param aClamp Limit samples to the image boundary.
+ *
  * @return Normalized texture coordinate.
  */
 //------------------------------------------------------------------------------
@@ -203,8 +256,12 @@ float coord(float aValue, bool aClamp)
 /**
  * @brief Sample diffuse RGB with the texture origin at the lower left.
  *
+ * @details A UV location belongs to a corner, even if that corner shares its position with another
+ *    face.
+ *
  * @param aMaterial Diffuse map and placement settings.
  * @param aUv Sample position in OBJ coordinates.
+ *
  * @return Tinted pixel color.
  */
 //------------------------------------------------------------------------------
@@ -220,6 +277,18 @@ QColor sample(const Material &aMaterial, const QVector2D &aUv)
                  (tPixel.blue() * tKd.blue() + 127) / 255);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Import state scoped to one OBJ and its companion files.
+ *
+ * @details Retain the canonical model directory to resolve relative filenames consistently across
+ *    material libraries.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class Reader
 {
    Project &mProject;
@@ -241,8 +310,11 @@ class Reader
    /**
     * @brief Confine sidecar reads to regular files within the model directory.
     *
+    * @details Resolve companion files relative to their referring asset.
+    *
     * @param aDir Directory containing the referencing file.
     * @param aName Relative sidecar filename.
+    *
     * @return Canonical path or an empty string.
     */
    //------------------------------------------------------------------------------
@@ -276,8 +348,11 @@ class Reader
    /**
     * @brief Decode common texture placement options before the filename.
     *
+    * @details Skip supported texture options before interpreting the remaining text as a filename.
+    *
     * @param aMat Active material record.
     * @param aWords Arguments following the record type.
+    *
     * @return Texture filename or an empty string.
     */
    //------------------------------------------------------------------------------
@@ -320,9 +395,13 @@ class Reader
    /**
     * @brief Bound decoded memory across all diffuse maps in a project.
     *
+    * @details Check image dimensions before decoding the pixel buffer.
+    *
     * @param aMat Active material record.
     * @param aDir Directory containing the referencing file.
     * @param aText Input field or logical record.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void texture(Material &aMat, const QDir &aDir, const QString &aText)
@@ -356,7 +435,11 @@ class Reader
    /**
     * @brief Load a material library relative to the OBJ and textures relative to the MTL.
     *
+    * @details Keep material properties grouped by material name across successive directives.
+    *
     * @param aPath Resolved material library path.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void library(const QString &aPath)
@@ -400,7 +483,11 @@ class Reader
    /**
     * @brief Prefer a single path containing spaces before splitting multiple library names.
     *
+    * @details A mesh may refer to more than one material library.
+    *
     * @param aNames Library paths following mtllib.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void libraries(const QString &aNames)
@@ -422,13 +509,18 @@ class Reader
    /**
     * @brief Read ZBrush mask and RGB blocks in global vertex order.
     *
+    * @details Separate optional color data from the required geometry fields.
+    *
     * @param aText Input field or logical record.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void masks(QString aText)
    {
       aText.remove(' ');
       require(aText.size() % 8 == 0, "Incomplete OBJ MRGB data.");
+      // ZBrush stores mask and RGB together in eight hexadecimal characters per vertex.
       for (int tI = 0; tI < aText.size(); tI += 8)
       {
          bool tOk = false;
@@ -442,7 +534,10 @@ class Reader
    /**
     * @brief Preserve named materials as distinct source slots even with identical colors.
     *
+    * @details Look up the active material before assigning a fallback swatch.
+    *
     * @param aMat Active material record.
+    *
     * @return One-based tool ID.
     */
    //------------------------------------------------------------------------------
@@ -473,9 +568,12 @@ class Reader
    /**
     * @brief Use positive IDs for named tools and negative RGB keys until the palette is known.
     *
+    * @details Material colors and per-corner samples feed the same downstream palette.
+    *
     * @param aA First corner.
     * @param aB Second corner.
     * @param aC Third corner.
+    *
     * @return Three source keys in face order.
     */
    //------------------------------------------------------------------------------
@@ -489,6 +587,7 @@ class Reader
          mMissing = true;
       }
       ObjTools tTools;
+      // Look up samples by corner so a vertex on a UV seam can have two different colors.
       for (int tI = 0; tI < 3; ++tI)
       {
          const Corner &tCorner = tCorners[tI];
@@ -509,7 +608,10 @@ class Reader
    /**
     * @brief Keep each original vertex shared within its object and group.
     *
+    * @details Keep vertex positions indexed independently from texture coordinates.
+    *
     * @param aId Global vertex index.
+    *
     * @return Local mesh vertex index.
     */
    //------------------------------------------------------------------------------
@@ -528,9 +630,13 @@ class Reader
    /**
     * @brief Add geometry and tool assignments in identical winding order.
     *
+    * @details Preserve all three corner references during triangulation.
+    *
     * @param aA First corner.
     * @param aB Second corner.
     * @param aC Third corner.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void triangle(const Corner &aA, const Corner &aB, const Corner &aC)
@@ -545,7 +651,12 @@ class Reader
    /**
     * @brief Project to the largest area plane and clip ears in original winding order.
     *
+    * @details Project onto a suitable plane before testing winding and clipping ears from a concave
+    *    face.
+    *
     * @param aCorners Face corners reduced to the last triangle.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void polygon(QVector<Corner> &aCorners)
@@ -557,6 +668,7 @@ class Reader
          tNormal += QVector3D::crossProduct(mPoints[aCorners[tI - 1].mPoint] - tOrigin,
                                             mPoints[aCorners[tI].mPoint] - tOrigin);
       }
+      // Drop the dominant normal axis to preserve the largest projected area.
       int tAxis = 0;
       for (int tI = 1; tI < 3; ++tI)
       {
@@ -572,6 +684,7 @@ class Reader
          const QVector3D &tP = mPoints[tCorner.mPoint];
          tPlane.append(QVector2D(tP[(tAxis + 1) % 3], tP[(tAxis + 2) % 3]));
       }
+      // Clip one ear at a time and keep the remaining corner and projected lists aligned.
       while (aCorners.size() > 3)
       {
          const int tN = aCorners.size();
@@ -591,7 +704,12 @@ class Reader
    /**
     * @brief Decode v, v/vt, v//vn and v/vt/vn face corners.
     *
+    * @details Interpret indices at the point of the face declaration so relative references stay
+    *    stable.
+    *
     * @param aWords Arguments following the record type.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void face(const QStringList &aWords)
@@ -609,6 +727,7 @@ class Reader
          tCorners.append(
              Corner{indexOf(tIds[0], mPoints.size()), tIds.value(1).isEmpty() ? -1 : indexOf(tIds[1], mUv.size())});
       }
+      // A closing copy of the first vertex does not describe another polygon corner.
       if (tCorners.size() > 3 && tCorners.first().mPoint == tCorners.last().mPoint)
       {
          tCorners.removeLast();
@@ -630,14 +749,20 @@ class Reader
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Dispatch one Wavefront record. Normals are regenerated from triangle winding.
+    * @brief Dispatch one Wavefront record.
+    *
+    * @details Normals are regenerated from triangle winding. Dispatch the record by keyword while
+    *    keeping the active object and material available to later faces.
     *
     * @param aLine Logical OBJ line.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void record(const QString &aLine)
    {
       const QString tKey = aLine.section(' ', 0, 0).toLower(), tValue = aLine.section(' ', 1);
+      // Keep a color slot for every vertex so faces can use the original OBJ indices.
       if (tKey == "v")
       {
          const QStringList tFields = tValue.split(' ');
@@ -659,6 +784,7 @@ class Reader
       {
          face(tValue.split(' '));
       }
+      // Restart local vertex lookup at each part boundary while retaining global indices.
       else if (tKey == "o" || tKey == "g")
       {
          if (tKey == "o")
@@ -672,6 +798,7 @@ class Reader
          }
          mLocal.clear();
       }
+      // Material selection persists across faces until the next usemtl directive.
       else if (tKey == "usemtl")
       {
          mActive = tValue;
@@ -690,7 +817,10 @@ class Reader
    /**
     * @brief Measure only referenced vertices and scale every part about the same origin.
     *
+    * @details Apply one scale to all axes so physical sizing cannot distort the aspect ratio.
+    *
     * @param aProgress Optional interactive import and cancellation handler.
+    *
     * @return Physical bounding box for the status line.
     */
    //------------------------------------------------------------------------------
@@ -729,7 +859,14 @@ class Reader
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Keep exact sampled colors when possible. Otherwise pool nearby RGB samples.
+    * @brief Keep exact sampled colors when possible.
+    *
+    * @details Otherwise pool nearby RGB samples. Reserve named material slots before reducing large
+    *    texture palettes to a bounded set of colors.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void palette()
@@ -788,6 +925,7 @@ class Reader
             }
          }
       }
+      // Convert the accumulated samples into one representative swatch per occupied bin.
       for (int tId : tSums.keys())
       {
          const std::array<qint64, 4> &tSum = tSums[tId];
@@ -800,8 +938,12 @@ public:
    /**
     * @brief Bind the project and canonical directory for this import.
     *
+    * @details The reader holds the file context needed by relative material and texture references.
+    *
     * @param aProject Destination project.
     * @param aRoot Directory containing the OBJ.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    Reader(Project &aProject, const QDir &aRoot) : mProject(aProject), mRoot(aRoot)
@@ -812,8 +954,12 @@ public:
    /**
     * @brief Read the mesh with line-specific diagnostics and progress feedback.
     *
+    * @details Accumulate faces first, then resolve physical sizing and the final set of source
+    *    swatches.
+    *
     * @param aFile Open input stream.
     * @param aProgress Optional progress receiver.
+    *
     * @return Meshes with resolved source tools.
     */
    //------------------------------------------------------------------------------
@@ -836,6 +982,7 @@ public:
             aProgress->report(int(30 * aFile.pos() / qMax<qint64>(1, aFile.size())), "Reading OBJ surfaces");
          }
       }
+      // Reject a file with no printable faces before asking for its physical size.
       require(!mMeshes.isEmpty(), "No polygon faces in this OBJ. Export a triangulated mesh.");
       require(!mMasks || mMasks == mRgb.size(), "OBJ MRGB count does not match the vertices.");
       QString tNote = sizeModel(aProgress);
@@ -846,6 +993,7 @@ public:
       {
          tNote += " Missing or unsupported material or texture data.";
       }
+      // Report material limitations without discarding usable geometry.
       if (mUnknown)
       {
          tNote += " Check suggested swatches.";
@@ -864,6 +1012,20 @@ public:
 };
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve OBJ indices and local sidecars before encoding filament paint.
+ *
+ * @details Use a fresh reader per file so positions and material names never leak across projects.
+ *
+ * @param aPath Source model path.
+ * @param aProject Receives material names, author colors and import notes.
+ * @param aProgress Optional progress receiver.
+ *
+ * @return Nonempty meshes with one triplet of tool IDs per triangle.
+ * @throws std::runtime_error If geometry is invalid or exceeds import limits.
+ */
+//------------------------------------------------------------------------------
 QVector<ObjMesh> parseObj(const QString &aPath, Project &aProject, LoadProgress *aProgress)
 {
    QFile tFile(aPath);

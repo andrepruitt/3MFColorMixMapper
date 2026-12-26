@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowFiles.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MainWindowFiles.cpp
+ * @brief Handle file operations and automatic matching actions.
+ * @date 2026-12-25
+ *
+ * @details File selection, dropped paths and saved directories feed the same window state. Matching
+ *    decisions go through the undoable comparison model.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore opening assignments and refresh the controls.
+ *
+ * @details Rebuild the baseline using the open project's assignments and the active rack.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::resetMapping()
 {
    cancelAssignment();
@@ -21,6 +45,17 @@ void MainWindow::resetMapping()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Reset and rematch after a change of policy.
+ *
+ * @details Changing the policy starts a fresh match and participates in undo history.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::matchModeChanged()
 {
    if (mBusy || mProject.mPath.isEmpty())
@@ -31,14 +66,37 @@ void MainWindow::matchModeChanged()
    runMatch(true);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Match the edited palette to the printer rack.
+ *
+ * @details Use the current policy while honoring edits to the source palette.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::autoMatchClosestColors()
 {
    cancelAssignment();
    runMatch(false);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Execute the selected matching policy and report any conflicts.
+ *
+ * @details Keep matching errors separate from successful changes to the history stack.
+ *
+ * @param aReset Whether to restore the opening state first.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::runMatch(bool aReset)
 {
+   // Restrict the match to tools used on the selected plate.
    Palette tSource;
    for (int tI : mActiveSourceTools)
    {
@@ -47,6 +105,7 @@ void MainWindow::runMatch(bool aReset)
    try
    {
       const ColorMix::Mode tMode = static_cast<ColorMix::Mode>(mMatchMode->currentData().toInt());
+      // Check both recipes and part overrides before dropping virtual destinations.
       if (!aReset && tMode == ColorMix::Mode::Physical)
       {
          bool tCustom = false;
@@ -75,6 +134,7 @@ void MainWindow::runMatch(bool aReset)
       {
          mComparison->autoMatch(mProject, tSource, tMode);
       }
+      // Count each virtual destination once even if multiple source colors share it.
       QSet<int> tVirtual;
       for (int tTarget : mComparison->mapping())
       {
@@ -97,6 +157,18 @@ void MainWindow::runMatch(bool aReset)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief A saved folder may have been moved or its drive disconnected.
+ *
+ * @details Open and Save As have independent keys so browsing for an input does not move the export
+ *    folder.
+ *
+ * @param aKey Settings key for this dialog.
+ *
+ * @return Most recent accessible folder.
+ */
+//------------------------------------------------------------------------------
 QString MainWindow::dialogDirectory(const QString &aKey) const
 {
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
@@ -115,12 +187,35 @@ QString MainWindow::dialogDirectory(const QString &aKey) const
    return tPath;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update only the dialog whose operation completed successfully.
+ *
+ * @details Remember the containing folder rather than a specific filename.
+ *
+ * @param aKey Settings key for this dialog.
+ * @param aFile Selected file path.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::rememberDirectory(const QString &aKey, const QString &aFile)
 {
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
    tSettings.setValue(aKey, QFileInfo(aFile).absolutePath());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Check dropped URLs before starting a project load.
+ *
+ * @details Validate the dropped URL before starting the same load path used by the picker.
+ *
+ * @param aData Input data.
+ *
+ * @return Local 3MF path or an empty string for an unsupported drop.
+ */
+//------------------------------------------------------------------------------
 QString MainWindow::droppedProject(const QMimeData *aData)
 {
    QString tPath;
@@ -137,12 +232,34 @@ QString MainWindow::droppedProject(const QMimeData *aData)
    return tPath;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Save the window layout before closing.
+ *
+ * @details Allow background work to stop before disposing of the window.
+ *
+ * @param aEvent Qt event being processed.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::closeEvent(QCloseEvent *aEvent)
 {
    saveWindowLayout();
    QWidget::closeEvent(aEvent);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Accept a supported project when the window is idle.
+ *
+ * @details Advertise acceptance only for a supported drop.
+ *
+ * @param aEvent Qt event being processed.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::dragEnterEvent(QDragEnterEvent *aEvent)
 {
    if (!droppedProject(aEvent->mimeData()).isEmpty())
@@ -151,6 +268,17 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *aEvent)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Open the dropped project.
+ *
+ * @details Pass the accepted local file through the ordinary project-opening path.
+ *
+ * @param aEvent Qt event being processed.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::dropEvent(QDropEvent *aEvent)
 {
    const QString tFile = droppedProject(aEvent->mimeData());
@@ -161,6 +289,17 @@ void MainWindow::dropEvent(QDropEvent *aEvent)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Release resources owned by MainWindow.
+ *
+ * @details The worker must stop before the widgets receiving its notifications are destroyed.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a destructor.
+ */
+//------------------------------------------------------------------------------
 MainWindow::~MainWindow()
 {
    mWorker.requestInterruption();

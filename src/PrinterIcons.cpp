@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file PrinterIcons.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file PrinterIcons.cpp
+ * @brief Draw compact illustrations for printer families.
+ * @date 2026-12-25
+ *
+ * @details The same preset can appear at several widget sizes. Keep the illustration independent of
+ *    the active spool palette.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "PrinterIcons.hpp"
 
@@ -10,9 +23,13 @@ namespace ColorMapper
 /**
  * @brief Draw the feeder or printer body beside the tool count.
  *
+ * @details Draw the family-specific equipment before composing the slot-count label.
+ *
  * @param aPainter Painter already scaled to icon coordinates.
  * @param aModel Printer shape and physical slot count.
  * @param aAccent Highlight color for the selected family.
+ *
+ * @return None.
  */
 //------------------------------------------------------------------------------
 static void drawPrinter(QPainter &aPainter, const PrinterPreset &aModel, const QColor &aAccent)
@@ -54,6 +71,17 @@ static void drawPrinter(QPainter &aPainter, const PrinterPreset &aModel, const Q
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw equipment silhouettes and the input count at double resolution.
+ *
+ * @details Render at a larger working resolution so the edges survive downsampling in the picker.
+ *
+ * @param aModel Printer model.
+ *
+ * @return Icon for the specified printer.
+ */
+//------------------------------------------------------------------------------
 QIcon printerIcon(const PrinterPreset &aModel)
 {
    QPixmap tImage(126, 68);
@@ -65,6 +93,7 @@ QIcon printerIcon(const PrinterPreset &aModel)
                         : aModel.mShape == PrinterPreset::Lite || aModel.mShape == PrinterPreset::Feeder ? "#55d594"
                                                                                                          : "#ff812a");
    tP.setPen(QPen(QColor("#eceff4"), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+   // Use the preset family to select the silhouette before adding the slot count.
    if (aModel.mShape == PrinterPreset::Custom)
    {
       for (int tI = 0; tI < 3; ++tI)

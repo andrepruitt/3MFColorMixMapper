@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file PrinterTarget.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file PrinterTarget.cpp
+ * @brief Apply a selected machine preset to Prusa project settings.
+ * @date 2026-12-25
+ *
+ * @details Machine commands come from the bundled catalog. Purge table dimensions follow the physical
+ *    slots even when virtual colors are present.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "PrinterTarget.hpp"
 #include <cmath>
@@ -15,13 +28,15 @@ namespace
 /**
  * @brief Resize the row-major tool-change table without shifting existing pairs.
  *
- * PrusaSlicer derives the number of rows from the square root of the entry
- * count, even on tool changers with custom purging turned off. A virtual
- * color resolves to physical spools before a change and needs no extra row.
+ * @details PrusaSlicer derives the number of rows from the square root of the entry count, even on
+ *    tool changers with custom purging turned off. A virtual color resolves to physical spools before
+ *    a change and needs no extra row. Keep the original row stride when looking up an existing
+ *    transition and the new stride when emitting it.
  *
  * @param aOld Original comma-separated purge volumes in cubic millimeters.
  * @param aCount Number of physical slots on the destination printer.
  * @param aDefault Project purge volume for previously unconfigured pairs.
+ *
  * @return One row per physical source and one column per destination.
  */
 //------------------------------------------------------------------------------
@@ -66,8 +81,11 @@ QString purgeTable(const QString &aOld, int aCount, double aDefault)
 /**
  * @brief Reconcile wipe settings after applying the final printer preset.
  *
+ * @details The matrix must match physical slots even if a tool changer ignores custom purge amounts.
+ *
  * @param aData Global PrusaSlicer configuration, with or without a preset.
  * @param aCount Physical spool count, excluding ColorMix recipes.
+ *
  * @return Updated configuration retaining unrelated lines and line endings.
  */
 //------------------------------------------------------------------------------
@@ -82,6 +100,7 @@ QByteArray wipeSettings(const QByteArray &aData, int aCount)
    double tDefault = 0;
    bool tEnabled = false;
    QList<int> tMatrices;
+   // Collect the purge settings first because their order in a project is arbitrary.
    for (int tI = 0; tI < tLines.size(); ++tI)
    {
       const QRegularExpressionMatch tMatch = tKey.match(tLines.at(tI));
@@ -99,6 +118,7 @@ QByteArray wipeSettings(const QByteArray &aData, int aCount)
          tEnabled = tMatch.captured(3).toInt() == 1;
       }
    }
+   // Rebuild each matrix using the same resolved physical count and purge default.
    for (int tIndex : tMatrices)
    {
       const QRegularExpressionMatch tMatch = tKey.match(tLines.at(tIndex));
@@ -114,6 +134,17 @@ QByteArray wipeSettings(const QByteArray &aData, int aCount)
 }
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Access the bundled target printer definitions.
+ *
+ * @details The packaged JSON is loaded once for all printer picker operations.
+ *
+ * @param None.
+ *
+ * @return Bundled printer definitions.
+ */
+//------------------------------------------------------------------------------
 QJsonObject catalog()
 {
    static const QJsonObject tCatalog = []()
@@ -128,22 +159,67 @@ QJsonObject catalog()
    return tCatalog;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Look up the slicer fields associated with a printer and nozzle preset.
+ *
+ * @details Each catalog ID includes the nozzle variant, so the exact key matters.
+ *
+ * @param aName Printer name or preset ID.
+ *
+ * @return Machine settings for the named preset.
+ */
+//------------------------------------------------------------------------------
 QJsonObject settings(const QString &aName)
 {
    return catalog().value(aName).toObject().value("settings").toObject();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Derive the physical tool count from the preset's nozzle list.
+ *
+ * @details A repeated nozzle diameter still denotes a distinct physical slot.
+ *
+ * @param aName Printer name or preset ID.
+ *
+ * @return Number of slots, or zero if nozzle information is unavailable.
+ */
+//------------------------------------------------------------------------------
 int count(const QString &aName)
 {
    const QString tSizes = settings(aName).value("nozzle_diameter").toString();
    return tSizes.isEmpty() ? 0 : 1 + tSizes.count(',');
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Locate the bundled illustration for the selected printer.
+ *
+ * @details Related nozzle variants may share the same photograph.
+ *
+ * @param aName Printer name or preset ID.
+ *
+ * @return Resource path of the printer thumbnail.
+ */
+//------------------------------------------------------------------------------
 QString image(const QString &aName)
 {
    return ":/targets/" + catalog().value(aName).toObject().value("icon").toString();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve an imported preset for display only.
+ *
+ * @details Never change export settings here. Prefer an exact profile ID before attempting a model and
+ *    nozzle match.
+ *
+ * @param aProject Project being processed.
+ *
+ * @return Matching catalog preset for the source.
+ */
+//------------------------------------------------------------------------------
 QString originalPreset(const Project &aProject)
 {
    const QJsonObject tCatalog = catalog();
@@ -178,6 +254,21 @@ QString originalPreset(const Project &aProject)
    return tMatch;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Remove old machine options, including keys absent from the destination.
+ *
+ * @details Keep mapped colors, part assignments and unrelated print and material options. Remove
+ *    machine-specific fields from the input before installing the trusted target preset.
+ *
+ * @param aData Input data.
+ * @param aName Printer name or preset ID.
+ * @param aRack Physical slot colors.
+ *
+ * @return Updated slicer configuration bytes.
+ * @throws std::runtime_error The selected preset and physical rack are incompatible.
+ */
+//------------------------------------------------------------------------------
 QByteArray apply(const QByteArray &aData, const QString &aName, const Palette &aRack)
 {
    if (aName.isEmpty())
@@ -189,6 +280,7 @@ QByteArray apply(const QByteArray &aData, const QString &aName, const Palette &a
    {
       throw std::runtime_error("Select a target printer matching the physical tool count.");
    }
+   // Identify settings that belong to the machine being replaced.
    QSet<QString> tKeys{"physical_printer_settings_id",
                        "printer_settings_id",
                        "printer_model",
@@ -200,6 +292,7 @@ QByteArray apply(const QByteArray &aData, const QString &aName, const Palette &a
                        "print_host",
                        "printhost_apikey",
                        "printhost_cafile"};
+   // Include keys from every known preset so an option absent from the target cannot leak through.
    const QJsonObject tCatalog = catalog();
    for (QJsonObject::const_iterator tI = tCatalog.begin(); tI != tCatalog.end(); ++tI)
    {
@@ -221,6 +314,7 @@ QByteArray apply(const QByteArray &aData, const QString &aName, const Palette &a
          tLines.append(tLine);
       }
    }
+   // The selected rack supplies actual filament colors, independent of the machine defaults.
    QStringList tColors;
    for (int tI = 1; tI <= aRack.size(); ++tI)
    {

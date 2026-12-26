@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ProjectTests.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file ProjectTests.cpp
+ * @brief Check archive conversion, profiles and mapped output.
+ * @date 2026-12-25
+ *
+ * @details Temporary fixtures allow both successful and rejected writes to be checked without touching
+ *    the input models.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "ColorMix.hpp"
 #include "Project.hpp"
@@ -20,11 +33,18 @@ namespace ColorMapper
 {
 namespace
 {
+//------------------------------------------------------------------------------
 /**
- * Fail the test when an expectation is violated.
+ * @brief Fail the test when an expectation is violated.
+ *
+ * @details Report a failed condition even when the build disables standard assertions.
+ *
  * @param aTest Expected condition.
  * @param aMessage Failure diagnostic.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void check(bool aTest, const char *aMessage)
 {
    if (!aTest)
@@ -32,21 +52,52 @@ void check(bool aTest, const char *aMessage)
       throw std::runtime_error(aMessage);
    }
 }
-/** Exercise cancellation just before commit, including existing output. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise cancellation just before commit, including existing output.
+ *
+ * @details A requested interruption is tied to a specific stage, allowing the test to distinguish
+ *    early cleanup from a completed write.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class SaveProbe : public LoadProgress
 {
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Local cancellation marker used to unwind work at a progress checkpoint.
+    *
+    * @details The enclosing progress receiver throws this marker at a controlled checkpoint.
+    *
+    * @param None.
+    *
+    * @return Not applicable to a type declaration.
+    */
+   //------------------------------------------------------------------------------
    struct Stop
    {
    };
    int mLast = -1;
    int mStopAt = 100;
    bool mMapped = false, mCompressed = false, mVerified = false, mWritten = false;
+
+   //------------------------------------------------------------------------------
    /**
-    * Validate monotonic progress and simulate cancellation on request.
+    * @brief Validate monotonic progress and simulate cancellation on request.
+    *
+    * @details The probe can interrupt a selected stage to check that the destination remains intact.
+    *
     * @param aPercent Progress percentage.
     * @param aStage Human-readable operation stage.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    void report(int aPercent, const QString &aStage) override
    {
       check(aPercent >= mLast && aPercent < 100 && !aStage.isEmpty(), "invalid save progress");
@@ -62,23 +113,38 @@ public:
    }
 };
 
+//------------------------------------------------------------------------------
 /**
- * Insert a named fixture entry into the test archive.
+ * @brief Insert a named fixture entry into the test archive.
+ *
+ * @details The supplied byte buffer must stay alive until the fixture archive closes.
+ *
  * @param aZip Writable archive.
  * @param aName Member path.
  * @param aValue Entry contents.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void add(zip_t *aZip, const char *aName, const QByteArray &aValue)
 {
    zip_source_t *tSource = zip_source_buffer(aZip, aValue.constData(), aValue.size(), 0);
    check(tSource && zip_file_add(aZip, aName, tSource, 0) >= 0, "fixture write");
 }
+
+//------------------------------------------------------------------------------
 /**
- * Construct a minimal project with a custom paint tree.
+ * @brief Construct a minimal project with a custom paint tree.
+ *
+ * @details Keep unrelated archive content alongside the paint so pass-through behavior can be checked.
+ *
  * @param aFile Test project path.
  * @param aPaint Encoded paint tree.
  * @param aExtended Whether to enable version two.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void create(const QString &aFile, QByteArray aPaint, bool aExtended = false)
 {
    zip_t *tZip = zip_open(aFile.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
@@ -102,12 +168,19 @@ void create(const QString &aFile, QByteArray aPaint, bool aExtended = false)
    add(tZip, "Metadata/asset.bin", tAsset);
    check(zip_close(tZip) == 0, "fixture close");
 }
+
+//------------------------------------------------------------------------------
 /**
- * Extract one member for comparison with the expected serialized value.
+ * @brief Extract one member for comparison with the expected serialized value.
+ *
+ * @details Read until the end of the member because large purge tables can exceed a single buffer.
+ *
  * @param aFile Test project path.
  * @param aName Member path.
+ *
  * @return Uncompressed bytes.
  */
+//------------------------------------------------------------------------------
 QByteArray readEntry(const QString &aFile, const char *aName)
 {
    zip_t *tZip = zip_open(aFile.toUtf8(), ZIP_RDONLY, nullptr);
@@ -126,8 +199,17 @@ QByteArray readEntry(const QString &aFile, const char *aName)
    zip_discard(tZip);
    return tResult;
 }
+
 //------------------------------------------------------------------------------
-/** @brief Exercise native placement with tower XML preceding the slicer config. */
+/**
+ * @brief Exercise native placement with tower XML preceding the slicer config.
+ *
+ * @details The tower XML precedes the settings member to check independence from ZIP entry order.
+ *
+ * @param aDir Temporary directory for the fixture.
+ *
+ * @return None.
+ */
 //------------------------------------------------------------------------------
 void checkBedExport(const QString &aDir)
 {
@@ -170,8 +252,18 @@ void checkBedExport(const QString &aDir)
          "matching tower positions");
 }
 
-/** Exercise all three Prusa records in a single archive. Unpainted children
- * inherit the part tool, and an explicit paint leaf overrides the part. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise all three Prusa records in a single archive.
+ *
+ * @details Unpainted children inherit the part tool, and an explicit paint leaf overrides the part.
+ *    Compare the file palette with inherited and explicit triangle assignments after reloading.
+ *
+ * @param aDir Temporary directory for the fixture.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPrusaColors(const QString &aDir)
 {
    const QByteArray tMesh = R"(<model xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">
@@ -237,8 +329,18 @@ void checkPrusaColors(const QString &aDir)
    }
 }
 
-/** Standard property tables use local zero-based indices. Cura positions
- * are zero-based too, but can be present without any embedded colors. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Standard property tables use local zero-based indices.
+ *
+ * @details Cura positions are zero-based too, but can be present without any embedded colors. Exercise
+ *    material and color group references independently of a slicer-specific palette.
+ *
+ * @param aDir Temporary directory for the fixture.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkOtherFormats(const QString &aDir)
 {
    const QString tPath = aDir + "/materials.3mf";
@@ -257,6 +359,7 @@ void checkOtherFormats(const QString &aDir)
                              R"(<triangle v1="0" v2="1" v3="2" pid="7" pindex="0"/>
          <triangle v1="0" v2="1" v3="2" pid="7" p1="1" p2="0" p3="1"/>)" +
                              tEnd;
+   // Construct a minimal archive so the property records control the entire test.
    zip_t *tZip = zip_open(tPath.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
    check(tZip, "standard archive");
    add(tZip, "3D/3dmodel.model", tModel);
@@ -318,8 +421,19 @@ void checkOtherFormats(const QString &aDir)
    }
 }
 
-/** Exercise sparse numeric metadata, painted faces above eight and tool reuse
- * together. The two split children use tools 9 and 16. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise sparse numeric metadata, painted faces above eight and tool reuse together.
+ *
+ * @details The two split children use tools 9 and 16. Nonconsecutive source IDs and high-numbered
+ *    destinations expose assumptions about contiguous tool lists.
+ *
+ * @param aDir Temporary directory for the fixture.
+ * @param aRack Physical palette for the test printer.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkManyTools(const QString &aDir, const Palette &aRack)
 {
    const QString tFile = aDir + "/many.3mf";
@@ -332,6 +446,7 @@ void checkManyTools(const QString &aDir, const Palette &aRack)
     <triangle v1="0" v2="1" v3="2" slic3rpe:mmu_segmentation="DC6C1"/>
     <triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources>
     <build><item objectid="1"/></build></model>)";
+   // Use sparse IDs to catch accidental indexing by row number.
    QByteArray tParts = "<config><object id='1'><metadata key='extruder' value='150'/>";
    for (int tI = 1; tI <= 12; ++tI)
    {
@@ -371,6 +486,7 @@ void checkManyTools(const QString &aDir, const Palette &aRack)
    check(tMap.size() == 14 && tMap.value(9) == 1 && tMap.value(16) == 8 && tMap.value(150) == 6 && tMap.value(12) == 4,
          "nearest shared tools");
    tMap[9] = 7;
+   // Check save progress as well as the resulting tool assignments.
    SaveProbe tProgress;
    tProject.save(tOut, tMap, aRack, PartEdits(), &tProgress);
    check(tProgress.mLast == 99 && tProgress.mMapped && tProgress.mCompressed && tProgress.mVerified &&
@@ -512,7 +628,21 @@ void checkManyTools(const QString &aDir, const Palette &aRack)
    }
    check(tRejected && Project::load(tOut).mDigest == tResult.mDigest, "out of range target");
 }
-/** Simulate moving the JSON between independent installations. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Simulate moving the JSON between independent installations.
+ *
+ * @details Simulate a second installation with an existing profile whose name conflicts with an
+ *    incoming one.
+ *
+ * @param aDir Temporary directory for the fixture.
+ * @param aSource Profiles to transfer to the independent store.
+ * @param aDefaults Initial palette for missing spool entries.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Palette &aDefaults)
 {
    const QString tAll = aDir + "/all.json";
@@ -524,6 +654,7 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
    QJsonObject tLegacy = QJsonDocument::fromJson(tExport.readAll()).object();
    tExport.close();
    check(tLegacy.value("format").toString() == "3MFColorMixMapper.PrinterProfiles", "profile export identity");
+   // Exercise the profile format identifier used before the application rename.
    tLegacy["format"] = "IndxMapper.PrinterProfiles";
    QFile tOldFile(aDir + "/legacy.json");
    check(tOldFile.open(QIODevice::WriteOnly), "create old export");
@@ -547,6 +678,7 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
              tBatch.mProfiles.mPrinters.at(4) == aSource.mPrinters.at(3),
          "hidden colors and 36-slot rack");
    tBatch.mProfiles.mActive = tBatch.mPreferred;
+   // Reopen the receiving store independently of the exported JSON.
    const QString tPath = aDir + "/destination.ini";
    {
       QSettings tStore(tPath, QSettings::IniFormat);
@@ -610,7 +742,17 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
    }
 }
 
-/** Use an isolated file so this test never touches the user's profiles. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Use an isolated file so this test never touches the user's profiles.
+ *
+ * @details Close the first settings object before loading a new collection from disk.
+ *
+ * @param aPath Input path for this case.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPrinterProfiles(const QString &aPath)
 {
    Palette tDefaults;
@@ -666,6 +808,7 @@ void checkPrinterProfiles(const QString &aPath)
    tOld.remove("targetId");
    tEntries[0] = tOld;
    QVariantMap tMismatch = tEntries.at(1).toMap();
+   // Simulate a target whose nozzle count no longer matches its saved rack.
    tMismatch["targetId"] = tProfiles.outputTarget();
    tEntries[1] = tMismatch;
    QVariantMap tUnknown = tEntries.at(5).toMap();
@@ -686,8 +829,20 @@ void checkPrinterProfiles(const QString &aPath)
       tKeys.insert(tPreset.mKey);
    }
 }
-/** Studio fixture with an external component, another member using the same
- * local ID, nested transform, part override and split triangle. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Studio fixture with an external component, another member using the same local ID, nested
+ *    transform, part override and split triangle.
+ *
+ * @details The test includes a component in a separate model member so relative paths affect the
+ *    result.
+ *
+ * @param aDir Temporary directory for the fixture.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkStudioImport(const QString &aDir)
 {
    const QByteArray tMesh = R"(<model><resources><object id="2"><mesh>
@@ -712,6 +867,7 @@ void checkStudioImport(const QString &aDir)
    zip_t *tZip = zip_open(tIn.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
    check(tZip, "Studio archive");
    add(tZip, "3D/3dmodel.model", tRoot);
+   // Keep component definitions in separate members to test path resolution.
    add(tZip, "3D/Objects/a.model", tMesh);
    add(tZip, "3D/Objects/b.model", tMesh);
    add(tZip, "Metadata/model_settings.config", tConfig);
@@ -732,6 +888,7 @@ void checkStudioImport(const QString &aDir)
    tEdits[tFaces.at(2).mLeaf] = 1;
    tProject.mOutputTarget = "Original Prusa XL - 2T Input Shaper 0.4 nozzle";
    tProject.save(tOut, tMap, tRack, tEdits);
+   // Inspect the reopened archive independently of the importer's intermediate scene.
    Project tSaved = Project::load(tOut);
    check(tSaved.mPrinterModel == "XL2IS" && tSaved.mPrinterId == tProject.mOutputTarget, "Studio printer target");
    check(!tSaved.isStudio() && tSaved.mColors == tRack && tSaved.mScene.mFaces.at(2).mTool == 1 &&
@@ -817,10 +974,23 @@ void checkStudioImport(const QString &aDir)
    }
    check(tRejected, "accepted missing Studio component");
 }
-/** Sparse plate IDs, an empty plate, two instances of the same object and
- * a third object used on only one plate. The build order interleaves IDs. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Sparse plate IDs, an empty plate, two instances of the same object and a third object used on
+ *    only one plate.
+ *
+ * @details The build order interleaves IDs. A plate ID is an archive identifier and need not match the
+ *    position in the list.
+ *
+ * @param aDir Temporary directory for the fixture.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPlates(const QString &aDir)
 {
+   // Build a plate fixture with separate component files and repeated instances.
    const QByteArray tRoot = R"(<model xmlns:p="urn:production"><resources>
     <object id="10"><components><component objectid="1" p:path="/3D/Objects/a.model"/></components></object>
     <object id="20"><components><component objectid="1" p:path="/3D/Objects/b.model"/></components></object>
@@ -848,6 +1018,7 @@ void checkPlates(const QString &aDir)
    const QByteArray tSettings = R"({"filament_colour":["#112233","#FF6688"],
        "printable_area":["0x0","200x0","200x200","0x200"]})";
    const QString tPath = aDir + "/plates.3mf";
+   // Exercise a complete archive, a missing component and duplicate plate membership.
    for (int tPass = 0; tPass < 3; ++tPass)
    {
       zip_t *tZip = zip_open(tPath.toUtf8(), ZIP_CREATE | ZIP_TRUNCATE, nullptr);
@@ -866,6 +1037,7 @@ void checkPlates(const QString &aDir)
       add(tZip, "Metadata/model_settings.config", tParts);
       add(tZip, "Metadata/project_settings.config", tSettings);
       check(zip_close(tZip) == 0, "write plates");
+      // Listing plates and opening the first plate should not require the second mesh.
       if (tPass < 2)
       {
          Project tList = Project::load(tPath, nullptr, -1);
@@ -896,6 +1068,7 @@ void checkPlates(const QString &aDir)
          check(tRejected, "missing component or duplicate membership was accepted");
          continue;
       }
+      // Inspect the combined plate only after the malformed variants have been rejected.
       Project tSelected = Project::load(tPath, nullptr, 4);
       check(tSelected.suggestedName().endsWith("plates_plate4_mapped.3mf"), "plate filename");
       const QVector<Face> &tFaces = tSelected.mScene.mFaces;
@@ -916,15 +1089,23 @@ void checkPlates(const QString &aDir)
 } // namespace
 } // namespace ColorMapper
 
+//------------------------------------------------------------------------------
 /**
- * Run the fixture checks and report the first failure.
+ * @brief Run the fixture checks and report the first failure.
+ *
+ * @details Use a temporary directory to isolate all output and preference changes in this run.
+ *
+ * @param None.
+ *
  * @return Zero on success.
  */
+//------------------------------------------------------------------------------
 int main()
 {
    using namespace ColorMapper;
    try
    {
+      // Keep temporary files scoped to this operation so failures also clean them up.
       QTemporaryDir tDir;
       checkBedExport(tDir.path());
       checkPrinterProfiles(tDir.filePath("profiles.ini"));

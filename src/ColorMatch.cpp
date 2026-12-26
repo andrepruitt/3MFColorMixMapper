@@ -1,13 +1,20 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file ColorMatch.cpp
- * @brief Assign existing slots by color distance.
+ * @brief Find physical spool assignments in perceptual color space.
+ * @date 2026-12-25
  *
- * This path compares OKLab colors and can optimize a one-to-one assignment across the entire palette.
- * ColorMix.cpp handles the separate problem of searching virtual blends with the mixer's Delta E 2000
- * metric. Changes to either cost function can affect which tools win close matches.
+ * @details This path compares OKLab colors and can optimize a one-to-one assignment across the entire
+ *    palette. ColorMix.cpp handles the separate problem of searching virtual blends with the mixer's
+ *    Delta E 2000 metric. Changes to either cost function can affect which tools win close matches.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "Project.hpp"
 #include "Validation.hpp"
@@ -24,7 +31,10 @@ namespace
 /**
  * @brief Undo the sRGB transfer curve before conversion to OKLab.
  *
+ * @details Apply the sRGB transfer curve before combining channels.
+ *
  * @param aChannel Normalized sRGB channel.
+ *
  * @return Linear intensity in the unit interval.
  */
 //------------------------------------------------------------------------------
@@ -32,7 +42,19 @@ double linear(double aChannel)
 {
    return aChannel <= 0.04045 ? aChannel / 12.92 : std::pow((aChannel + 0.055) / 1.055, 2.4);
 }
-/** Convert sRGB to Oklab for perceptual color matching. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Convert sRGB to Oklab for perceptual color matching.
+ *
+ * @details An independent nearest match can reuse a spool. The assignment solver also accounts for
+ *    competing requests for the same color.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Lab
 {
    double mL, mA, mB;
@@ -41,7 +63,12 @@ struct Lab
    /**
     * @brief Convert the swatch to OKLab for physical slot assignment.
     *
+    * @details Keep the converted coordinates together so repeated distance checks use the same color
+    *    space.
+    *
     * @param aColor RGB color to compare.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    explicit Lab(QColor aColor)
@@ -59,7 +86,10 @@ struct Lab
    /**
     * @brief Measure the cost of pairing two swatches.
     *
+    * @details The relative ranking is what matters when choosing a destination.
+    *
     * @param aT Candidate swatch in the same color space.
+    *
     * @return Euclidean distance in OKLab.
     */
    //------------------------------------------------------------------------------
@@ -69,7 +99,19 @@ struct Lab
    }
 };
 } // namespace
-/** High source numbers are independent of physical printer positions. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief High source numbers are independent of physical printer positions.
+ *
+ * @details A source number is an identity and does not restrict which physical spool may win.
+ *
+ * @param aColor Filament RGB value.
+ * @param aRack Physical slot colors.
+ *
+ * @return One-based slot number, or zero if the source or every candidate is invalid.
+ */
+//------------------------------------------------------------------------------
 int Project::nearestTool(const QColor &aColor, const Palette &aRack)
 {
    int tTool = 0;
@@ -94,8 +136,22 @@ int Project::nearestTool(const QColor &aColor, const Palette &aRack)
    return tTool;
 }
 
-/** With more sources than spools the same destination may be reused.
- * Otherwise retain the original minimum-cost one-to-one assignment. */
+//------------------------------------------------------------------------------
+/**
+ * @brief With more sources than spools the same destination may be reused.
+ *
+ * @details Otherwise retain the original minimum-cost one-to-one assignment. Each additional
+ *    assignment can displace a previous choice. Follow the predecessor chain back to restore a
+ *    complete matching.
+ *
+ * @param aSource Editable source colors.
+ * @param aRack Physical slot colors.
+ *
+ * @return Source-to-slot assignments minimizing color distance.
+ * @throws std::runtime_error A required color is missing or the available slots cannot satisfy the
+ *    assignment.
+ */
+//------------------------------------------------------------------------------
 Mapping Project::match(const Palette &aSource, const Palette &aRack)
 {
    require(!aRack.isEmpty() && aRack.size() <= MaxDestinations, "Invalid printer tool count.");
@@ -121,6 +177,7 @@ Mapping Project::match(const Palette &aSource, const Palette &aRack)
          tTools.append(tJ);
       }
    }
+   // Reserve row and column zero for the assignment algorithm's temporary owner.
    const int tN = tSources.size();
    const int tM = tTools.size();
    require(tN <= tM, "Not enough available tools.");
@@ -148,6 +205,7 @@ Mapping Project::match(const Palette &aSource, const Palette &aRack)
    {
       tOwner[0] = tI;
       int tCurrent = 0;
+      // Find the cheapest path from this source to an unclaimed spool.
       QVector<double> tSlack(tM + 1, 1e10);
       QVector<bool> tVisited(tM + 1, false);
       do
@@ -172,6 +230,7 @@ Mapping Project::match(const Palette &aSource, const Palette &aRack)
                tNext = tJ;
             }
          }
+         // Adjust the dual costs by the smallest gap to an unvisited column.
          const double tDelta = tSlack.at(tNext);
          for (int tJ = 0; tJ <= tM; ++tJ)
          {
@@ -189,11 +248,13 @@ Mapping Project::match(const Palette &aSource, const Palette &aRack)
       } while (tOwner.at(tCurrent));
       do
       {
+         // Walk backward through the displaced owners until the new source has a slot.
          const int tPrior = tPrevious.at(tCurrent);
          tOwner[tCurrent] = tOwner.at(tPrior);
          tCurrent = tPrior;
       } while (tCurrent);
    }
+   // Translate matrix indices back to the original, possibly sparse tool IDs.
    Mapping tResult;
    for (int tJ = 1; tJ <= tM; ++tJ)
    {

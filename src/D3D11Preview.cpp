@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file D3D11Preview.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file D3D11Preview.cpp
+ * @brief Resolve visible faces with Direct3D 11 on Windows.
+ * @date 2026-12-25
+ *
+ * @details The render target carries integer face identifiers and lighting. The common preview applies
+ *    palette changes after readback.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MeshLimits.hpp"
 #include "D3D11Preview.hpp"
@@ -21,10 +34,36 @@ using Microsoft::WRL::ComPtr;
 
 // The GPU reads nine packed floats per triangle. Vertex ID determines the
 // face, preserving XML ordering even for overlapping or repeated geometry.
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Packed triangle positions supplied to the Direct3D vertex stage.
+ *
+ * @details Each row holds one corner in XYZ order. Keep the three positions contiguous to match
+ *    the GPU buffer layout.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Triangle
 {
    float mPosition[3][3];
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Host-side layout of the camera constants supplied to the shader.
+ *
+ * @details Field order and alignment must agree with the constant buffer layout in the embedded
+ *    shader.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct CameraData
 {
    float mRows[5][4];
@@ -86,9 +125,12 @@ uint visibleFace(VertexOut input) : SV_Target0
 /**
  * @brief Compile one stage of the embedded HLSL program.
  *
+ * @details Compile the requested stage before creating the corresponding device object.
+ *
  * @param aEntry Shader entry point.
  * @param aProfile Shader model profile.
  * @param aCode Receives the compiled bytecode.
+ *
  * @return True when shader bytecode is available.
  */
 //------------------------------------------------------------------------------
@@ -106,7 +148,18 @@ bool compileShader(const char *aEntry, const char *aProfile, ComPtr<ID3DBlob> &a
 }
 } // namespace
 
-/** All state belongs to one preview widget and is used on the GUI thread. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Device resources owned by the D3D11 renderer.
+ *
+ * @details The render target carries integer face identifiers and lighting. The common preview applies
+ *    palette changes after readback.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct D3D11Preview::State
 {
    ComPtr<ID3D11Device> mDevice;
@@ -125,6 +178,10 @@ struct D3D11Preview::State
    //------------------------------------------------------------------------------
    /**
     * @brief Create the offscreen rendering pipeline.
+    *
+    * @details The integer target keeps face identifiers exact during readback.
+    *
+    * @param None.
     *
     * @return True when the backend is ready for a mesh.
     */
@@ -163,7 +220,10 @@ struct D3D11Preview::State
    /**
     * @brief Cache scene geometry in GPU memory.
     *
+    * @details A change of camera does not require the vertex data to be uploaded again.
+    *
     * @param aFaces Triangles in scene order.
+    *
     * @return True on successful upload.
     */
    //------------------------------------------------------------------------------
@@ -210,7 +270,10 @@ struct D3D11Preview::State
    /**
     * @brief Prepare depth and face buffers for the current viewport.
     *
+    * @details The depth, render and staging resources must describe the same viewport.
+    *
     * @param aSize Render target dimensions in pixels.
+    *
     * @return True when the requested dimensions are available.
     */
    //------------------------------------------------------------------------------
@@ -235,6 +298,7 @@ struct D3D11Preview::State
       {
          return false;
       }
+      // The staging copy needs CPU access rather than render-target bindings.
       tDesc.BindFlags = 0;
       tDesc.Usage = D3D11_USAGE_STAGING;
       tDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -260,9 +324,12 @@ struct D3D11Preview::State
    /**
     * @brief Draw the visibility pass and copy the packed result to the CPU.
     *
+    * @details The CPU reads the completed staging texture using the driver-provided row pitch.
+    *
     * @param aCamera Projection and lighting data for this frame.
     * @param aCount Number of vertices, three per triangle.
     * @param aPixels Output buffer for packed face IDs and brightness.
+    *
     * @return True when the output is ready for recoloring.
     */
    //------------------------------------------------------------------------------
@@ -302,11 +369,46 @@ struct D3D11Preview::State
    }
 };
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize D3D11Preview for offscreen triangle rendering.
+ *
+ * @details Keep device objects behind the private state so platform headers stay out of the common
+ *    view.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 D3D11Preview::D3D11Preview() : mState(new State)
 {
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Release resources owned by D3D11Preview.
+ *
+ * @details Releasing the private state drops its device references.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a destructor.
+ */
+//------------------------------------------------------------------------------
 D3D11Preview::~D3D11Preview() = default;
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Discard cached GPU geometry before replacing the scene.
+ *
+ * @details The next frame must upload the replacement geometry.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void D3D11Preview::clearMesh()
 {
    if (mState && mState->mMesh)
@@ -317,6 +419,28 @@ void D3D11Preview::clearMesh()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Render face IDs and lighting for picking and recoloring both previews.
+ *
+ * @details Report failure to the shared view so software rasterization can take over.
+ *
+ * @param aFaces Triangles in scene order.
+ * @param aSize Render target size in pixels.
+ * @param aCenter Projection center.
+ * @param aRight Camera right vector.
+ * @param aUp Camera up vector.
+ * @param aEye Viewing direction.
+ * @param aLight Lighting direction.
+ * @param aScale Projection scale.
+ * @param aX Horizontal origin in pixels.
+ * @param aY Vertical origin in pixels.
+ * @param aRadius Scene bounding radius in model units.
+ * @param aPixels Output buffer of packed face and shade values.
+ *
+ * @return True when the output buffer contains the rendered face IDs and shading.
+ */
+//------------------------------------------------------------------------------
 bool D3D11Preview::draw(const QVector<Face> &aFaces, const QSize &aSize, const QVector3D &aCenter,
                         const QVector3D &aRight, const QVector3D &aUp, const QVector3D &aEye, const QVector3D &aLight,
                         float aScale, float aX, float aY, float aRadius, quint32 *aPixels)

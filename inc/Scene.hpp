@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Scene.hpp */
+//------------------------------------------------------------------------------
+/**
+ * @file Scene.hpp
+ * @brief Expand a build into world-space preview faces.
+ * @date 2026-12-25
+ *
+ * @details A single mesh can be instantiated more than once. Paint leaf identities follow the stored
+ *    mesh while face positions follow each instance.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #ifndef COLORMAPPER_SCENE_HPP
 #define COLORMAPPER_SCENE_HPP
@@ -15,7 +28,18 @@
 
 namespace ColorMapper
 {
-/** World-space surface, with one source tool per painted region. */
+//------------------------------------------------------------------------------
+/**
+ * @brief World-space surface, with one source tool per painted region.
+ *
+ * @details The leaf links a rendered patch to its stored paint record. Several build instances may
+ *    therefore share a leaf number.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Face
 {
    QVector3D mA, mB, mC;
@@ -24,6 +48,19 @@ struct Face
    int mVolume; // First leaf of this volume, independent of world position.
 };
 using PartEdits = QHash<int, int>; // XML paint leaf -> physical or virtual destination
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Expand a build into world-space preview faces.
+ *
+ * @details The vector order determines the face IDs packed by the renderer. Replacing a scene
+ *    invalidates prior picks.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Scene
 {
    // Picking uses a zero-based index into this array. A repeated mesh can
@@ -37,7 +74,10 @@ struct Scene
    /**
     * @brief Find the editable surface connected to the selected triangle.
     *
+    * @details Selection is constrained by connectivity and source identity rather than color alone.
+    *
     * @param aFace Triangle index.
+    *
     * @return Mask of faces belonging to the clicked component.
     */
    //------------------------------------------------------------------------------
@@ -45,12 +85,17 @@ struct Scene
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Build world-space geometry. A preview failure is recorded in mWarning so callers can
-    *    distinguish it from a missing tool assignment.
+    * @brief Build world-space geometry.
+    *
+    * @details A preview failure is recorded in mWarning so callers can distinguish it from a missing
+    *    tool assignment. Discard partially decoded faces if the mesh cannot be represented and retain
+    *    a diagnostic.
     *
     * @param aModel Model XML data.
     * @param aConfig Object and volume metadata.
     * @param aProgress Optional progress receiver.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void read(const QByteArray &aModel, const QByteArray &aConfig, LoadProgress *aProgress = nullptr);

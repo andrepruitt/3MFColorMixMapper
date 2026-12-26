@@ -1,13 +1,20 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file LayerPreview.cpp
- * @brief Simulate physical filament changes in the common mapped-color pass.
+ * @brief Resolve visible filament layers on the mapped surface.
+ * @date 2026-12-25
  *
- * The GPU or CPU has already chosen the frontmost triangle. Its plane gives
- * height at the sample center without a second depth readback or mesh split.
- * Only a color changes here. Picking always retains the original face ID.
+ * @details The GPU or CPU has already chosen the frontmost triangle. Its plane gives height at the
+ *    sample center without a second depth readback or mesh split. Only a color changes here. Picking
+ *    always retains the original face ID.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 #include "LayerPreview.hpp"
 #include "ColorMix.hpp"
 #include <cmath>
@@ -20,9 +27,13 @@ namespace
 /**
  * @brief Interpolate two shaded colors using an eight-bit share of the second.
  *
+ * @details The two weights add to 255. Integer rounding takes place only after combining the channel
+ *    values.
+ *
  * @param aFirst Underlying predicted shade.
  * @param aSecond Deposited filament shade.
  * @param aShare Contribution of the deposited shade.
+ *
  * @return Weighted output color.
  */
 //------------------------------------------------------------------------------
@@ -35,25 +46,88 @@ QRgb interpolate(QRgb aFirst, QRgb aSecond, int aShare)
 }
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Set preview-only parameters without changing the project or recipes.
+ *
+ * @details Clamp the preview settings at the boundary so all sampling paths receive a positive
+ *    thickness.
+ *
+ * @param aMode Selected display mode.
+ * @param aHeight Thickness of each layer in millimeters.
+ * @param aAxis Build direction as a coordinate index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void LayerPreview::configure(Mode aMode, double aHeight, int aAxis)
 {
    mMode = aMode;
    mHeight = qBound(.01, aHeight, 2.);
    mAxis = qBound(0, aAxis, 2);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Return whether the mapped image needs surface sampling.
+ *
+ * @details The blended path can reuse the ordinary palette lookup without computing a surface
+ *    intersection.
+ *
+ * @param None.
+ *
+ * @return True for either layer mode.
+ */
+//------------------------------------------------------------------------------
 bool LayerPreview::enabled() const
 {
    return mMode != Blended;
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Return the layer thickness in millimeters.
+ *
+ * @details The returned value includes any clamping applied by configure().
+ *
+ * @param None.
+ *
+ * @return Preview thickness in millimeters.
+ */
+//------------------------------------------------------------------------------
 double LayerPreview::height() const
 {
    return mHeight;
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Return the active appearance model.
+ *
+ * @details The selected mode applies only to the mapped pane.
+ *
+ * @param None.
+ *
+ * @return Current display mode.
+ */
+//------------------------------------------------------------------------------
 LayerPreview::Mode LayerPreview::mode() const
 {
    return mMode;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Distribute the desired spool shares by accumulating each component's deficit.
+ *
+ * @details Accumulate the share owed to each spool and spend one unit on the largest debt. A balanced
+ *    cycle can repeat exactly.
+ *
+ * @param aParts Physical components with relative weights.
+ *
+ * @return Repeating sequence of physical spool IDs.
+ */
+//------------------------------------------------------------------------------
 QVector<LayerPreview::Band> LayerPreview::fixedBands(const QJsonArray &aParts)
 {
    QVector<double> tShares, tDebt;
@@ -68,6 +142,7 @@ QVector<LayerPreview::Band> LayerPreview::fixedBands(const QJsonArray &aParts)
       tIds.append(quint8(tComponent.value("extruder").toInt()));
       tDebt.append(0);
    }
+   // Track fractional shares between layers instead of rounding every layer independently.
    QVector<Band> tBands;
    // Stop at the first complete cycle for exact ratios such as 2:1.
    // Bound memory even for arbitrary fractional recipes.
@@ -97,6 +172,17 @@ QVector<LayerPreview::Band> LayerPreview::fixedBands(const QJsonArray &aParts)
    return tBands;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Dither between adjacent color stops in the requested height interval.
+ *
+ * @details Move through ordered color stops and carry fractional contributions forward between layers.
+ *
+ * @param aMix Gradient and optional height bounds.
+ *
+ * @return Height-indexed spool choices and neighboring stops.
+ */
+//------------------------------------------------------------------------------
 QVector<LayerPreview::Band> LayerPreview::gradientBands(const QJsonObject &aMix) const
 {
    const QJsonArray tStops = aMix.value("components").toArray();
@@ -130,6 +216,21 @@ QVector<LayerPreview::Band> LayerPreview::gradientBands(const QJsonObject &aMix)
    return tBands;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Cache the physical spool schedule and reset the projected face cache.
+ *
+ * @details A changed camera invalidates projected planes. Rebuild the recipe tables against the
+ *    current physical rack.
+ *
+ * @param aCamera Orthographic projection for this frame.
+ * @param aCount Physical spool count.
+ * @param aMixes Current virtual recipes in destination order.
+ * @param aWeights Estimated visibility by physical spool.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void LayerPreview::prepare(const LayerCamera &aCamera, int aCount, const QJsonArray &aMixes,
                            const OpticalWeights &aWeights)
 {
@@ -169,6 +270,20 @@ void LayerPreview::prepare(const LayerCamera &aCamera, int aCount, const QJsonAr
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Intersect orthographic rays with a triangle plane once per visible face.
+ *
+ * @details The height at a pixel is affine over one triangle. Cache the base and two slopes instead of
+ *    repeating the ray intersection.
+ *
+ * @param aPlane Cached height coefficients for the current face.
+ * @param aFace Visible world-space triangle.
+ * @param aId One-based face ID in the picking buffer.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void LayerPreview::project(Plane &aPlane, const Face &aFace, int aId) const
 {
    const QVector3D tN = QVector3D::crossProduct(aFace.mB - aFace.mA, aFace.mC - aFace.mA);
@@ -202,6 +317,24 @@ void LayerPreview::project(Plane &aPlane, const Face &aFace, int aId) const
    aPlane.mDetail = float(qBound(0., (tPixels - .35) / 1.45, 1.));
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Shade a mapped pixel using its model-space build height.
+ *
+ * @details Resolve the physical spool first. At low magnification the predicted swatch suppresses
+ *    aliasing between thin layers.
+ *
+ * @param aFace Visible world-space triangle.
+ * @param aId One-based face ID in the picking buffer.
+ * @param aX Horizontal sample coordinate.
+ * @param aY Vertical sample coordinate.
+ * @param aTarget Mapped tool after part overrides.
+ * @param aShade Lighting byte from the visibility pass.
+ * @param aLut Shaded destination palette for the current selection state.
+ *
+ * @return Final opaque color of the mapped sample.
+ */
+//------------------------------------------------------------------------------
 QRgb LayerPreview::sample(const Face &aFace, int aId, int aX, int aY, int aTarget, int aShade, const QRgb *aLut)
 {
    Plane &tPlane = mPlanes[aId & 255];
@@ -213,6 +346,7 @@ QRgb LayerPreview::sample(const Face &aFace, int aId, int aX, int aY, int aTarge
    const double tLayer = qMin(mLayers - 1, std::floor(tPosition));
    const int tIndex = aTarget - mCount - 1;
    int tTool = aTarget;
+   // Start with the target swatch so a missing recipe has a defined fallback.
    QRgb tBlend = aLut[aTarget * 256 + aShade];
    if (tIndex >= 0)
    {
@@ -231,6 +365,7 @@ QRgb LayerPreview::sample(const Face &aFace, int aId, int aX, int aY, int aTarge
          tBlend = interpolate(aLut[tBand.mLow * 256 + aShade], aLut[tBand.mHigh * 256 + aShade], tBand.mFraction);
       }
    }
+   // At full physical contrast the deposited spool supplies the entire color.
    if (mMode == Physical && tIndex >= 0)
    {
       return aLut[tTool * 256 + aShade];

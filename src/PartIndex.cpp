@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file PartIndex.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file PartIndex.cpp
+ * @brief Identify connected painted surfaces for local edits.
+ * @date 2026-12-25
+ *
+ * @details Adjacent triangles must share a qualifying edge. A common vertex by itself is insufficient
+ *    to join two parts.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "PartIndex.hpp"
 #include "Scene.hpp"
@@ -11,7 +24,17 @@ namespace ColorMapper
 {
 namespace
 {
-/** Compare endpoints exactly. Nearby shells and point contacts must stay separate. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Compare endpoints exactly.
+ *
+ * @details Nearby shells and point contacts must stay separate.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Edge
 {
    QVector3D mA, mB;
@@ -20,8 +43,13 @@ struct Edge
    /**
     * @brief Canonicalize the endpoint order so adjacent triangles can share a key.
     *
+    * @details Normalize endpoint order so adjacent triangles can traverse their shared edge in
+    *    opposite directions.
+    *
     * @param aStart First endpoint in world coordinates.
     * @param aEnd Second endpoint in world coordinates.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    Edge(QVector3D aStart, QVector3D aEnd) : mA(aStart), mB(aEnd)
@@ -43,7 +71,10 @@ struct Edge
    /**
     * @brief Compare canonical endpoints for exact edge identity.
     *
+    * @details Both endpoints must agree before the edges are treated as neighbors.
+    *
     * @param aE Other edge key.
+    *
     * @return True if the two edges have identical endpoints.
     */
    //------------------------------------------------------------------------------
@@ -52,13 +83,29 @@ struct Edge
       return mA == aE.mA && mB == aE.mB;
    }
 };
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Hash function consistent with the canonical edge comparison.
+ *
+ * @details The hash uses the same canonical endpoints as equality so a reversed edge reaches the same
+ *    bucket.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct EdgeHash
 {
    //------------------------------------------------------------------------------
    /**
     * @brief Hash the canonical endpoints for the connectivity lookup.
     *
+    * @details Treat both canonical endpoints as part of the key.
+    *
     * @param aE Canonical edge key.
+    *
     * @return Hash value of the edge.
     */
    //------------------------------------------------------------------------------
@@ -78,8 +125,11 @@ struct EdgeHash
 /**
  * @brief Follow component parents and shorten future lookups.
  *
+ * @details Follow parent links to the representative of the connected set.
+ *
  * @param aParent Disjoint-set links, updated during the search.
  * @param aI Starting face index.
+ *
  * @return Representative face index.
  */
 //------------------------------------------------------------------------------
@@ -93,6 +143,19 @@ int root(QVector<int> &aParent, int aI)
    return aI;
 }
 } // namespace
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Find the edge-connected region sharing the seed tool and volume.
+ *
+ * @details Join eligible edge neighbors before selecting the set containing the picked face.
+ *
+ * @param aScene Triangulated geometry.
+ * @param aFace Triangle index.
+ *
+ * @return Face mask, or an empty array for an invalid seed or a shared paint leaf.
+ */
+//------------------------------------------------------------------------------
 QBitArray PartIndex::select(const Scene &aScene, int aFace)
 {
    const QVector<Face> &tFaces = aScene.mFaces;

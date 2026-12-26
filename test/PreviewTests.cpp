@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file PreviewTests.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file PreviewTests.cpp
+ * @brief Test rendering, picking, color matching and edit history.
+ * @date 2026-12-25
+ *
+ * @details The tests pair known geometry with screen samples and simulated input so a visible color
+ *    can be checked against its underlying assignment.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "ColorMix.hpp"
 #include "Studio.hpp"
@@ -20,34 +33,69 @@ namespace ColorMapper
 {
 namespace
 {
+//------------------------------------------------------------------------------
 /**
- * Determine whether the selected test requires a GPU backend.
+ * @brief Determine whether the selected test requires a GPU backend.
+ *
+ * @details A required backend must actually render rather than silently fall back to software.
+ *
+ * @param None.
+ *
  * @return True if CPU fallback is a failure.
  */
+//------------------------------------------------------------------------------
 bool gpuRequired()
 {
    return qEnvironmentVariableIntValue("INDX_REQUIRE_METAL") || qEnvironmentVariableIntValue("INDX_REQUIRE_D3D11") ||
           qEnvironmentVariableIntValue("INDX_REQUIRE_OPENGL");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Observer used to count completed preview paints.
+ *
+ * @details Queued paint notifications allow the test to distinguish a requested update from a
+ *    completed frame.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class PaintCounter : public QObject
 {
 public:
    int mCount = 0;
+
+   //------------------------------------------------------------------------------
    /**
-    * Count a completed paint notification.
+    * @brief Count a completed paint notification.
+    *
+    * @details Count paint notifications independently of the requested redraws.
+    *
+    * @param None.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    void record()
    {
       ++mCount;
    }
 };
 
+//------------------------------------------------------------------------------
 /**
- * Fail the test when an expectation is violated.
+ * @brief Fail the test when an expectation is violated.
+ *
+ * @details Preserve a useful diagnostic in optimized builds where ordinary assertions may be disabled.
+ *
  * @param aOk Expected condition.
  * @param aDescription Failure diagnostic.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void check(bool aOk, const char *aDescription)
 {
    if (!aOk)
@@ -56,8 +104,19 @@ void check(bool aOk, const char *aDescription)
    }
 }
 #if defined(INDX_METAL) || defined(INDX_D3D11) || defined(INDX_OPENGL)
-/** Odd width exercises padded readback. The upper triangle is closer to
- * the eye. A vertically inverted image or incorrect depth test fails here. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Odd width exercises padded readback.
+ *
+ * @details The upper triangle is closer to the eye. A vertically inverted image or incorrect depth
+ *    test fails here. Overlapping samples distinguish the frontmost triangle from submission order.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkGpuDepth()
 {
    PreviewGpu tGpu;
@@ -86,7 +145,18 @@ void checkGpuDepth()
 }
 #endif
 
-/** Five original spools and four virtual shades from the fish regression. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Five original spools and four virtual shades from the fish regression.
+ *
+ * @details Compare imported swatches and their remapped recipes using the target printer's physical
+ *    palette.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkFishBlends()
 {
    Project tFish;
@@ -104,6 +174,7 @@ void checkFishBlends()
       check(ColorMix::preview(tMix, tFish.mColors) == tFish.mColors.value(6 + tI), "original blend prediction");
       tFish.mMixes.append(tMix);
    }
+   // Recreate the target rack independently of the source fish palette.
    const Palette tRack{{1, Qt::black}, {2, Qt::blue},   {3, Qt::yellow},        {4, Qt::red},
                        {5, Qt::cyan},  {6, Qt::yellow}, {7, QColor("#D9B88A")}, {8, Qt::white}};
    Comparison tView(nullptr);
@@ -160,6 +231,7 @@ void checkFishBlends()
    {
       check(tTool >= 1 && tTool <= 8, "physical tool range");
    }
+   // Exercise a second matching policy against the same source colors.
    tView.autoMatch(tFish, tFish.mColors, ColorMix::Mode::All);
    for (int tTool : tView.mapping())
    {
@@ -180,6 +252,7 @@ void checkFishBlends()
    tReset.initializeMixes(tOpening);
    tReset.setColors(tFish.mColors, tRack, tDefault);
    check(tDefault.value(1) == 1 && tDefault.value(6) == 9 && tDefault.value(9) == 12, "opening tool IDs");
+   // Check reset behavior through the same history stack used by interactive edits.
    tReset.autoMatch(tFish, tFish.mColors, ColorMix::Mode::Needed);
    tReset.changeColor(1, false, Qt::magenta);
    const int tBefore = tReset.history().index();
@@ -253,8 +326,18 @@ void checkFishBlends()
    check(tOne.mMixes.isEmpty() && tOne.mMap.value(1) == 1, "one-spool fallback");
 }
 
-/** Reusing labels must preserve disjoint regions, volume boundaries and
- * tool changes, even when another scene has the same number of faces. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Reusing labels must preserve disjoint regions, volume boundaries and tool changes, even when
+ *    another scene has the same number of faces.
+ *
+ * @details Shared vertices alone must not join distinct painted parts.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPartIndex()
 {
    const QVector3D tA(0, 0, 0), tB(1, 0, 0), tC(0, 1, 0), tD(1, 1, 0), tE(2, 1, 0);
@@ -276,7 +359,17 @@ void checkPartIndex()
    check(tIndex.select(tNext, 4).isEmpty(), "shared paint leaf");
 }
 
-/** Exercise the subdivision ordering, nested transforms and inherited tool. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise the subdivision ordering, nested transforms and inherited tool.
+ *
+ * @details The visible region and the selected tool must agree on the same triangle.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPaint()
 {
    QByteArray tMesh =
@@ -303,12 +396,19 @@ void checkPaint()
    tScene.read(tMesh, QByteArray());
    check(tScene.mFaces.isEmpty() && !tScene.mWarning.isEmpty(), "faulty mesh warning");
 }
+
+//------------------------------------------------------------------------------
 /**
- * Capture one side of the comparison.
+ * @brief Capture one side of the comparison.
+ *
+ * @details Capture only the requested viewport to avoid unrelated changes in the other pane.
+ *
  * @param aWidget Comparison under test.
  * @param aPane Preview side.
+ *
  * @return Rendered pixels.
  */
+//------------------------------------------------------------------------------
 QImage pane(Comparison &aWidget, int aPane)
 {
    QImage tImage = aWidget.grab().toImage();
@@ -319,7 +419,22 @@ QImage pane(Comparison &aWidget, int aPane)
    int tW = (aWidget.width() - 8) / 2;
    return tImage.copy(aPane * (tW + 8), 36, tW, aWidget.height() - 40);
 }
-/** Supply both positions so synthetic events are independent of the real cursor. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Supply both positions so synthetic events are independent of the real cursor.
+ *
+ * @details Keep local and global positions consistent for synthesized mouse events.
+ *
+ * @param aView Comparison widget receiving the event.
+ * @param aType Qt mouse event type.
+ * @param aPoint Position in widget coordinates.
+ * @param aButton Button that triggered the event.
+ * @param aButtons Buttons held during the event.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void sendMouse(Comparison &aView, QEvent::Type aType, QPoint aPoint, Qt::MouseButton aButton, Qt::MouseButtons aButtons)
 {
    const QPointF tGlobal = aView.mapToGlobal(aPoint);
@@ -327,11 +442,18 @@ void sendMouse(Comparison &aView, QEvent::Type aType, QPoint aPoint, Qt::MouseBu
    QApplication::sendEvent(&aView, &tEvent);
 }
 
+//------------------------------------------------------------------------------
 /**
- * Simulate a user click.
+ * @brief Simulate a user click.
+ *
+ * @details Deliver a complete press and release sequence through Qt.
+ *
  * @param aView Comparison under test.
  * @param aPoint Position in widget pixels.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void click(Comparison &aView, QPoint aPoint)
 {
    sendMouse(aView, QEvent::MouseButtonPress, aPoint, Qt::LeftButton, Qt::LeftButton);
@@ -339,7 +461,15 @@ void click(Comparison &aView, QPoint aPoint)
 }
 
 //------------------------------------------------------------------------------
-/** @brief Check physical ratios, zoom filtering and gradients at known heights. */
+/**
+ * @brief Check physical ratios, zoom filtering and gradients at known heights.
+ *
+ * @details Known world heights provide a direct check of the spool selected for a layer.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
 //------------------------------------------------------------------------------
 void checkLayerSamples()
 {
@@ -352,6 +482,7 @@ void checkLayerSamples()
    tCamera.mCenter = QVector3D(0, 0, 5);
    tCamera.mScale = 10;
    tCamera.mY = 50;
+   // A vertical wall provides a predictable model height at every sampled row.
    const Face tWall{{-5, 0, 0}, {5, 0, 0}, {5, 0, 10}, 1, 1, 1};
    QVector<QRgb> tLut(5 * 256);
    for (int tI = 0; tI < 256; ++tI)
@@ -386,6 +517,7 @@ void checkLayerSamples()
    const Face tCap{{0, 0, 1}, {5, 0, 1}, {5, 5, 1}, 1, 1, 1};
    check(tPreview.sample(tCap, 3, 2, 49, 4, 255, tData) == tPreview.sample(tCap, 3, 20, 47, 4, 255, tData),
          "Horizontal cap should use one spool");
+   // Moving the camera should not change the filament at a fixed point on the model.
    tCamera.mY += 14;
    tPreview.prepare(tCamera, 3, tMixes, {});
    check(tPreview.sample(tWall, 1, 5, 113, 4, 255, tData) == qRgb(255, 0, 0), "Pan moved the layer origin");
@@ -409,7 +541,15 @@ void checkLayerSamples()
 }
 
 //------------------------------------------------------------------------------
-/** @brief Exercise the shared mapped pass with the active CPU or GPU renderer. */
+/**
+ * @brief Exercise the shared mapped pass with the active CPU or GPU renderer.
+ *
+ * @details A render mode change should affect the mapped side independently of the original image.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
 //------------------------------------------------------------------------------
 void checkLayerPanes()
 {
@@ -439,7 +579,18 @@ void checkLayerPanes()
    check(pane(tView, 1) == tBlend && tView.history().count() == 0, "Preview mutated mapping or history");
 }
 
-/** Locate the centers of the blue and yellow sample bars from their rendered pixels. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Locate the centers of the blue and yellow sample bars from their rendered pixels.
+ *
+ * @details A point inside the colored region is less sensitive to edge antialiasing.
+ *
+ * @param aImage Rendered test image.
+ * @param aBlue True to locate the blue reference region.
+ *
+ * @return Widget point inside the requested reference bar.
+ */
+//------------------------------------------------------------------------------
 QPoint barCenter(const QImage &aImage, bool aBlue)
 {
    QRect tBounds;
@@ -458,7 +609,20 @@ QPoint barCenter(const QImage &aImage, bool aBlue)
    return tBounds.center();
 }
 
-/** The two bars can be edited independently even when a reset is undone. */
+//------------------------------------------------------------------------------
+/**
+ * @brief The two bars can be edited independently even when a reset is undone.
+ *
+ * @details A local change and a whole-source change must remain independently reversible.
+ *
+ * @param aProject Project supplying the original settings and selected target.
+ * @param aRack Physical palette for the test printer.
+ * @param aMap Initial tool assignments.
+ * @param aOutput Temporary destination for the mapped project.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPartHistory(const Project &aProject, const Palette &aRack, Mapping aMap, const QString &aOutput)
 {
    Comparison tView(nullptr);
@@ -490,6 +654,7 @@ void checkPartHistory(const Project &aProject, const Palette &aRack, Mapping aMa
          "saved file does not reflect undo");
    tHistory.redo();
    check(pane(tView, 1) == tBoth, "redo did not restore preview");
+   // Clearing local assignments must itself be reversible.
    tView.clearParts();
    check(tView.edits().isEmpty(), "reset edits");
    tHistory.undo();
@@ -512,8 +677,20 @@ void checkPartHistory(const Project &aProject, const Palette &aRack, Mapping aMa
    check(!tHistory.canUndo() && !tHistory.canRedo() && tView.edits().isEmpty(), "new scene retained history");
 }
 
-/** Color history must be independent of mapping snapshots, even when an
- * unassigned source color is corrected or the spool rack changes. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Color history must be independent of mapping snapshots, even when an unassigned source color
+ *    is corrected or the spool rack changes.
+ *
+ * @details Compare both swatches and rendered pixels before and after undo.
+ *
+ * @param aProject Project supplying the original settings and selected target.
+ * @param aRack Physical palette for the test printer.
+ * @param aMap Initial tool assignments.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
 {
    Comparison tView(nullptr);
@@ -521,6 +698,7 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    tView.setScene(aProject.mScene);
    tView.setColors(aProject.mColors, aRack, aMap);
    QUndoStack &tHistory = tView.history();
+   // Capture both panes to detect a color edit leaking into the opposite preview.
    const QImage tOriginal = pane(tView, 0);
    const QImage tPrinter = pane(tView, 1);
    tView.changeColor(1, false, QColor("#B01D4A"));
@@ -529,6 +707,7 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    tView.changeColor(1, true, QColor("#23AC68"));
    const QImage tSpool = pane(tView, 1);
    check(tSpool != tPrinter && pane(tView, 0) == tChanged, "printer swatch changed source");
+   // Treat a complete mapping swap as one command after the two color edits.
    Mapping tNext = aMap;
    tNext[1] = 2;
    tNext[2] = 1;
@@ -538,6 +717,7 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    check(tView.mapping() == aMap && pane(tView, 1) == tSpool, "mapping undo changed spool");
    tHistory.undo();
    check(pane(tView, 1) == tPrinter && pane(tView, 0) == tChanged, "printer undo");
+   // No-op edits must leave the redo branch intact.
    tView.changeColor(1, true, aRack.value(1));
    tView.changeColor(1, false, QColor());
    check(tHistory.count() == 3 && tHistory.canRedo(), "unchanged or canceled color discarded redo");
@@ -551,6 +731,7 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    tHistory.undo();
    tView.changeColor(1, false, QColor("#FFEEDD"));
    check(!tHistory.canRedo(), "new color failed to branch history");
+   // An unknown author color must survive undo as distinct from an explicit black.
    Palette tUnknown = aProject.mColors;
    tUnknown[1] = QColor();
    tView.setScene(aProject.mScene);
@@ -561,6 +742,7 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    tHistory.undo();
    check(pane(tView, 0) == tGray, "unknown color not restored");
 
+   // Restoring several author colors should take a single undo step.
    const Palette tPartial{{1, QColor("#566677")}, {2, QColor("#E63004")}, {3, QColor()}, {150, QColor(Qt::red)}};
    const int tBefore = tHistory.index();
    check(tView.restoreAuthorColors(tPartial) == 2 && tHistory.index() == tBefore + 1,
@@ -578,7 +760,20 @@ void checkColorHistory(const Project &aProject, Palette aRack, Mapping aMap)
    check(tView.sourceColors() == tExpected, "redo author colors");
 }
 
-/** Exercise mixed actions, including a manual merge and one batch match. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise mixed actions, including a manual merge and one batch match.
+ *
+ * @details Interleave batch matching and manual assignments to test command order.
+ *
+ * @param aProject Project supplying the original settings and selected target.
+ * @param aRack Physical palette for the test printer.
+ * @param aMap Initial tool assignments.
+ * @param aOutput Temporary destination for the mapped project.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkMappingHistory(const Project &aProject, const Palette &aRack, Mapping aMap, const QString &aOutput)
 {
    Comparison tView(nullptr);
@@ -590,6 +785,7 @@ void checkMappingHistory(const Project &aProject, const Palette &aRack, Mapping 
    click(tView, barCenter(pane(tView, 0), true) + QPoint(0, 36));
    tView.assignPart(6);
    tView.selectTool(0, false);
+   // Interleave a manual mapping with automatic matching to check undo order.
    Mapping tManual = aMap;
    tManual[2] = 3;
    tView.changeMapping(tManual, "dropdown");
@@ -631,7 +827,19 @@ void checkMappingHistory(const Project &aProject, const Palette &aRack, Mapping 
    check(tHistory.count() == 0, "history leaked across projects");
 }
 
-/** High and non-contiguous source IDs must render and pick independently of rack IDs. */
+//------------------------------------------------------------------------------
+/**
+ * @brief High and non-contiguous source IDs must render and pick independently of rack IDs.
+ *
+ * @details Use sparse source identifiers to expose assumptions about the target rack size.
+ *
+ * @param aScene Expanded scene in world coordinates.
+ * @param aRack Physical palette for the test printer.
+ * @param aMap Initial tool assignments.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkHighSources(Scene aScene, const Palette &aRack, Mapping aMap)
 {
    Palette tColors = aRack;
@@ -666,11 +874,18 @@ void checkHighSources(Scene aScene, const Palette &aRack, Mapping aMap)
    check(tView.partTarget() == 8, "high source part override");
 }
 
+//------------------------------------------------------------------------------
 /**
- * Verify highlighting against the original preview.
+ * @brief Verify highlighting against the original preview.
+ *
+ * @details Cross-check the selected face against the linked controls.
+ *
  * @param aView Comparison under test.
  * @param aOriginal Unhighlighted image.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void checkSelection(Comparison &aView, const QImage &aOriginal)
 {
    QPoint tOne = barCenter(aOriginal, true);
@@ -702,20 +917,52 @@ void checkSelection(Comparison &aView, const QImage &aOriginal)
    aView.selectTool(0, false);
    aView.resetView();
 }
-/** Verify cooperative cancellation and a fresh, complete retry. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Verify cooperative cancellation and a fresh, complete retry.
+ *
+ * @details Record the last progress update and optionally interrupt loading. The test can
+ *    distinguish deliberate cancellation from a parser failure.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class Probe : public LoadProgress
 {
 public:
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Cancellation marker that distinguishes a user request from a failed operation.
+    *
+    * @details Catch this marker separately from parse and I/O errors so expected interruption is not
+    *    reported as corruption.
+    *
+    * @param None.
+    *
+    * @return Not applicable to a type declaration.
+    */
+   //------------------------------------------------------------------------------
    struct Canceled
    {
    };
    int mLast = -1;
    bool mCancel = true;
+
+   //------------------------------------------------------------------------------
    /**
-    * Validate monotonic progress and simulate cancellation on request.
+    * @brief Validate monotonic progress and simulate cancellation on request.
+    *
+    * @details Interrupt work at a progress checkpoint to exercise the cancellation path.
+    *
     * @param aPercent Progress percentage.
     * @param aStage Human-readable operation stage.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    void report(int aPercent, const QString &aStage) override
    {
       if (aPercent < mLast || aPercent > 100 || aStage.isEmpty())
@@ -730,10 +977,24 @@ public:
    }
 };
 
-/** Rocket has one volume. Its red nose and three separate fins share source 3.
- * Check both the live image and the actual paint stream after a save. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Rocket has one volume.
+ *
+ * @details Its red nose and three separate fins share source 3. Check both the live image and the
+ *    actual paint stream after a save. Use the painted rocket to check that local overrides survive
+ *    export and reopening.
+ *
+ * @param aPath Input path for this case.
+ * @param aRack Physical palette for the test printer.
+ * @param aOutput Temporary destination for the mapped project.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkPartMapping(const QString &aPath, const Palette &aRack, const QString &aOutput)
 {
+   // Interrupt the first load and retry with cancellation disabled.
    Probe tProbe;
    bool tCanceled = false;
    try
@@ -756,6 +1017,7 @@ void checkPartMapping(const QString &aPath, const Palette &aRack, const QString 
    tView.setColors(tProject.mColors, aRack, tMap);
    tView.setPartMode(true);
    QImage tOriginal = pane(tView, 0);
+   // Locate the nose in the rendered image so the test follows the actual camera.
    QPoint tHit;
    for (int tY = 0; tY < tOriginal.height() && tHit.isNull(); ++tY)
    {
@@ -776,6 +1038,7 @@ void checkPartMapping(const QString &aPath, const Palette &aRack, const QString 
    check(tView.edits().size() == 960 && tView.partTarget() == 6, "wrong region size");
    tView.selectTool(0, false);
    check(tOriginal == pane(tView, 0), "local edit changed original");
+   // Reload the archive to check that fins sharing the nose tool kept their assignments.
    tProject.save(aOutput, tMap, aRack, tView.edits());
    Project tSaved = Project::load(aOutput);
    int tNose = 0, tFins = 0;
@@ -872,12 +1135,18 @@ void checkPartMapping(const QString &aPath, const Palette &aRack, const QString 
 } // namespace
 } // namespace ColorMapper
 
+//------------------------------------------------------------------------------
 /**
- * Run the fixture checks and report the first failure.
+ * @brief Run the fixture checks and report the first failure.
+ *
+ * @details Initialize the widget environment before dispatching the rendering checks.
+ *
  * @param aArgumentCount Number of arguments.
  * @param aArguments Test program and fixture path.
+ *
  * @return Zero on success.
  */
+//------------------------------------------------------------------------------
 int main(int aArgumentCount, char **aArguments)
 {
    using namespace ColorMapper;
@@ -953,6 +1222,7 @@ int main(int aArgumentCount, char **aArguments)
       QObject::connect(&tView, &Comparison::previewsPainted, &tFrames, &PaintCounter::record);
       tView.setScene(tProject.mScene);
       tView.setColors(tProject.mColors, tRack, tMap);
+      // Keep temporary files scoped to this operation so failures also clean them up.
       QTemporaryDir tHistoryDir;
       // The first face must win equal depth ties across every render strip.
       Scene tOverlap;
@@ -983,6 +1253,7 @@ int main(int aArgumentCount, char **aArguments)
       tView.setColors(tProject.mColors, tRack, tMap);
       check(tOriginal == pane(tView, 0) && tOriginal != pane(tView, 1), "only target changes");
       checkSelection(tView, tOriginal);
+      // Keep temporary files scoped to this operation so failures also clean them up.
       QTemporaryDir tDir;
       checkPartMapping(QFileInfo(tProject.mPath).dir().filePath("Rocket.3mf"), tRack, tDir.filePath("nose.3mf"));
       QString tOutput = tDir.filePath("mapped.3mf");

@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file SpoolButton.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file SpoolButton.cpp
+ * @brief Draw a selectable physical filament spool.
+ * @date 2026-12-25
+ *
+ * @details The painter represents the loaded color and the selection state in the limited space of a
+ *    rack cell.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "Studio.hpp"
 
@@ -8,12 +21,35 @@ namespace ColorMapper
 {
 namespace Studio
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize SpoolButton for selecting a filament slot.
+ *
+ * @details The rack owns the button and routes clicks according to the selected workflow step.
+ *
+ * @param aParent Owning Qt widget.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 SpoolButton::SpoolButton(QWidget *aParent) : QPushButton(aParent)
 {
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw the visible area requested by Qt.
+ *
+ * @details Use the physical filament color as the primary cue and indicate selection separately.
+ *
+ * @param 1 Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void SpoolButton::paintEvent(QPaintEvent *)
 {
+   // Use widget coordinates for this paint pass.
    QPainter tPainter(this);
    tPainter.setRenderHint(QPainter::Antialiasing);
    const bool tActive = isChecked() || property("linked").toBool();

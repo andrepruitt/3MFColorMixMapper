@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file FilamentDialog.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file FilamentDialog.cpp
+ * @brief Choose materials and manage the local catalog.
+ * @date 2026-12-25
+ *
+ * @details Selections populate an editable spool record. Downloaded data must pass catalog checks
+ *    before it replaces the installed copy.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 #include "MainWindow.hpp"
 #include "Filament.hpp"
 #include <QDesktopServices>
@@ -18,7 +31,17 @@ namespace ColorMapper
 {
 namespace
 {
-/** Edit a copy of the rack. Catalog updates are independent of rack edits. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Edit a copy of the rack.
+ *
+ * @details Catalog updates are independent of rack edits.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class FilamentDialog final : public QDialog
 {
    PrinterProfile &mDraft;
@@ -47,6 +70,10 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Return the fixed upstream database identifier.
     *
+    * @details The chosen snapshot determines the upstream record set used for manual updates.
+    *
+    * @param None.
+    *
     * @return Identifier of the selected upstream catalog.
     */
    //------------------------------------------------------------------------------
@@ -58,6 +85,10 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Form the path under the current user's application data directory.
+    *
+    * @details Use a per-user location to avoid requiring write access to the installed application.
+    *
+    * @param None.
     *
     * @return Local filename for the selected source.
     */
@@ -71,6 +102,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Open Prusa's page for the selected JSON snapshot.
+    *
+    * @details Opening the upstream page is a separate action from inspecting the local JSON.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void website()
@@ -82,6 +119,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Refresh the search index from local storage, even when offline.
+    *
+    * @details Keep browsing available without requiring a network connection.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void load()
@@ -113,6 +156,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Limit widget creation while searching all catalog rows.
+    *
+    * @details Search the complete collection but populate only a bounded number of result widgets.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void search()
@@ -148,7 +197,11 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Validate before replacing the cached file.
     *
+    * @details The same validation applies to imported files and network responses.
+    *
     * @param aData Downloaded or imported catalog bytes.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void install(const QByteArray &aData)
@@ -165,6 +218,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Inspect precisely the bytes used by the current local catalog.
+    *
+    * @details Read the installed snapshot so the displayed data matches the local database.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void viewJson()
@@ -193,6 +252,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Allow manual installation when the network is unavailable.
+    *
+    * @details The selected file goes through the normal catalog validation path.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void importFile()
@@ -216,6 +281,13 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Collect a bounded response and abort oversized transfers.
+    *
+    * @details Apply the transfer limit while bytes arrive rather than after allocating the whole
+    *    response.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void receive()
@@ -234,6 +306,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Finish a manual update, retaining the old catalog on errors.
+    *
+    * @details Leave the existing catalog available if the request or the content check fails.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void finished()
@@ -265,7 +343,14 @@ class FilamentDialog final : public QDialog
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Download only the selected Prusa snapshot. Never send profile data.
+    * @brief Download only the selected Prusa snapshot.
+    *
+    * @details Never send profile data. The request identifies the catalog and carries no spool
+    *    configuration.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void download()
@@ -278,6 +363,7 @@ class FilamentDialog final : public QDialog
       mImport->setEnabled(false);
       mUpdate->setEnabled(false);
       mStatus->setText("Checking for a newer catalog…");
+      // Build the catalog request independently of the active printer profile.
       QNetworkRequest tRequest(
           QUrl("https://raw.githubusercontent.com/prusa3d/prusa-fdm-mixer/main/data/filament-library-" + source() +
                ".json"));
@@ -293,7 +379,12 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Keep the tool list synchronized with the draft.
     *
+    * @details Rebuild the label from the current draft so a tool change cannot leave stale material
+    *    text.
+    *
     * @param aSlot One-based printer slot.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void label(int aSlot)
@@ -314,6 +405,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Record edits before moving to a different tool.
+    *
+    * @details Unspecified material measurements must remain distinguishable from real measurements.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void store()
@@ -334,6 +431,7 @@ class FilamentDialog final : public QDialog
             mDetails[tKey] = tText;
          }
       }
+      // Leave an unspecified transmission distance out of the saved material record.
       if (mTd->value() > 0)
       {
          mDetails["td"] = mTd->value();
@@ -350,6 +448,7 @@ class FilamentDialog final : public QDialog
       {
          mDetails["eligible"] = false;
       }
+      // Use the physical slot number as the persistent key across tool changes.
       const QString tKey = QString::number(mSlot);
       if (mDetails.isEmpty())
       {
@@ -365,6 +464,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Display optional properties and the authoritative physical slot color.
+    *
+    * @details The physical palette is authoritative for the color used by the mapper.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void display()
@@ -387,7 +492,11 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Select a physical tool without committing the dialog.
     *
+    * @details Store the current row before loading the next physical slot.
+    *
     * @param aRow Zero-based model row.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void select(int aRow)
@@ -407,6 +516,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Use a copy of a record so subsequent downloads cannot change the rack.
+    *
+    * @details Copy the selected catalog data into this printer's editable profile.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void use()
@@ -444,6 +559,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Discard optional details while preserving the spool color.
+    *
+    * @details The user can remove material details without losing the selected RGB value.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void clear()
@@ -456,6 +577,12 @@ class FilamentDialog final : public QDialog
    //------------------------------------------------------------------------------
    /**
     * @brief Edit the same physical color used by the mapping view.
+    *
+    * @details Update the draft swatch while the outer profile edit remains cancelable.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void color()
@@ -475,10 +602,14 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Add a free-text property with optional suggested values.
     *
+    * @details Suggested descriptions are conveniences, so custom material text remains possible.
+    *
     * @param aForm Form receiving the new input.
     * @param aKey Filament record key.
     * @param aName Label displayed beside the field.
     * @param aOptions Allowed choices, empty for free text.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void field(QFormLayout *aForm, const QString &aKey, const QString &aName, const QStringList &aOptions = {})
@@ -500,7 +631,11 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Create the per-tool editor.
     *
+    * @details The property controls edit one spool at a time.
+    *
     * @param aColumns Layout receiving this section of the dialog.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void editor(QHBoxLayout *aColumns)
@@ -535,7 +670,11 @@ class FilamentDialog final : public QDialog
    /**
     * @brief Build the searchable offline catalog and its update controls.
     *
+    * @details The catalog browser and property editor share the same staged selection.
+    *
     * @param aColumns Layout receiving this section of the dialog.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void browser(QHBoxLayout *aColumns)
@@ -582,8 +721,12 @@ public:
    /**
     * @brief Initialize an isolated draft for the active printer.
     *
+    * @details Opening the dialog copies the active printer so cancellation requires no rollback.
+    *
     * @param aParent Owning widget.
     * @param aDraft Editable printer snapshot for the duration of the dialog.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    FilamentDialog(QWidget *aParent, PrinterProfile &aDraft) : QDialog(aParent), mDraft(aDraft)
@@ -597,6 +740,7 @@ public:
                     "QPushButton#useFilament,QPushButton#applyFilaments{background:#d75400;font-weight:bold;} "
                     "QComboBox QAbstractItemView{background:#292a2f;color:white;} QPushButton:disabled{color:#999;}");
       QVBoxLayout *tLayout = new QVBoxLayout(this);
+      // Place the tool selection beside the material editor.
       QHBoxLayout *tColumns = new QHBoxLayout;
       tColumns->setSpacing(16);
       tLayout->addLayout(tColumns, 1);
@@ -631,6 +775,12 @@ public:
    //------------------------------------------------------------------------------
    /**
     * @brief Save the last edited tool before returning the draft.
+    *
+    * @details Capture the visible row even when the user never switches to another spool.
+    *
+    * @param None.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void accept() override
@@ -645,6 +795,18 @@ public:
    }
 };
 } // namespace
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Edit filament information for the active printer and apply an accepted draft.
+ *
+ * @details Commit accepted material changes through the profile history mechanism.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editFilaments()
 {
    PrinterProfiles tProfiles = mComparison->profiles();

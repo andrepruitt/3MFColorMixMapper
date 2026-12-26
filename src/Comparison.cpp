@@ -1,16 +1,22 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file Comparison.cpp
- * @brief Render two color interpretations of a shared visible surface.
+ * @brief Display and pick matching surfaces in two preview panes.
+ * @date 2026-12-25
  *
- * Follow paintEvent() to render() when the viewpoint changes. The platform renderer or CPU rasterizer
- * writes a packed visibility buffer. recolor() uses each visible sample to produce both original and
- * mapped colors. A palette edit can reuse the depth result.
+ * @details Follow paintEvent() to render() when the viewpoint changes. The platform renderer or CPU
+ *    rasterizer writes a packed visibility buffer. recolor() uses each visible sample to produce both
+ *    original and mapped colors. A palette edit can reuse the depth result. Picking reads the same
+ *    face identifiers. A local selection becomes an edit when the command code in
+ *    ComparisonHistory.cpp translates the selected faces to paint leaves.
  *
- * Picking reads the same face identifiers. A local selection becomes an edit when the command
- * code in ComparisonHistory.cpp translates the selected faces to paint leaves.
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "ColorMix.hpp"
 #include "Comparison.hpp"
@@ -29,6 +35,17 @@
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize Comparison for synchronized model previews.
+ *
+ * @details Both panes observe one selection model and use the same camera.
+ *
+ * @param aParent Owning Qt widget.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 Comparison::Comparison(QWidget *aParent) : QWidget(aParent)
 {
    mSettle.setSingleShot(true);
@@ -37,6 +54,20 @@ Comparison::Comparison(QWidget *aParent) : QWidget(aParent)
    setCursor(Qt::OpenHandCursor);
    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Replace preview geometry and invalidate the previous visibility buffer.
+ *
+ * @details Invalidate GPU buffers, picking state and geometry-dependent caches before using the new
+ *    mesh.
+ *
+ * @param aScene Triangulated geometry.
+ * @param aEdits Per-leaf overrides.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setScene(const Scene &aScene, const PartEdits &aEdits)
 {
 #if defined(INDX_METAL) || defined(INDX_D3D11) || defined(INDX_OPENGL)
@@ -73,6 +104,18 @@ void Comparison::setScene(const Scene &aScene, const PartEdits &aEdits)
    }
    resetView();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve the current rack's optical correction factors.
+ *
+ * @details The result depends on the current optical preferences and the loaded materials.
+ *
+ * @param None.
+ *
+ * @return Slot multipliers, or an empty map when optical correction is disabled.
+ */
+//------------------------------------------------------------------------------
 OpticalWeights Comparison::optics() const
 {
    if (!mUseOptics)
@@ -82,6 +125,19 @@ OpticalWeights Comparison::optics() const
    return mOptics.weights(mRack, mProfiles.mPrinters.isEmpty() ? QJsonObject()
                                                                : mProfiles.mPrinters.at(mProfiles.mActive).mFilaments);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Select the project's optical inputs and enable or bypass their contribution.
+ *
+ * @details Keep the input measurements available when preview corrections are switched off.
+ *
+ * @param aInput Optical hints from the current project.
+ * @param aEnabled True to enable optical correction.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
 {
    mUseOptics = aEnabled;
@@ -89,6 +145,20 @@ void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
    mColorsDirty = true;
    update();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Change only the mapped preview, leaving assignments and export untouched.
+ *
+ * @details Changing the displayed layer height must leave the stored printer recipe untouched.
+ *
+ * @param aMode Blended, physical layers or realistic.
+ * @param aHeight Preview layer height in millimeters.
+ * @param aAxis Build direction, 0 for X, 1 for Y or 2 for Z.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setLayerPreview(LayerPreview::Mode aMode, double aHeight, int aAxis)
 {
    mLayers.configure(aMode, aHeight, aAxis);
@@ -96,6 +166,17 @@ void Comparison::setLayerPreview(LayerPreview::Mode aMode, double aHeight, int a
    update();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Calculate visual weights at the independent preview height.
+ *
+ * @details Use the display thickness when computing visibility for the layer simulation.
+ *
+ * @param None.
+ *
+ * @return Estimated spool visibility for the mapped panel only.
+ */
+//------------------------------------------------------------------------------
 OpticalWeights Comparison::previewWeights() const
 {
    if (mLayers.mode() != LayerPreview::Realistic || !mUseOptics)
@@ -108,6 +189,19 @@ OpticalWeights Comparison::previewWeights() const
                                     : mProfiles.mPrinters.at(mProfiles.mActive).mFilaments);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Install both palettes and the whole-tool assignments.
+ *
+ * @details The palettes and the mapping form one consistent view of the current project.
+ *
+ * @param aSource Editable source colors.
+ * @param aRack Physical slot colors.
+ * @param aMap Source-to-destination assignments.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setColors(const Palette &aSource, const Palette &aRack, const Mapping &aMap)
 {
    mSource = aSource;
@@ -117,6 +211,17 @@ void Comparison::setColors(const Palette &aSource, const Palette &aRack, const M
    update();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Return the camera to its initial orientation and scale.
+ *
+ * @details Discard user pan and zoom so the whole model can be framed again.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::resetView()
 {
    mSettle.stop();
@@ -130,6 +235,19 @@ void Comparison::resetView()
 namespace
 {
 using Point = QVector3D;
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Orthographic projection used during software rasterization.
+ *
+ * @details The panes share visibility and camera state. Resolve physical colors, virtual colors and
+ *    local edits after identifying the visible face.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Camera
 {
    Point mRight, mUp, mEye, mCenter;
@@ -139,7 +257,10 @@ struct Camera
    /**
     * @brief Compute screen height first so workers can reject off-band faces.
     *
+    * @details Row bounds are useful even when a worker does not need the other projected coordinates.
+    *
     * @param aPoint Model-space vertex.
+    *
     * @return Vertical coordinate in render pixels.
     */
    //------------------------------------------------------------------------------
@@ -152,8 +273,11 @@ struct Camera
    /**
     * @brief Complete an orthographic projection using a cached row.
     *
+    * @details Project relative to the model center to keep both panes aligned.
+    *
     * @param aPoint Model-space vertex.
     * @param aY Previously computed projected Y in pixels.
+    *
     * @return Screen X and Y with signed depth along the eye vector.
     */
    //------------------------------------------------------------------------------
@@ -168,8 +292,11 @@ struct Camera
 /**
  * @brief Clamp the coordinate before converting to an integer pixel bound.
  *
+ * @details Limit raster accesses to the allocated image.
+ *
  * @param aValue Projected coordinate.
  * @param aMax Image extent in pixels.
+ *
  * @return Pixel boundary in the closed range from zero to the image extent.
  */
 //------------------------------------------------------------------------------
@@ -182,13 +309,16 @@ const int tMaxBands = 6;
 
 //------------------------------------------------------------------------------
 /**
- * @brief Avoid thread startup and repeated vertex reads on fine, low-overdraw meshes. Sample projected
- *    bounding boxes to estimate work per frame.
+ * @brief Avoid thread startup and repeated vertex reads on fine, low-overdraw meshes.
+ *
+ * @details Sample projected bounding boxes to estimate work per frame. A triangle crossing many row
+ *    bands costs more to revisit than one confined to a few rows.
  *
  * @param aCamera Projection and lighting data for this frame.
  * @param aFaces Triangles in scene order.
  * @param aWidth Render width in pixels.
  * @param aHeight Render height in pixels.
+ *
  * @return Number of horizontal bands for this frame.
  */
 //------------------------------------------------------------------------------
@@ -223,9 +353,13 @@ int rasterBands(const Camera &aCamera, const QVector<Face> &aFaces, int aWidth, 
 /**
  * @brief Order triangle vertices for scanline clipping.
  *
+ * @details The lower and upper segments meet at the middle projected vertex.
+ *
  * @param aLow First vertex, returned with the lowest Y.
  * @param aMid Second vertex, returned with the middle Y.
  * @param aHigh Third vertex, returned with the highest Y.
+ *
+ * @return None.
  */
 //------------------------------------------------------------------------------
 inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
@@ -248,6 +382,8 @@ inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
 /**
  * @brief Intersect a scanline with the two active triangle edges.
  *
+ * @details Use the two edges crossing this row to find the span inside the viewport.
+ *
  * @param aY Pixel row in the render target.
  * @param aLow Vertex with the smallest projected Y coordinate.
  * @param aMid Vertex between the two Y extremes.
@@ -255,6 +391,7 @@ inline void sortByHeight(Point &aLow, Point &aMid, Point &aHigh)
  * @param aW Render width in pixels.
  * @param aFirst Left pixel bound, tightened in place.
  * @param aLast Exclusive right bound, tightened in place.
+ *
  * @return False when the scanline misses the triangle.
  */
 //------------------------------------------------------------------------------
@@ -279,7 +416,10 @@ inline bool clipRow(int aY, const Point &aLow, const Point &aMid, const Point &a
 
 //------------------------------------------------------------------------------
 /**
- * @brief Read immutable geometry only. No worker accesses a Qt widget.
+ * @brief Read immutable geometry only.
+ *
+ * @details No worker accesses a Qt widget. Only the worker responsible for a row writes its depth and
+ *    face samples. This avoids synchronization between neighboring bands.
  *
  * @param aTFaces Read-only scene triangles.
  * @param aTCam Shared projection for this frame.
@@ -290,6 +430,8 @@ inline bool clipRow(int aY, const Point &aLow, const Point &aMid, const Point &a
  * @param aEnd First row beyond the band.
  * @param aTDepth Depth buffer updated only within the assigned rows.
  * @param aTPixels Packed face and shade buffer for the same rows.
+ *
+ * @return None.
  */
 //------------------------------------------------------------------------------
 void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight, int aW, int aH, int aFirst, int aEnd,
@@ -373,8 +515,20 @@ void rasterRows(const QVector<Face> &aTFaces, const Camera &aTCam, Point aLight,
    }
 }
 } // namespace
-/** Offscreen CPU render for missing slicer previews. Fit the actual projected
- * vertices to keep tall and wide plates legible. No widget or GPU context. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Offscreen CPU render for missing slicer previews.
+ *
+ * @details Fit the actual projected vertices to keep tall and wide plates legible. No widget or GPU
+ *    context. Use a separate offscreen view so browsing plates cannot disturb the main camera.
+ *
+ * @param aScene Triangulated geometry.
+ * @param aColors Palette indexed by tool ID.
+ *
+ * @return Plate image, or a null image if there is no visible geometry.
+ */
+//------------------------------------------------------------------------------
 QImage Comparison::thumbnail(const Scene &aScene, const Palette &aColors)
 {
    if (aScene.mFaces.isEmpty())
@@ -386,6 +540,7 @@ QImage Comparison::thumbnail(const Scene &aScene, const Palette &aColors)
    const Point tRight = Point::crossProduct(Point(0, 0, 1), tEye).normalized();
    const Point tUp = Point::crossProduct(tEye, tRight);
    Camera tCam = {tRight, tUp, tEye, aScene.mFaces.first().mA, 1, 0, 0};
+   // Find the projected bounds before fitting the object to a thumbnail.
    float tLeft = 0, tRightEdge = 0, tTop = 0, tBottom = 0;
    int tIndex = 0;
    for (const Face &tFace : aScene.mFaces)
@@ -414,6 +569,7 @@ QImage Comparison::thumbnail(const Scene &aScene, const Palette &aColors)
    QImage tImage(tW, tH, QImage::Format_ARGB32);
    tImage.fill(Qt::transparent);
    bool tVisible = false;
+   // Convert visible samples to swatches only after depth ordering is settled.
    for (int tY = 0; tY < tH; ++tY)
    {
       QRgb *tRow = reinterpret_cast<QRgb *>(tImage.scanLine(tY));
@@ -437,8 +593,20 @@ QImage Comparison::thumbnail(const Scene &aScene, const Palette &aColors)
    return tVisible ? tImage : QImage();
 }
 
-/** Rasterize once. Store the visible source ID and light level per pixel
- * so palette and dropdown changes never need to traverse the mesh. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Rasterize once.
+ *
+ * @details Store the visible source ID and light level per pixel so palette and dropdown changes never
+ *    need to traverse the mesh. The visibility pass can be reused for palette edits because it stores
+ *    face IDs and shade rather than final RGB.
+ *
+ * @param aSize Render target size in pixels.
+ * @param aScale Projection scale.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::render(QSize aSize, float aScale)
 {
    QElapsedTimer tTime;
@@ -458,6 +626,7 @@ void Comparison::render(QSize aSize, float aScale)
    tCam.mScale = .46f * qMin(tW / tHalfX, tH / tHalfY) * mZoom;
    tCam.mX = tW * .5f + float(mPan.x()) * aScale;
    tCam.mY = tH * .5f + float(mPan.y()) * aScale;
+   // Pass the same projection to the layer sampler and the visibility renderer.
    mLayerCamera.mCenter = mCenter;
    mLayerCamera.mExtent = mExtent;
    mLayerCamera.mRight = tCam.mRight;
@@ -511,6 +680,7 @@ void Comparison::render(QSize aSize, float aScale)
          mVisibleFaces.append(tId);
       }
    }
+   // Allocate both output images at the resolution of the shared visibility pass.
    mLeft = QImage(aSize, QImage::Format_ARGB32_Premultiplied);
    mRight = QImage(aSize, QImage::Format_ARGB32_Premultiplied);
    // Adapt only the moving image. Picking and settled images always use 2x.
@@ -525,7 +695,20 @@ void Comparison::render(QSize aSize, float aScale)
    mDirty = false;
    mColorsDirty = true;
 }
-/** Selection is independent of color. A printer selection groups all its sources. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Selection is independent of color.
+ *
+ * @details A printer selection groups all its sources. The selected number belongs to the pane that
+ *    supplied the pick.
+ *
+ * @param aNumber One-based tool number.
+ * @param aPrinter True for the printer side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::selectTool(int aNumber, bool aPrinter)
 {
    mPart.clear();
@@ -537,16 +720,51 @@ void Comparison::selectTool(int aNumber, bool aPrinter)
    emit toolSelected(mSelected, mPrinter);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Limit the next selection to a connected part.
+ *
+ * @details Changing the edit scope invalidates a part selection that no longer applies.
+ *
+ * @param aEnabled Whether to enable this mode.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setPartMode(bool aEnabled)
 {
    mPartMode = aEnabled;
    selectTool(0, false);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve a face through its local edit first and its source mapping second.
+ *
+ * @details A local leaf override takes precedence over the source tool's default destination.
+ *
+ * @param aFace Zero-based index into the current scene's faces.
+ *
+ * @return Effective tool for the face after applying local overrides.
+ */
+//------------------------------------------------------------------------------
 int Comparison::destination(int aFace) const
 {
    const Face &tF = mScene.mFaces.at(aFace);
    return mEdits.value(tF.mLeaf, mMap.value(tF.mTool));
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Recompute the destination palette after rack or recipe edits.
+ *
+ * @details A single source may contribute to several output tools after local edits.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::refreshTargets()
 {
    mLocalTargets.clear();
@@ -564,15 +782,38 @@ void Comparison::refreshTargets()
    update();
    emit partEditsChanged(!mEdits.isEmpty());
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Collect the destinations linked to a source for highlighting.
+ *
+ * @details Collect all affected destinations so the mapped pane highlights the correct pieces.
+ *
+ * @param aSource Source tool ID.
+ *
+ * @return Destinations used by the source, including local overrides.
+ */
+//------------------------------------------------------------------------------
 QSet<int> Comparison::targetsFor(int aSource) const
 {
    QSet<int> tResult = mLocalTargets.value(aSource);
    tResult.insert(mMap.value(aSource));
    return tResult;
 }
-//----------------------------------------------------------------------------
-/** @brief Precompute normal and dimmed shades for both preview palettes. */
-//----------------------------------------------------------------------------
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Precompute normal and dimmed shades for both preview palettes.
+ *
+ * @details Build separate lookup tables for each pane and emphasis state outside the pixel loop.
+ *
+ * @param aLut Output tables indexed by pane and dimming state, then by color and shade.
+ * @param aTargets Physical and virtual destination colors.
+ * @param aPalette Compact source palette with entry zero reserved for unknown colors.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::buildShades(QVector<QRgb> (&aLut)[2][2], const Palette &aTargets, const QVector<QColor> &aPalette)
 {
    for (int tJ = 0; tJ < 2; ++tJ)
@@ -612,6 +853,19 @@ void Comparison::buildShades(QVector<QRgb> (&aLut)[2][2], const Palette &aTarget
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Test the selection outline separately from deposited layer colors.
+ *
+ * @details A neighboring selection change identifies an outline even when adjacent faces share a
+ *    color.
+ *
+ * @param aIndex Linear pixel position.
+ * @param aWidth Render width.
+ *
+ * @return True if a selected sample touches the edge of the selection.
+ */
+//------------------------------------------------------------------------------
 bool Comparison::selectionEdge(int aIndex, int aWidth) const
 {
    if (aIndex < 2 * aWidth || aIndex >= mPixels.size() - 2 * aWidth ||
@@ -629,6 +883,18 @@ bool Comparison::selectionEdge(int aIndex, int aWidth) const
    return false;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Apply palette and selection changes to visible faces.
+ *
+ * @details Use the common visibility buffer for both images. Only the mapped side needs the layer
+ *    sampler.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::recolor()
 {
    // Cache the destination and highlight once per face instead of hashing per pixel.
@@ -644,6 +910,7 @@ void Comparison::recolor()
          tPalette.append(mSource.value(tId));
       }
    }
+   // Evaluate optical weights for the active preview thickness.
    const OpticalWeights tWeights = previewWeights();
    const Palette tTargets = ColorMix::destinations(mRack, mMixes, tWeights);
    const bool tLayers = mLayers.enabled();
@@ -662,6 +929,7 @@ void Comparison::recolor()
       tStyle.mActive =
           hasPart() ? mPart.testBit(tId - 1) : (mSelected && (mPrinter ? tStyle.mTarget : tFace.mTool) == mSelected);
    }
+   // Build the shade tables outside the per-pixel loop.
    QVector<QRgb> tLut[2][2];
    buildShades(tLut, tTargets, tPalette);
    QRgb *tLeft = reinterpret_cast<QRgb *>(mLeft.bits()), *tRight = reinterpret_cast<QRgb *>(mRight.bits());
@@ -688,6 +956,18 @@ void Comparison::recolor()
    }
    mColorsDirty = false;
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Check whether an inherited or unresolved tool needs a preview notice.
+ *
+ * @details Unresolved tools must remain distinguishable from a deliberately chosen dark swatch.
+ *
+ * @param None.
+ *
+ * @return True if the preview contains unresolved colors.
+ */
+//------------------------------------------------------------------------------
 bool Comparison::hasUnknown() const
 {
    bool tUnknown = mVisibleTools.contains(0);
@@ -698,6 +978,17 @@ bool Comparison::hasUnknown() const
    return tUnknown;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Locate a model viewport within the comparison widget.
+ *
+ * @details The two rectangles account for the gap between the views.
+ *
+ * @param aPane Preview pane index.
+ *
+ * @return Bounds of the requested preview in widget coordinates.
+ */
+//------------------------------------------------------------------------------
 QRect Comparison::paneRect(int aPane) const
 {
    int tW = (width() - 8) / 2;
@@ -705,7 +996,20 @@ QRect Comparison::paneRect(int aPane) const
 }
 
 /** Read the frontmost tool, using exactly the same projection as painting. */
-/** Read the last settled frame. Hovering must never trigger a render. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the last settled frame.
+ *
+ * @details Hovering must never trigger a render. The background identifier is reserved. Convert the
+ *    packed visible identifier back to a zero-based face index.
+ *
+ * @param aPosition Position in widget coordinates.
+ * @param aRight True to sample the mapped pane, false for the original pane.
+ *
+ * @return Zero-based face index, or -1 for background or a frame awaiting a full-resolution render.
+ */
+//------------------------------------------------------------------------------
 int Comparison::visibleFace(const QPoint &aPosition, bool aRight) const
 {
    const QRect tArea = paneRect(aRight ? 1 : 0);
@@ -730,6 +1034,18 @@ int Comparison::visibleFace(const QPoint &aPosition, bool aRight) const
    return -1;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Select the frontmost surface at the click location.
+ *
+ * @details The pane establishes which palette owns the selected tool. Keep the original face as the
+ *    anchor for a local edit.
+ *
+ * @param aPosition Position in widget coordinates.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::pick(const QPoint &aPosition)
 {
    const bool tRight = paneRect(1).contains(aPosition);
@@ -766,7 +1082,18 @@ void Comparison::pick(const QPoint &aPosition)
    }
 }
 
-/** Project the world axes with the same orientation as the preview camera. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Project the world axes with the same orientation as the preview camera.
+ *
+ * @details The orientation indicator follows the same rotation as the shared model.
+ *
+ * @param aP Painter for the preview.
+ * @param aCenter Projection center.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::drawAxes(QPainter &aP, QPoint aCenter) const
 {
    const float tC = std::cos(mYaw), tS = std::sin(mYaw);
@@ -800,9 +1127,17 @@ void Comparison::drawAxes(QPainter &aP, QPoint aCenter) const
    aP.restore();
 }
 
-//----------------------------------------------------------------------------
-/** @brief Cache the common floor grid until the preview size changes. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Cache the common floor grid until the preview size changes.
+ *
+ * @details The floor grid depends on the viewport dimensions rather than the current palette.
+ *
+ * @param aWidth Width of one pane in logical pixels.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::prepareBackdrop(int aWidth)
 {
    // Rasterize the floor once per resize so both panes share identical pixels.
@@ -835,9 +1170,20 @@ void Comparison::prepareBackdrop(int aWidth)
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Draw the pane border, axes and title. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw the pane border, axes and title.
+ *
+ * @details The pane title and border provide context even when no geometry is visible.
+ *
+ * @param aPainter Active painter for the comparison widget.
+ * @param aPane Zero for the original pane or one for the mapped pane.
+ * @param aX Left edge of the pane in logical pixels.
+ * @param aWidth Width of one pane in logical pixels.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::drawFrame(QPainter &aPainter, int aPane, int aX, int aWidth)
 {
    aPainter.drawImage(aX, 0, mBackdrop);
@@ -854,6 +1200,7 @@ void Comparison::drawFrame(QPainter &aPainter, int aPane, int aX, int aWidth)
          aPainter.drawLine(tCorner, tCorner + QPoint(0, tEdge * 11));
       }
    }
+   // Leave space for the model when the viewport is narrow.
    if (aWidth > 380 && height() > 250)
    {
       drawAxes(aPainter, QPoint(aX + aWidth - 51, 78));
@@ -878,9 +1225,20 @@ void Comparison::drawFrame(QPainter &aPainter, int aPane, int aX, int aWidth)
    aPainter.restore();
 }
 
-//----------------------------------------------------------------------------
-/** @brief Label the active source or mapped selection. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Label the active source or mapped selection.
+ *
+ * @details A selection can refer to multiple mapped tools when individual parts have overrides.
+ *
+ * @param aPainter Active painter for the comparison widget.
+ * @param aPane Zero for the original pane or one for the mapped pane.
+ * @param aX Left edge of the pane in logical pixels.
+ * @param aWidth Width of one pane in logical pixels.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::drawSelection(QPainter &aPainter, int aPane, int aX, int aWidth)
 {
    if (mSelected)
@@ -906,6 +1264,17 @@ void Comparison::drawSelection(QPainter &aPainter, int aPane, int aX, int aWidth
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw the visible area requested by Qt.
+ *
+ * @details Update geometry and color caches before composing the panes and selection overlays.
+ *
+ * @param 1 Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::paintEvent(QPaintEvent *)
 {
    QPainter tP(this);
@@ -918,6 +1287,7 @@ void Comparison::paintEvent(QPaintEvent *)
    {
       return;
    }
+   // Resolve any stale geometry before drawing the two color interpretations.
    if (!mScene.mFaces.isEmpty())
    {
       const float tScale = mSettle.isActive() ? mMotionScale : 2.f;
@@ -931,6 +1301,7 @@ void Comparison::paintEvent(QPaintEvent *)
          recolor();
       }
    }
+   // Reuse the backdrop while compositing the independently colored panes.
    prepareBackdrop(tW);
    tP.fillRect(rect(), QColor("#17191c"));
    tP.setPen(QColor("#858588"));
@@ -959,6 +1330,7 @@ void Comparison::paintEvent(QPaintEvent *)
          }
       }
    }
+   // Notify the loading workflow only after the first frame has been drawn.
    if (mFirstPaintPending)
    {
       tP.end();
@@ -966,6 +1338,18 @@ void Comparison::paintEvent(QPaintEvent *)
       emit previewsPainted();
    }
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Remember the start of a pick or camera drag.
+ *
+ * @details Remember the press location so a short click can be distinguished from a drag.
+ *
+ * @param aE Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::mousePressEvent(QMouseEvent *aE)
 {
    mPress = aE->pos();
@@ -973,6 +1357,18 @@ void Comparison::mousePressEvent(QMouseEvent *aE)
    mClick = aE->button() == Qt::LeftButton && !(aE->modifiers() & Qt::ShiftModifier);
    setCursor(Qt::ClosedHandCursor);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Complete a click selection or finish the drag.
+ *
+ * @details Only a completed click should initiate a pick after camera interaction.
+ *
+ * @param aE Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::mouseReleaseEvent(QMouseEvent *aE)
 {
    if (mClick && aE->button() == Qt::LeftButton &&
@@ -983,16 +1379,51 @@ void Comparison::mouseReleaseEvent(QMouseEvent *aE)
    mClick = false;
    setCursor(Qt::OpenHandCursor);
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Clear highlighting and restore the camera.
+ *
+ * @details A double click provides a way back to the fitted view.
+ *
+ * @param 1 Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::mouseDoubleClickEvent(QMouseEvent *)
 {
    selectTool(0, false);
    resetView();
 }
-/** A stationary camera always gets the supersampled preview. */
+
+//------------------------------------------------------------------------------
+/**
+ * @brief A stationary camera always gets the supersampled preview.
+ *
+ * @details After interaction stops, regenerate the settled image used for precise picking.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::settle()
 {
    update();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Pan or orbit both views once the drag threshold is exceeded.
+ *
+ * @details Apply camera movement to both panes so the user can compare the same surface.
+ *
+ * @param aE Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::mouseMoveEvent(QMouseEvent *aE)
 {
    if (mClick && (aE->pos() - mPress).manhattanLength() < QApplication::startDragDistance())
@@ -1015,6 +1446,18 @@ void Comparison::mouseMoveEvent(QMouseEvent *aE)
    mDirty = true;
    update();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Handle wheel input without changing tool assignments.
+ *
+ * @details Use the wheel delta to adjust the shared magnification.
+ *
+ * @param aE Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::wheelEvent(QWheelEvent *aE)
 {
    // Keep the inspected layer under the pointer in either synchronized pane.
@@ -1032,6 +1475,18 @@ void Comparison::wheelEvent(QWheelEvent *aE)
    }
    aE->accept();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Scale both views while preserving the pan offset.
+ *
+ * @details Keep zoom within the supported camera range and schedule a redraw.
+ *
+ * @param aSteps Number of wheel increments.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::zoomBy(double aSteps)
 {
    float tOld = mZoom;
@@ -1041,86 +1496,274 @@ void Comparison::zoomBy(double aSteps)
    mDirty = true;
    update();
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Seed the printer selection before recording undo commands.
+ *
+ * @details Install the saved profiles before edits begin so history belongs to the active rack.
+ *
+ * @param aProfiles Saved printers and active index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::initializeProfiles(const PrinterProfiles &aProfiles)
 {
    mProfiles = aProfiles;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect the printer collection and its active index.
+ *
+ * @details Callers stage profile edits on a copy before committing through the undo stack.
+ *
+ * @param None.
+ *
+ * @return Printer profiles and active selection.
+ */
+//------------------------------------------------------------------------------
 const PrinterProfiles &Comparison::profiles() const
 {
    return mProfiles;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the working palette, which may differ from the author's colors.
+ *
+ * @details These are the working swatches. The file palette is preserved separately for restoration.
+ *
+ * @param None.
+ *
+ * @return Editable colors keyed by source ID.
+ */
+//------------------------------------------------------------------------------
 const Palette &Comparison::sourceColors() const
 {
    return mSource;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect recipes in the order used by the destination controls.
+ *
+ * @details The array order determines destination numbers above the physical rack.
+ *
+ * @param None.
+ *
+ * @return Current virtual tool recipes in destination order.
+ */
+//------------------------------------------------------------------------------
 const QJsonArray &Comparison::mixes() const
 {
    return mMixes;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Install the initial recipes without recording an edit.
+ *
+ * @details Opening a document supplies the initial recipe list outside user edit history.
+ *
+ * @param aMixes Ordered virtual tool recipes.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::initializeMixes(const QJsonArray &aMixes)
 {
    mMixes = aMixes;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the current policy for creating virtual destinations.
+ *
+ * @details The selected policy controls when matching may add a recipe.
+ *
+ * @param None.
+ *
+ * @return Policy used to generate virtual destinations.
+ */
+//------------------------------------------------------------------------------
 ColorMix::Mode Comparison::matchMode() const
 {
    return mMatchMode;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the physical rack without appending virtual colors.
+ *
+ * @details The active rack excludes virtual destinations and hidden slots.
+ *
+ * @param None.
+ *
+ * @return Loaded printer colors.
+ */
+//------------------------------------------------------------------------------
 const Palette &Comparison::printerColors() const
 {
    return mRack;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Choose whether a left drag pans or orbits the camera.
+ *
+ * @details The drag gesture changes meaning while both panes retain the same viewpoint.
+ *
+ * @param aEnabled Whether to enable this mode.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::setPanMode(bool aEnabled)
 {
    mPanMode = aEnabled;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Increase magnification in both panes.
+ *
+ * @details Use the same zoom path as wheel input.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void Comparison::zoomIn()
 {
    zoomBy(1.);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Identify which renderer produced the current picking buffer.
+ *
+ * @details The selected backend can fall back when device setup or readback fails.
+ *
+ * @param None.
+ *
+ * @return True if the current visibility buffer was rendered on the GPU.
+ */
+//------------------------------------------------------------------------------
 bool Comparison::usingGpu() const
 {
    return mUsingGpu;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Check whether a picked face anchors a local selection.
+ *
+ * @details The seed face anchors a local edit to a connected component.
+ *
+ * @param None.
+ *
+ * @return True if a connected part is selected.
+ */
+//------------------------------------------------------------------------------
 bool Comparison::hasPart() const
 {
    return mSeed >= 0;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect whole-tool assignments before per-leaf overrides.
+ *
+ * @details Part overrides remain separate from these whole-source defaults.
+ *
+ * @param None.
+ *
+ * @return Current destination for each source tool.
+ */
+//------------------------------------------------------------------------------
 const Mapping &Comparison::mapping() const
 {
    return mMap;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Access the common undo stack used by both previews.
+ *
+ * @details Color, profile and mapping changes share one chronological command stack.
+ *
+ * @param None.
+ *
+ * @return Undo stack shared by palette, profile and assignment edits.
+ */
+//------------------------------------------------------------------------------
 QUndoStack &Comparison::history()
 {
    return mHistory;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve the assignment at the selected seed face.
+ *
+ * @details The effective tool includes any override on the selected leaf.
+ *
+ * @param None.
+ *
+ * @return Effective destination of the seed face, or zero without a selection.
+ */
+//------------------------------------------------------------------------------
 int Comparison::partTarget() const
 {
    return hasPart() ? destination(mSeed) : 0;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect the overrides that will be applied during archive traversal.
+ *
+ * @details The keys are persistent paint leaf IDs rather than viewport coordinates.
+ *
+ * @param None.
+ *
+ * @return Paint leaf overrides keyed by leaf ID.
+ */
+//------------------------------------------------------------------------------
 const PartEdits &Comparison::edits() const
 {
    return mEdits;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the selection in the tool numbering of the active pane.
+ *
+ * @details The selection number must be interpreted together with the selection side.
+ *
+ * @param None.
+ *
+ * @return Highlighted tool number.
+ */
+//------------------------------------------------------------------------------
 int Comparison::selectedTool() const
 {
    return mSelected;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Identify which palette owns the current selection.
+ *
+ * @details The printer side uses destination IDs which may include virtual tools.
+ *
+ * @param None.
+ *
+ * @return True if the selection refers to the destination rack.
+ */
+//------------------------------------------------------------------------------
 bool Comparison::printerSelection() const
 {
    return mPrinter;

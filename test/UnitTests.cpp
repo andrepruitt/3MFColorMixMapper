@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file UnitTests.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file UnitTests.cpp
+ * @brief Run focused model and codec checks selected by name.
+ * @date 2026-12-25
+ *
+ * @details The executable dispatches individual cases for CTest and reports failed expectations even
+ *    in optimized builds.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "ColorMix.hpp"
 #include "Filament.hpp"
@@ -17,11 +30,19 @@ namespace ColorMapper
 {
 namespace
 {
+//------------------------------------------------------------------------------
 /**
- * Fail a case without relying on debug assertions.
+ * @brief Fail a case without relying on debug assertions.
+ *
+ * @details Use a diagnostic rather than a debug-only assertion so release builds check the same
+ *    conditions.
+ *
  * @param aPassed Condition under test.
  * @param aDiagnostic Failed expectation.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void verify(bool aPassed, const char *aDiagnostic)
 {
    if (!aPassed)
@@ -30,7 +51,17 @@ void verify(bool aPassed, const char *aDiagnostic)
    }
 }
 
-/** Exercise every representable leaf, including the legacy to extended transition. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise every representable leaf, including the legacy to extended transition.
+ *
+ * @details The entire supported range must survive encoding and decoding.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void paintLeaves()
 {
    for (int tTool = 0; tTool <= Project::MaxDestinations; ++tTool)
@@ -51,7 +82,17 @@ void paintLeaves()
    verify(PaintCodec::leaf(12, "2F", tCursor, PaintCodec::Studio) == 20, "Studio continuation");
 }
 
-/** Truncated extended leaves and tool IDs outside the byte range must fail. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Truncated extended leaves and tool IDs outside the byte range must fail.
+ *
+ * @details A malformed paint sequence must fail without producing a plausible destination.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void invalidPaint()
 {
    for (int tTool : {-1, 256})
@@ -85,7 +126,17 @@ void invalidPaint()
    }
 }
 
-/** Confirm that a sparse plate ID survives both selection and file naming. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Confirm that a sparse plate ID survives both selection and file naming.
+ *
+ * @details Keep a plate's label separate from its numeric archive ID.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void plateNames()
 {
    Project tProject;
@@ -103,9 +154,20 @@ void plateNames()
    verify(tProject.needsConversion(), "Missing converted geometry");
 }
 
-/** Check local updates, rollback protection, profile validation and corrupt input. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Check local updates, rollback protection, profile validation and corrupt input.
+ *
+ * @details Validate catalog records before replacing a working local file.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void filamentCatalog()
 {
+   // Keep temporary files scoped to this operation so failures also clean them up.
    QTemporaryDir tFolder;
    verify(tFolder.isValid(), "Temporary directory");
    const QString tFile = tFolder.filePath("catalog.json");
@@ -135,7 +197,17 @@ void filamentCatalog()
           "Malformed profile");
 }
 
-/** Check the optical estimate against a known discrete recipe and preserve true ratios. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Check the optical estimate against a known discrete recipe and preserve true ratios.
+ *
+ * @details Compare predicted colors as the visibility of individual ingredients changes.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void opticalMix()
 {
    const Palette tRack{{1, QColor("#ff0000")}, {2, QColor("#0000ff")}};
@@ -170,7 +242,17 @@ void opticalMix()
           "Displayed colors disagree");
 }
 
-/** Verify physical matching for exact, reordered, and many-to-one source palettes. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Verify physical matching for exact, reordered, and many-to-one source palettes.
+ *
+ * @details Test assignment constraints on a rack containing only physical spools.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void physicalTools()
 {
    const Palette tRack{{1, Qt::blue}, {2, Qt::red}};
@@ -185,7 +267,17 @@ void physicalTools()
    verify(tPrinter.rack() == tRack, "Changing count erased a spool");
 }
 
-/** Check recipe ordering, invalid references and virtual slot numbering. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Check recipe ordering, invalid references and virtual slot numbering.
+ *
+ * @details A virtual destination must refer to a valid physical recipe.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void virtualTools()
 {
    const Palette tRack{{1, Qt::blue}, {2, Qt::red}};
@@ -203,7 +295,17 @@ void virtualTools()
    verify(!ColorMix::preview(tMix, {}).isValid(), "Unknown ingredients produced a color");
 }
 
-/** Check XML conversion bounds and the precedence of child metadata. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Check XML conversion bounds and the precedence of child metadata.
+ *
+ * @details Invalid reference and transform inputs must be rejected before geometry expansion.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void modelValues()
 {
    verify(StudioImport::number("17", 1) == 17 && StudioImport::coordinate("-2.5") == -2.5f, "Numeric conversion");
@@ -228,12 +330,18 @@ void modelValues()
 } // namespace
 } // namespace ColorMapper
 
+//------------------------------------------------------------------------------
 /**
- * Run the case requested by CTest.
+ * @brief Run the case requested by CTest.
+ *
+ * @details Select the named check from the command line so CTest can report it independently.
+ *
  * @param aCount Argument count.
  * @param aArguments Executable and case name.
+ *
  * @return Zero for a passing case.
  */
+//------------------------------------------------------------------------------
 int main(int aCount, char *aArguments[])
 {
    const QMap<QString, void (*)()> tTests{

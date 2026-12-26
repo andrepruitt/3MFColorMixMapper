@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file LargeObjTest.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file LargeObjTest.cpp
+ * @brief Exercise the optional large OBJ round trip.
+ * @date 2026-12-25
+ *
+ * @details The fixture is supplied by the caller so routine builds do not require a multi-million-face
+ *    model.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "Project.hpp"
 #include <QCoreApplication>
@@ -12,8 +25,11 @@
 /**
  * @brief Exercise OBJ conversion, paint expansion and verified Prusa export.
  *
+ * @details Supply a large asset explicitly rather than adding it to the routine test fixtures.
+ *
  * @param aCount Argument count including the executable.
  * @param aValues Path to a large colored OBJ after the executable name.
+ *
  * @return Zero when the converted project reopens with every face intact.
  */
 //------------------------------------------------------------------------------
@@ -21,6 +37,7 @@ int main(int aCount, char **aValues)
 {
    using namespace ColorMapper;
    QCoreApplication tApp(aCount, aValues);
+   // Keep temporary files scoped to this operation so failures also clean them up.
    QTemporaryDir tDir;
    if (tApp.arguments().size() != 2 || !tDir.isValid())
    {

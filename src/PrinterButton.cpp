@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file PrinterButton.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file PrinterButton.cpp
+ * @brief Show the current target and provide a printer picker shortcut.
+ * @date 2026-12-25
+ *
+ * @details The visible identity may come from the input project or from an explicit profile choice.
+ *    The button distinguishes these cases.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "PrinterButton.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize PrinterButton for displaying the printer target.
+ *
+ * @details The parent supplies the active profile and handles the click that opens the target picker.
+ *
+ * @param aParent Owning Qt widget.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 PrinterButton::PrinterButton(QWidget *aParent) : QPushButton(aParent)
 {
    setObjectName("printerTarget");
@@ -16,6 +40,21 @@ PrinterButton::PrinterButton(QWidget *aParent) : QPushButton(aParent)
    setPrinter(false, QString(), QString(), false);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update the visible printer image and description.
+ *
+ * @details Inherited and explicitly selected presets have different labels even if they share a
+ *    photograph.
+ *
+ * @param aReady Whether a preset is available.
+ * @param aName Printer name or preset ID.
+ * @param aPreset Printer preset identifier.
+ * @param aOriginal Original project value.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void PrinterButton::setPrinter(bool aReady, const QString &aName, const QString &aPreset, bool aOriginal)
 {
    setEnabled(aReady);
@@ -27,8 +66,20 @@ void PrinterButton::setPrinter(bool aReady, const QString &aName, const QString 
    update();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw the visible area requested by Qt.
+ *
+ * @details Leave room for the selection indicator when fitting the printer image and text.
+ *
+ * @param 1 Qt event supplied by the widget framework.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void PrinterButton::paintEvent(QPaintEvent *)
 {
+   // Use widget coordinates for this paint pass.
    QPainter tPainter(this);
    tPainter.setRenderHint(QPainter::Antialiasing);
    tPainter.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -60,6 +111,7 @@ void PrinterButton::paintEvent(QPaintEvent *)
       tPainter.drawRoundedRect(43, 22, 16, 15, 3, 3);
       tPainter.drawRect(48, 37, 6, 5);
    }
+   // Keep text inside the area left by the printer image.
    const int tWidth = qMax(0, width() - 140);
    QFont tFont = font();
    tFont.setBold(true);

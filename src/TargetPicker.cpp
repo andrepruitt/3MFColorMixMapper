@@ -1,13 +1,38 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file TargetPicker.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file TargetPicker.cpp
+ * @brief Choose the target printer and nozzle variant.
+ * @date 2026-12-25
+ *
+ * @details Several presets can share one printer image. The selected variant supplies the exact
+ *    catalog identifier stored with the profile.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "TargetPicker.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Update the available nozzle variants for a printer.
+ *
+ * @details Choosing a family changes the available nozzle variants.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void TargetPicker::selectPrinter()
 {
+   // Reflect the current state in the controls without recording another user edit.
    QSignalBlocker tBlock(mNozzle);
    mNozzle->clear();
    if (mList->currentItem())
@@ -32,6 +57,17 @@ void TargetPicker::selectPrinter()
    describe();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Refresh the description of the chosen preset.
+ *
+ * @details Use the exact preset ID to display the matching slot count and build height.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void TargetPicker::describe()
 {
    const QString tName = selection();
@@ -44,6 +80,17 @@ void TargetPicker::describe()
    mDetail->setText(tName.isEmpty() ? "Select a printer and nozzle variant." : tDetails);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Limit the printer gallery to matching names.
+ *
+ * @details Filter the visible cards without rewriting their underlying catalog IDs.
+ *
+ * @param aText Search text used to narrow the printer catalog.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void TargetPicker::filter(const QString &aText)
 {
    bool tVisible = false;
@@ -66,6 +113,17 @@ void TargetPicker::filter(const QString &aText)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Prepare the current selection when the dialog opens.
+ *
+ * @details Make the existing printer visible once the gallery has a viewport.
+ *
+ * @param aEvent Qt event being processed.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void TargetPicker::showEvent(QShowEvent *aEvent)
 {
    QDialog::showEvent(aEvent);
@@ -76,6 +134,20 @@ void TargetPicker::showEvent(QShowEvent *aEvent)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize TargetPicker for selecting a printer and nozzle.
+ *
+ * @details Group nozzle variants by printer image so the user selects the machine first.
+ *
+ * @param aParent Owning Qt widget.
+ * @param aOriginal Original project value.
+ * @param aSelected Current selection.
+ * @param aUnknownVariant Unrecognized variant from the file.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 TargetPicker::TargetPicker(QWidget *aParent, const QString &aOriginal, const QString &aSelected, bool aUnknownVariant)
     : QDialog(aParent), mUnknownVariant(aUnknownVariant)
 {
@@ -98,6 +170,7 @@ TargetPicker::TargetPicker(QWidget *aParent, const QString &aOriginal, const QSt
    tOriginal->setTextFormat(Qt::PlainText);
    tOriginal->setWordWrap(true);
    tLayout->addWidget(tOriginal);
+   // Filter printer families before choosing a nozzle variant.
    QLineEdit *tSearch = new QLineEdit;
    tSearch->setPlaceholderText("Search by manufacturer, model or slot count");
    tSearch->setClearButtonEnabled(true);
@@ -118,6 +191,7 @@ TargetPicker::TargetPicker(QWidget *aParent, const QString &aOriginal, const QSt
        "QListWidget::item:selected{background:#ffe4cf;color:#171717;border:4px solid #ff781e;}");
    tLayout->addWidget(mList, 1);
    const QJsonObject tCatalog = PrinterTarget::catalog();
+   // Group variants that share an image into one printer card.
    QMap<QString, QStringList> tGroups;
    for (const QString &tName : tCatalog.keys())
    {
@@ -169,6 +243,7 @@ TargetPicker::TargetPicker(QWidget *aParent, const QString &aOriginal, const QSt
    mApply->setObjectName("use");
    tLayout->addWidget(tButtons);
    connect(tButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+   // Connect acceptance after constructing the list and variant controls.
    connect(tButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
    connect(tKeep, &QPushButton::clicked, this, &TargetPicker::keep);
    connect(tSearch, &QLineEdit::textChanged, this, &TargetPicker::filter);
@@ -179,12 +254,34 @@ TargetPicker::TargetPicker(QWidget *aParent, const QString &aOriginal, const QSt
    tSearch->setFocus();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Retain the printer settings from the original archive.
+ *
+ * @details The empty target instructs the writer to retain the original printer.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void TargetPicker::keep()
 {
    mList->setCurrentRow(-1);
    accept();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the selected target after the dialog is accepted.
+ *
+ * @details The selected variant identifies the export preset, including its nozzle size.
+ *
+ * @param None.
+ *
+ * @return Chosen preset ID for export.
+ */
+//------------------------------------------------------------------------------
 QString TargetPicker::selection() const
 {
    return mList->currentItem() ? mNozzle->currentData().toString() : QString();

@@ -1,13 +1,20 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file ProfileTransfer.cpp
- * @brief Validate a portable printer collection and stage its merge.
+ * @brief Exchange printer profiles as versioned JSON.
+ * @date 2026-12-25
  *
- * Import checks names against two collections. Duplicate names inside the incoming file are rejected. A
- * collision with an existing local printer can reuse an identical record or allocate a new name. Keep
- * the result in a draft until all records have passed validation.
+ * @details Import checks names against two collections. Duplicate names inside the incoming file are
+ *    rejected. A collision with an existing local printer can reuse an identical record or allocate a
+ *    new name. Keep the result in a draft until all records have passed validation.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "ProfileTransfer.hpp"
 
@@ -16,6 +23,19 @@ namespace ColorMapper
 {
 namespace ProfileTransfer
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Reject invalid profile data with the supplied message.
+ *
+ * @details A failed condition interrupts staging before the active collection is modified.
+ *
+ * @param aValid Validation result.
+ * @param aMessage Explanation for invalid input.
+ *
+ * @return None.
+ * @throws std::runtime_error The supplied condition is false.
+ */
+//------------------------------------------------------------------------------
 void require(bool aValid, const QString &aMessage)
 {
    if (!aValid)
@@ -24,6 +44,20 @@ void require(bool aValid, const QString &aMessage)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Write selected profiles to a portable JSON file.
+ *
+ * @details A single-profile export uses an index relative to its own one-entry list.
+ *
+ * @param aPath File path.
+ * @param aSource Profiles to export.
+ * @param aAll Whether to include inactive profiles.
+ *
+ * @return None.
+ * @throws std::runtime_error The requested export cannot be written.
+ */
+//------------------------------------------------------------------------------
 void write(const QString &aPath, const PrinterProfiles &aSource, bool aAll)
 {
    PrinterProfiles tExport;
@@ -40,6 +74,7 @@ void write(const QString &aPath, const PrinterProfiles &aSource, bool aAll)
    tRoot.insert("version", 1);
    const QByteArray tData = QJsonDocument(tRoot).toJson();
    require(tData.size() <= MaxBytes, "Export exceeds 8 MiB. Export individual profiles instead.");
+   // Stage the replacement separately until the complete write succeeds.
    QSaveFile tFile(aPath);
    if (!tFile.open(QIODevice::WriteOnly) || tFile.write(tData) != tData.size() || !tFile.commit())
    {
@@ -47,6 +82,20 @@ void write(const QString &aPath, const PrinterProfiles &aSource, bool aAll)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate one profile before merging it into the destination collection.
+ *
+ * @details Check the optional tower mode and filament fields separately so older exports remain
+ *    readable.
+ *
+ * @param aItem Profile JSON record.
+ * @param aNumber Record number for error reporting.
+ *
+ * @return Validated printer profile from one JSON record.
+ * @throws std::runtime_error The record does not satisfy the profile schema.
+ */
+//------------------------------------------------------------------------------
 PrinterProfile decode(const QJsonObject &aItem, int aNumber)
 {
    const QString tError = QString("Invalid profile at position %1. ").arg(aNumber);
@@ -74,6 +123,7 @@ PrinterProfile decode(const QJsonObject &aItem, int aNumber)
       require(tMode >= 0 && tMode <= int(WipeTowerMode::Disabled), tError + "Invalid wipe tower option.");
       tEntry.mTowerMode = WipeTowerMode(tMode);
    }
+   // Validate hidden slots as well as currently active spools.
    const QJsonArray tColors = aItem.value("colors").toArray();
    require(tColors.size() == Project::MaxTools, tError + "Missing stored colors.");
    const QRegularExpression tHex("^#[0-9a-fA-F]{6}$");
@@ -89,6 +139,19 @@ PrinterProfile decode(const QJsonObject &aItem, int aNumber)
    return tEntry;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve collisions deterministically, including a repeat import of renamed copies.
+ *
+ * @details Keep the receiving printer when an imported name refers to a different configuration.
+ *
+ * @param aDraft Staged changes.
+ * @param aEntry Incoming printer profile.
+ * @param aNames Lookup of assigned profile names.
+ *
+ * @return Index of the retained or imported profile.
+ */
+//------------------------------------------------------------------------------
 int merge(Import &aDraft, const PrinterProfile &aEntry, QMap<QString, int> &aNames)
 {
    PrinterProfile tCopy = aEntry;
@@ -122,6 +185,19 @@ int merge(Import &aDraft, const PrinterProfile &aEntry, QMap<QString, int> &aNam
    return tIndex;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Stage a complete profile import without modifying the local collection.
+ *
+ * @details Complete validation before publishing the proposed merge to the caller.
+ *
+ * @param aPath File path.
+ * @param aLocal Profiles already on this computer.
+ *
+ * @return Staged profile import including conflict resolution.
+ * @throws std::runtime_error The file is unreadable or contains invalid profile data.
+ */
+//------------------------------------------------------------------------------
 Import read(const QString &aPath, const PrinterProfiles &aLocal)
 {
    QFile tFile(aPath);
@@ -144,6 +220,7 @@ Import read(const QString &aPath, const PrinterProfiles &aLocal)
    Import tDraft;
    tDraft.mProfiles = aLocal;
    QMap<QString, int> tNames;
+   // Reserve local names before merging any incoming records.
    for (int tI = 0; tI < aLocal.mPrinters.size(); ++tI)
    {
       tNames.insert(aLocal.mPrinters.at(tI).mName.toCaseFolded(), tI);

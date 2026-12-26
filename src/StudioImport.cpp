@@ -1,16 +1,22 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file StudioImport.cpp
- * @brief Resolve slicer-specific project data into Prusa objects and volumes.
+ * @brief Resolve external model references and convert selected plates.
+ * @date 2026-12-25
  *
- * Converter::read identifies the format and the selected build instances. parse() indexes resources
- * within each model member. collect() follows references and accumulates placement transforms.
- * assemble() writes the model and its volume ranges in lockstep.
+ * @details Converter::read identifies the format and the selected build instances. parse() indexes
+ *    resources within each model member. collect() follows references and accumulates placement
+ *    transforms. assemble() writes the model and its volume ranges in lockstep. An object ID is local
+ *    to its model member. A build occurrence identifies a placement of that object. Keep these
+ *    identities separate when filtering plates or resolving a reference to another file.
  *
- * An object ID is local to its model member. A build occurrence identifies a placement of that object.
- * Keep these identities separate when filtering plates or resolving a reference to another file.
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "MeshLimits.hpp"
 #include "StudioModel.hpp"
@@ -44,6 +50,18 @@ const QString tParts = "metadata/model_settings.config";
 
 using InstanceKey = QPair<int, int>;
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Import state shared while resolving model entries and constructing Prusa volumes.
+ *
+ * @details Identifiers are local to a model member. Follow component relationships before assigning
+ *    volume offsets in the output mesh.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class Converter
 {
    zip_t *mZip;
@@ -77,9 +95,12 @@ class Converter
    /**
     * @brief Resolve a local material property to a source tool.
     *
+    * @details Keep material properties indexed within their owning model resource.
+    *
     * @param aGroups Material tables indexed by resource ID within this member.
     * @param aPid Material resource ID.
     * @param aIndex Zero-based property within the resource.
+    *
     * @return One-based source tool for the property.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -97,8 +118,12 @@ class Converter
    /**
     * @brief Register the colors for one base material or color group.
     *
+    * @details Resource groups associate local indices with color or material records.
+    *
     * @param aReader XML stream positioned at the current start element.
     * @param aGroups Material tables indexed by resource ID within this member.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -127,13 +152,16 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Convert flat properties exactly. For interpolated vertex colors use one corner region per
-    *    vertex and the majority color at the center. With three different colors the first vertex breaks
-    *    the tie.
+    * @brief Convert flat properties exactly.
+    *
+    * @details For interpolated vertex colors use one corner region per vertex and the majority color
+    *    at the center. With three different colors the first vertex breaks the tie. A triangle can
+    *    override properties inherited from its object.
     *
     * @param aGroups Material tables indexed by resource ID within this member.
     * @param aAttr Attributes of the current XML element.
     * @param aObject Current mesh object.
+    *
     * @return Paint string representing the face property.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -158,9 +186,12 @@ class Converter
    /**
     * @brief Encode the three corner tools using Prusa's reverse paint traversal.
     *
+    * @details Preserve differing corner colors by subdividing the visible triangle.
+    *
     * @param aA First corner and tie breaker for the central region.
     * @param aB Second corner.
     * @param aC Third corner.
+    *
     * @return Uniform or four-region triangle paint.
     */
    //------------------------------------------------------------------------------
@@ -184,14 +215,19 @@ class Converter
    /**
     * @brief Index both forms of embedded Cura material names.
     *
+    * @details Cura material records may provide a color when no global palette is available.
+    *
     * @param aPath Archive member containing a Cura material.
     * @param aMaterials Exact filename stems mapped to colors.
     * @param aXmlMaterials Fallback aliases with the extra XML suffix removed.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
    void readCuraMaterial(const QString &aPath, QMap<QString, QColor> &aMaterials, QMap<QString, QColor> &aXmlMaterials)
    {
+      // Read the member incrementally so geometry can be processed in document order.
       QXmlStreamReader tXml(entry(aPath));
       while (!tXml.atEnd())
       {
@@ -217,9 +253,14 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Cura stores zero-based extruder positions. Only use colors explicitly embedded in this
-    *    archive, never guess from a local profile name.
+    * @brief Cura stores zero-based extruder positions.
     *
+    * @details Only use colors explicitly embedded in this archive, never guess from a local profile
+    *    name. Collect per-mesh settings before assigning source IDs.
+    *
+    * @param None.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -278,6 +319,7 @@ class Converter
             }
          }
       }
+      // Resolve the material records associated with each Cura print core.
       for (int tTool : tProfiles.keys())
       {
          const QString tId = tProfiles.value(tTool);
@@ -291,11 +333,14 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Convert Studio continuation digits before assembling a Prusa model. Never treat Studio's EC
-    *    (T17) as a Prusa version 2 prefix.
+    * @brief Convert Studio continuation digits before assembling a Prusa model.
+    *
+    * @details Never treat Studio's EC (T17) as a Prusa version 2 prefix. Decode the source paint
+    *    before emitting a Prusa-compatible tree.
     *
     * @param aPaint Source triangle paint string.
     * @param aFormat Encoding used for leaf tool IDs.
+    *
     * @return Paint tree encoded for PrusaSlicer.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -330,8 +375,12 @@ class Converter
    /**
     * @brief Forward the current import stage to the optional progress receiver.
     *
+    * @details Keep progress updates within the import interval assigned by the caller.
+    *
     * @param aValue Completion percentage for this pass.
     * @param aStage Progress message shown by the user interface.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void progress(int aValue, const QString &aStage)
@@ -346,7 +395,10 @@ class Converter
    /**
     * @brief Read an indexed member within the converter's decompression budget.
     *
+    * @details Check an archive member before using its contents as XML or JSON.
+    *
     * @param aName Lowercase archive member path.
+    *
     * @return Uncompressed member bytes.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -383,8 +435,12 @@ class Converter
    /**
     * @brief Use explicit plate membership, never mesh coordinates, to select instances.
     *
+    * @details Retain the actual plate identifier separately from its visual position.
+    *
     * @param aConfig Root element of the model settings document.
     * @param aProject Project receiving extracted metadata and tool references.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -452,6 +508,7 @@ class Converter
          tLabel += QString("  (%1)").arg(tMembers.size());
          aProject.mPlates.insert(tNumber, tLabel);
       }
+      // Store plate identity independently of the number of printable instances.
       aProject.mMultiplePlates = tOrder > 1;
       Validation::require(!aProject.mMultiplePlates || !aProject.mPlates.isEmpty(),
                           "Multiple plates have no usable object and instance assignments.");
@@ -459,11 +516,15 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Studio arranges plates across a virtual workspace. Translate an off-bed group together,
-    *    preserving relative positions, Z and all linear transforms.
+    * @brief Studio arranges plates across a virtual workspace.
+    *
+    * @details Translate an off-bed group together, preserving relative positions, Z and all linear
+    *    transforms. Bring the selected plate into its own coordinate frame.
     *
     * @param aMin Running minimum XY coordinates in millimeters.
     * @param aMax Running maximum XY coordinates in millimeters.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void localize(const QVector3D &aMin, const QVector3D &aMax)
@@ -504,7 +565,11 @@ class Converter
    /**
     * @brief Find the bounds of the Studio printable area.
     *
+    * @details Use the project bed information to interpret plate offsets.
+    *
     * @param aSettings Parsed project settings.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -534,8 +599,12 @@ class Converter
    /**
     * @brief Read Studio palettes in precedence order.
     *
+    * @details Preserve palette order because the mesh references tools numerically.
+    *
     * @param aSettings Parsed project settings.
     * @param aProject Project receiving extracted metadata and tool references.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void readColors(const QJsonObject &aSettings, Project &aProject)
@@ -565,7 +634,12 @@ class Converter
    /**
     * @brief Read global palettes, printable area and per-object overrides before mesh conversion.
     *
+    * @details Collect plate membership and per-object assignments before following component
+    *    references.
+    *
     * @param aProject Project receiving extracted metadata and tool references.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -600,6 +674,7 @@ class Converter
       Validation::require(!tXml.contains("<!DOCTYPE") && !tXml.contains('\0') && tDoc.setContent(tXml) &&
                               tDoc.documentElement().tagName() == "config",
                           "Invalid model_settings.config XML.");
+      // Read the plate inventory before restricting conversion to a selection.
       readPlates(tDoc.documentElement(), aProject);
       for (QDomElement tNode = tDoc.documentElement().firstChildElement(); !tNode.isNull();
            tNode = tNode.nextSiblingElement())
@@ -631,8 +706,11 @@ class Converter
    /**
     * @brief Detect native paint before loading Cura or standard resources.
     *
+    * @details Native paint information can be more specific than an object-level color.
+    *
     * @param aFile Archive member containing the current model.
     * @param aXml Root or component model bytes.
+    *
     * @return True to leave a Prusa paint-only project on the native rewrite path.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -666,6 +744,8 @@ class Converter
    /**
     * @brief Consume model metadata, material groups and Cura tool settings.
     *
+    * @details Keep metadata parsing independent of geometry order in the archive.
+    *
     * @param aReader XML stream positioned at the current start element.
     * @param aAttr Attributes of the current XML element.
     * @param aFile Archive member containing the current model.
@@ -673,6 +753,7 @@ class Converter
     * @param aGroups Material tables indexed by resource ID within this member.
     * @param aFormat Encoding used for leaf tool IDs.
     * @param aStandard True when standard 3MF material references apply.
+    *
     * @return True if this start element belongs to the metadata or material handlers.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -680,6 +761,7 @@ class Converter
    bool readMetadata(QXmlStreamReader &aReader, const QXmlStreamAttributes &aAttr, const QString &aFile,
                      Object *aObject, Groups &aGroups, PaintCodec::Format &aFormat, bool aStandard)
    {
+      // Resolve units and the paint encoding before interpreting triangle assignments.
       if (aReader.name() == QLatin1String("model"))
       {
          Validation::require(aAttr.value("unit").isEmpty() || aAttr.value("unit") == QLatin1String("millimeter"),
@@ -699,6 +781,7 @@ class Converter
       {
          readGroup(aReader, aGroups);
       }
+      // Cura numbers extruders from zero. Accept either form of its metadata key.
       else if (mProject->mFormat == Project::Cura && aObject &&
                (aReader.name() == QLatin1String("metadata") || aReader.name() == QLatin1String("setting")))
       {
@@ -727,8 +810,12 @@ class Converter
    /**
     * @brief Identify the Studio application while preserving OrcaSlicer precedence.
     *
+    * @details Application metadata helps distinguish otherwise similar project layouts.
+    *
     * @param aReader XML stream positioned at the current start element.
     * @param aAttr Attributes of the current XML element.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void readApplication(QXmlStreamReader &aReader, const QXmlStreamAttributes &aAttr)
@@ -755,8 +842,12 @@ class Converter
    /**
     * @brief Filter build instances by plate before adding printable items.
     *
+    * @details Resolve build occurrences separately from reusable object resources.
+    *
     * @param aFile Archive member containing the current model.
     * @param aAttr Attributes of the current XML element.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -783,11 +874,15 @@ class Converter
    /**
     * @brief Resolve Studio, Prusa and standard triangle colors.
     *
+    * @details Carry corner properties and paint through the normalized triangle representation.
+    *
     * @param aObject Current mesh object.
     * @param aAttr Attributes of the current XML element.
     * @param aGroups Material tables indexed by resource ID within this member.
     * @param aFormat Encoding used for leaf tool IDs.
     * @param aStandard True when standard 3MF material references apply.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -826,9 +921,14 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Stream triangle data. Production files may reuse IDs in different members.
+    * @brief Stream triangle data.
+    *
+    * @details Production files may reuse IDs in different members. The resource index belongs to the
+    *    current archive member. Component references may point elsewhere.
     *
     * @param aFile Archive member containing the current model.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -843,6 +943,7 @@ class Converter
       Groups tGroups;
       QXmlStreamReader tReader(tXml);
       PaintCodec::Format tFormat = PaintCodec::Legacy;
+      // Keep the current object local to the model member being parsed.
       Object *tObject = nullptr;
       int tEvents = 0;
       while (!tReader.atEnd())
@@ -911,7 +1012,10 @@ class Converter
    /**
     * @brief Resolve a component, parsing its model member on first use.
     *
+    * @details Resolve both the member and its local object ID before accessing a definition.
+    *
     * @param aRef Object reference including its model member and local ID.
+    *
     * @return Object owned by the converter's per-file resource table.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -933,6 +1037,9 @@ class Converter
    /**
     * @brief Flatten nested components while accumulating transforms and tool inheritance.
     *
+    * @details Compose nested transforms as each component is reached and guard against recursive
+    *    references.
+    *
     * @param aRef Object reference including its model member and local ID.
     * @param aMatrix Transform inherited from the parent component.
     * @param aTool Inherited source tool.
@@ -940,6 +1047,8 @@ class Converter
     * @param aMatched Part IDs resolved during traversal.
     * @param aVolumes Receives printable mesh volumes in traversal order.
     * @param aDepth Current recursion depth, starting at zero.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -962,6 +1071,7 @@ class Converter
             aMatched.insert(tId);
          }
       }
+      // Let more specific object metadata override the inherited tool.
       int tTool = tInfo.mTool ? tInfo.mTool : (tMesh.mTool ? tMesh.mTool : aTool);
       if (tMesh.mTool)
       {
@@ -976,6 +1086,7 @@ class Converter
          }
          return;
       }
+      // Validate the mesh before adding its triangle range to the output.
       Validation::require(!tMesh.mTriangles.isEmpty(), "Missing printable mesh.");
       if (!tTool && !tMesh.mUnpainted)
       {
@@ -1006,12 +1117,16 @@ class Converter
    /**
     * @brief Transform vertices and accumulate multi-plate bounds.
     *
+    * @details Vertex coordinates must use the same frame as the associated triangle indices.
+    *
     * @param aModel Stream writing the converted model XML.
     * @param aVolumes Mesh volumes in output order.
     * @param aItem Current build instance.
     * @param aMin Running minimum XY coordinates in millimeters.
     * @param aMax Running maximum XY coordinates in millimeters.
     * @param aFirstPoint True until the first world-space point initializes both bounds.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void writeVertices(QXmlStreamWriter &aModel, const QVector<Volume> &aVolumes, const Reference &aItem,
@@ -1049,9 +1164,14 @@ class Converter
    /**
     * @brief Write volume ranges and triangle indices in the same order.
     *
+    * @details Keep the triangle order aligned with the volume ranges recorded in the model
+    *    configuration.
+    *
     * @param aModel Stream writing the converted model XML.
     * @param aParts Writer for volume ranges and tool settings.
     * @param aVolumes Mesh volumes in output order.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void writeTriangles(QXmlStreamWriter &aModel, QXmlStreamWriter &aParts, const QVector<Volume> &aVolumes)
@@ -1089,10 +1209,15 @@ class Converter
 
    //------------------------------------------------------------------------------
    /**
-    * @brief Bake component transforms once. Keep the build transform on each instance. Triangle order and
-    *    subdivision strings must stay aligned with part edits.
+    * @brief Bake component transforms once.
+    *
+    * @details Keep the build transform on each instance. Triangle order and subdivision strings must
+    *    stay aligned with part edits. Build mesh and volume tables together so each saved tool
+    *    assignment covers the intended triangles.
     *
     * @param aProject Project receiving extracted metadata and tool references.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -1111,6 +1236,7 @@ class Converter
          tModel.writeCharacters(mExtendedPaint && tKey.endsWith("MmPaintingVersion") ? "2" : "1");
          tModel.writeEndElement();
       }
+      // Begin the resource section before writing any build references.
       tModel.writeStartElement("resources");
       tParts.writeStartElement("config");
       int tId = 0;
@@ -1184,6 +1310,11 @@ class Converter
    /**
     * @brief Resolve the package relationship to the root mesh.
     *
+    * @details Resolve the model entry point from the package relationships.
+    *
+    * @param None.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -1213,8 +1344,12 @@ class Converter
    /**
     * @brief Identify the slicer and validate entries before conversion.
     *
+    * @details Prepare the conversion state before extracting the selected model.
+    *
     * @param aProject Project receiving extracted metadata and tool references.
     * @param aStudio True when Studio settings were detected in the archive.
+    *
+    * @return None.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
    //------------------------------------------------------------------------------
@@ -1249,8 +1384,13 @@ public:
    /**
     * @brief Reuse the 3MF writer and paint codec for OBJ meshes already in memory.
     *
+    * @details Convert Wavefront geometry through the same normalized representation used for other
+    *    imported meshes.
+    *
     * @param aPath Source OBJ filename.
     * @param aProject Destination project.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    void convertObj(const QString &aPath, Project &aProject)
@@ -1287,8 +1427,12 @@ public:
    /**
     * @brief Bind the borrowed archive and progress sink for one conversion.
     *
+    * @details The converter retains the archive context for resolving external references.
+    *
     * @param aZip Borrowed archive handle that remains open for this operation.
     * @param aProgress Optional progress receiver.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    Converter(zip_t *aZip, LoadProgress *aProgress) : mZip(aZip), mProgress(aProgress)
@@ -1299,8 +1443,11 @@ public:
    /**
     * @brief Discover plates or assemble the requested plate for export.
     *
+    * @details A plate inventory can be returned before any selected geometry is assembled.
+    *
     * @param aProject Project receiving extracted metadata and tool references.
     * @param aPlate Build plate ID, negative for discovery or zero for the default.
+    *
     * @return True when conversion handled the file, false for the native reader.
     * @throws std::runtime_error If the referenced project data is invalid or unsupported.
     */
@@ -1316,6 +1463,7 @@ public:
          mEntries.insert(tName, tI);
       }
       const bool tStudio = mEntries.contains(tSettings) || mEntries.contains(tParts);
+      // Distinguish native Prusa content from alternate slicer formats.
       if (!tStudio &&
           (mEntries.contains("metadata/slic3r_pe_model.config") || mEntries.contains("metadata/slic3r_pe.config") ||
            mEntries.contains("metadata/prusa_slicer_full_spectrum.json")))
@@ -1337,6 +1485,7 @@ public:
       {
          return true;
       }
+      // Stop at the inventory when the caller still needs to select a plate.
       if (!aProject.mPlates.isEmpty())
       {
          aProject.mPlate = aPlate > 0 ? aPlate : aProject.mPlates.firstKey();
@@ -1359,11 +1508,41 @@ public:
 };
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Normalize a Wavefront file and its local materials into Prusa volumes.
+ *
+ * @details Build the same intermediate surface used by other conversions after reading the companion
+ *    files.
+ *
+ * @param aPath Path to the OBJ file.
+ * @param aProject Receives source colors and normalized geometry.
+ * @param aProgress Optional progress receiver.
+ *
+ * @return None.
+ * @throws std::runtime_error If the mesh cannot be converted.
+ */
+//------------------------------------------------------------------------------
 void readObj(const QString &aPath, Project &aProject, LoadProgress *aProgress)
 {
    Converter(nullptr, aProgress).convertObj(aPath, aProject);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Recognize a convertible project or defer native Prusa processing to the caller.
+ *
+ * @details Return control to the native reader when this archive does not require conversion.
+ *
+ * @param aZip Open 3MF archive.
+ * @param aProject Receives format, plate information and any converted geometry.
+ * @param aProgress Optional progress receiver.
+ * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
+ *
+ * @return True for an imported model or plate inventory, false to continue native processing.
+ * @throws std::runtime_error A recognized package has invalid geometry, metadata or plate references.
+ */
+//------------------------------------------------------------------------------
 bool read(zip_t *aZip, Project &aProject, LoadProgress *aProgress, int aPlate)
 {
    return Converter(aZip, aProgress).read(aProject, aPlate);

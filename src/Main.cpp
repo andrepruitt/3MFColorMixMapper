@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Main.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file Main.cpp
+ * @brief Start the desktop application.
+ * @date 2026-12-25
+ *
+ * @details Settings migration precedes window construction so that the first layout and rack reflect
+ *    the saved preferences.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 #include "Preferences.hpp"
@@ -9,8 +22,12 @@
 /**
  * @brief Open the application and optionally load the first file argument.
  *
+ * @details Set the application identity before migration and initialize the window before processing
+ *    an optional command-line path.
+ *
  * @param aArgumentCount Number of command-line arguments.
  * @param aArguments Argument vector supplied by the operating system.
+ *
  * @return Qt event loop exit status.
  */
 //------------------------------------------------------------------------------

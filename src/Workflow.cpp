@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Workflow.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file Workflow.cpp
+ * @brief Coordinate navigation and review before export.
+ * @date 2026-12-25
+ *
+ * @details The three stages share the same mapping. Review derives its totals and missing assignments
+ *    from the current editor state.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 #include <QHeaderView>
@@ -13,8 +26,11 @@ namespace ColorMapper
 /**
  * @brief Draw the workflow step number or a check mark for a completed step.
  *
+ * @details Use the same badge geometry for the three navigation states.
+ *
  * @param aNumber One-based workflow step.
  * @param aCurrent Number of the current step.
+ *
  * @return High-DPI step badge.
  */
 //------------------------------------------------------------------------------
@@ -46,6 +62,17 @@ static QIcon stepBadge(int aNumber, int aCurrent)
    return QIcon(tImage);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Build the stage selector and connect it to the shared document.
+ *
+ * @details The stage controls change the inspector without replacing the loaded project.
+ *
+ * @param aLayout Main window layout.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::buildSteps(QVBoxLayout *aLayout)
 {
    QFrame *tBar = new QFrame;
@@ -77,6 +104,17 @@ void MainWindow::buildSteps(QVBoxLayout *aLayout)
    aLayout->addWidget(tBar);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Add the export summary and persistent action bar.
+ *
+ * @details Build the summary area separately from the editable source list.
+ *
+ * @param aPanel Inspector layout.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::buildReview(QVBoxLayout *aPanel)
 {
    mReviewPanel = new QWidget;
@@ -98,6 +136,7 @@ void MainWindow::buildReview(QVBoxLayout *aPanel)
    mAssignments->verticalHeader()->hide();
    mAssignments->verticalHeader()->setDefaultSectionSize(44);
    mAssignments->setEditTriggers(QAbstractItemView::NoEditTriggers);
+   // Keep the review table read-only so edits still use the mapping controls.
    mAssignments->setSelectionMode(QAbstractItemView::NoSelection);
    mAssignments->setShowGrid(false);
    mAssignments->setAlternatingRowColors(true);
@@ -132,6 +171,17 @@ void MainWindow::buildReview(QVBoxLayout *aPanel)
    aPanel->addWidget(tFooter);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Follow the active navigation button or the primary action.
+ *
+ * @details Resolve the requested step against the currently available document.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::navigate()
 {
    if (sender() == mPrinterStep)
@@ -155,6 +205,17 @@ void MainWindow::navigate()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Change the inspector without replacing the document, camera or history.
+ *
+ * @details Coordinate navigation, panel visibility and the meaning of tool clicks.
+ *
+ * @param aStage Requested workflow stage.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::setStage(Stage aStage)
 {
    const bool tLoaded = !mProject.mPath.isEmpty();
@@ -166,6 +227,7 @@ void MainWindow::setStage(Stage aStage)
    cancelAssignment();
    mPrinterStep->setChecked(tPrinter);
    mMappingStep->setChecked(tMap);
+   // Gate navigation on whether the active document has usable geometry.
    mMappingStep->setEnabled(tLoaded);
    mReviewStep->setChecked(tReview);
    mReviewStep->setEnabled(tLoaded);
@@ -178,6 +240,7 @@ void MainWindow::setStage(Stage aStage)
       mStatusLabel->setText(tPrinter ? "Choose a profile and check the loaded filament."
                                      : "Select a source or a surface in Original, then choose a spool.");
    }
+   // The same spool button edits colors during setup and assigns tools during mapping.
    for (const ToolSlot &tTool : mPrinterTools)
    {
       tTool.mSlotLabel->setToolTip(tPrinter ? "Edit loaded filament color"
@@ -199,6 +262,7 @@ void MainWindow::setStage(Stage aStage)
    {
       mComparison->selectTool(0, false);
    }
+   // Refresh the summary from live assignments when entering review.
    if (tReview)
    {
       refreshReview();
@@ -206,6 +270,17 @@ void MainWindow::setStage(Stage aStage)
    updatePrompt();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Review a complete mapping or focus the first incomplete row.
+ *
+ * @details A missing assignment should direct the user back to its editable row.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::reviewProject()
 {
    if (mBusy || mProject.mPath.isEmpty())
@@ -235,6 +310,17 @@ void MainWindow::reviewProject()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update the review table and export checks from the live preview state.
+ *
+ * @details Count unique destinations independently from the number of source entries.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::refreshReview()
 {
    if (mStage != Stage::Review || mBusy)
@@ -249,6 +335,7 @@ void MainWindow::refreshReview()
                          .arg(tName, tProfiles.mPrinters.at(tProfiles.mActive).mName)
                          .arg(mToolCount)
                          .arg(mComparison->mixes().size()));
+   // Count each distinct destination once even when several sources share it.
    QSet<int> tUsed;
    bool tMissing = false;
    mAssignments->setRowCount(mSourceTools.size());
@@ -269,6 +356,7 @@ void MainWindow::refreshReview()
                             new QTableWidgetItem(Studio::sphere(tColor),
                                                  tTarget ? tCode + "   " + Studio::colorName(tColor) : "Unassigned"));
    }
+   // Summarize conditions the user should review before exporting.
    QStringList tNotes;
    if (tMissing)
    {

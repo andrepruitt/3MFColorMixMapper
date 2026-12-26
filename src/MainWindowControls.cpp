@@ -1,11 +1,36 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowControls.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MainWindowControls.cpp
+ * @brief Build and synchronize source and destination controls.
+ * @date 2026-12-25
+ *
+ * @details A programmatic refresh must reflect the current assignments without turning the refresh
+ *    into another user edit.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Synchronize the tool icon, label and color description.
+ *
+ * @details The swatch and the selection indicator describe independent properties of the row.
+ *
+ * @param aSlot Tool row to update.
+ * @param aPrinter True for the printer side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::updateButtonAppearance(ToolSlot &aSlot, bool aPrinter)
 {
    QString tHex = aSlot.mColor.isValid() ? aSlot.mColor.name().toUpper() : "Set color";
@@ -39,6 +64,18 @@ void MainWindow::updateButtonAppearance(ToolSlot &aSlot, bool aPrinter)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Build rows only for referenced tools.
+ *
+ * @details A separate scrollbar keeps the printer buttons available while scrolling a long list of
+ *    sources. Preserve source IDs even if the original file skipped some tool numbers.
+ *
+ * @param aUsedToolNumbers Referenced source IDs.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
 {
    mActiveSourceTools = aUsedToolNumbers;
@@ -60,6 +97,7 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
                                        .arg(mKnownColors)
                                        .arg(aUsedToolNumbers.size()));
    mSourceTools.clear();
+   // Drop old row references before rebuilding the scroll contents.
    mSourceRows.clear();
    mEmptyPlaceholderLabel->setVisible(aUsedToolNumbers.isEmpty());
    mSourceScroll->setVisible(!aUsedToolNumbers.isEmpty());
@@ -70,6 +108,7 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
    tMapGrid->setContentsMargins(0, 0, 0, 0);
    const Palette tPreview = mProject.previewColors();
    QList<int> tIds = aUsedToolNumbers.values();
+   // Sort numeric tool IDs so gaps in the source numbering do not create blank rows.
    std::sort(tIds.begin(), tIds.end());
    for (int tI = 0; tI < tIds.size(); ++tI)
    {
@@ -136,6 +175,18 @@ void MainWindow::setVisibleSourceTools(const QSet<int> &aUsedToolNumbers)
    tRows->setAutoFillBackground(false);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Persist the active printer and loaded colors.
+ *
+ * @details Store the complete collection so inactive printers retain their own nozzle and tower
+ *    policy.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::savePrinterRack()
 {
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
@@ -145,6 +196,17 @@ void MainWindow::savePrinterRack()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Rebuild available destinations for every source row.
+ *
+ * @details Use destination IDs from item data so a label change cannot alter a mapping.
+ *
+ * @param aResetToIdentity Whether to restore the initial mapping.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::refreshTargetDropdowns(bool aResetToIdentity)
 {
    const Palette tChoices = ColorMix::destinations(rack(), mComparison->mixes(), mComparison->optics());
@@ -173,11 +235,13 @@ void MainWindow::refreshTargetDropdowns(bool aResetToIdentity)
       tIcons.append(Studio::sphere(tChoices.value(tI)));
       tLabels.append(QString("V%1  %2").arg(tI - mToolCount).arg(Studio::colorName(tChoices.value(tI))));
    }
+   // Refresh each destination list from the same snapshot of the rack.
    for (int tRow = 0; tRow < mSourceTools.size(); ++tRow)
    {
       QComboBox *tCombo = mSourceTools[tRow].mTargetCombo;
       const ToolSlot &tSource = mSourceTools.at(tRow);
       const int tTarget = aResetToIdentity ? tInitial.value(tSource.mNumber) : tCombo->currentIndex() + 1;
+      // Reflect the current state in the controls without recording another user edit.
       QSignalBlocker tGuard(tCombo);
       tCombo->clear();
       for (int tI = 0; tI < tChoices.size(); ++tI)
@@ -195,6 +259,20 @@ void MainWindow::refreshTargetDropdowns(bool aResetToIdentity)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Apply a color edit, undo or redo to the controls and persistent spool rack.
+ *    refreshTargetDropdowns blocks combo signals and preserves the tool numbers.
+ *
+ * @details Reflect the current palette entry without writing a second history command.
+ *
+ * @param aTool One-based tool ID.
+ * @param aPrinter True for the printer side.
+ * @param aColor Filament RGB value.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::syncSwatch(int aTool, bool aPrinter, const QColor &aColor)
 {
    ToolSlot &tSlot = aPrinter ? mPrinterTools[aTool - 1] : mSourceTools[mSourceRows.value(aTool)];
@@ -210,6 +288,18 @@ void MainWindow::syncSwatch(int aTool, bool aPrinter, const QColor &aColor)
    mStatusLabel->setText("Color updated. Current assignments are unchanged.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Edit one color without changing its tool ID.
+ *
+ * @details Use the selected palette side to identify the correct tool before opening the chooser.
+ *
+ * @param aIndex Zero-based selection index.
+ * @param aPrinter True for the printer side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editSwatch(int aIndex, bool aPrinter)
 {
    const ToolSlot &tSlot = (aPrinter ? mPrinterTools : mSourceTools).at(aIndex);
@@ -224,16 +314,51 @@ void MainWindow::editSwatch(int aIndex, bool aPrinter)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Open the clicked printer slot in the color chooser.
+ *
+ * @details Physical tool colors belong to the current profile.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editPrinter()
 {
    editSwatch(sender()->property("row").toInt(), true);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Open the clicked source swatch in the color chooser.
+ *
+ * @details A source edit changes the working palette and leaves the original available for
+ *    restoration.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editSource()
 {
    editSwatch(sender()->property("row").toInt(), false);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Keep tool selection separate from editing the adjacent swatch.
+ *
+ * @details The same number can identify a source and a printer tool, so the side is significant.
+ *
+ * @param aNumber One-based tool number.
+ * @param aPrinter True for the printer side.
+ *
+ * @return Selectable tool control.
+ */
+//------------------------------------------------------------------------------
 QPushButton *MainWindow::toolButton(int aNumber, bool aPrinter)
 {
    QPushButton *tButton = nullptr;

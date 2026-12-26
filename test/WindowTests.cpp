@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file WindowTests.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file WindowTests.cpp
+ * @brief Exercise the workflow through Qt widgets and dialogs.
+ * @date 2026-12-25
+ *
+ * @details Temporary preferences and queued dialog responses let the event loop drive the same actions
+ *    as an interactive session.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 #include "ObjSizeDialog.hpp"
@@ -15,11 +28,18 @@ namespace ColorMapper
 {
 namespace
 {
+//------------------------------------------------------------------------------
 /**
- * Stop the interaction sequence when a control violates its contract.
+ * @brief Stop the interaction sequence when a control violates its contract.
+ *
+ * @details Throw on failure so the event-loop harness can terminate with an error code.
+ *
  * @param aCondition Expected condition.
  * @param aMessage Failure diagnostic.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void require(bool aCondition, const char *aMessage)
 {
    if (!aCondition)
@@ -28,10 +48,18 @@ void require(bool aCondition, const char *aMessage)
    }
 }
 
+//------------------------------------------------------------------------------
 /**
- * Process queued events while a worker or timer is active.
+ * @brief Process queued events while a worker or timer is active.
+ *
+ * @details Process queued events between simulated actions so pending widget changes become
+ *    observable.
+ *
  * @param aMilliseconds Minimum wait in milliseconds.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void pump(int aMilliseconds)
 {
    QElapsedTimer tClock;
@@ -43,11 +71,18 @@ void pump(int aMilliseconds)
    } while (tClock.elapsed() < aMilliseconds);
 }
 
+//------------------------------------------------------------------------------
 /**
- * Simulate a user click.
+ * @brief Simulate a user click.
+ *
+ * @details Locate the requested action by its visible caption before activating it.
+ *
  * @param aParent Widget containing the requested control.
  * @param aText Button caption.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void click(QWidget &aParent, const QString &aText)
 {
    for (QPushButton *tButton : aParent.findChildren<QPushButton *>())
@@ -62,9 +97,17 @@ void click(QWidget &aParent, const QString &aText)
    throw std::runtime_error(("Missing button " + aText).toStdString());
 }
 
+//------------------------------------------------------------------------------
 /**
- * Cancel the active modal dialog.
+ * @brief Cancel the active modal dialog.
+ *
+ * @details Run inside the nested dialog loop to simulate cancellation.
+ *
+ * @param None.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void rejectDialog()
 {
    QDialog *tDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -74,9 +117,17 @@ void rejectDialog()
    }
 }
 
+//------------------------------------------------------------------------------
 /**
- * Accept the current dialog as a user would.
+ * @brief Accept the current dialog as a user would.
+ *
+ * @details The response is queued before opening the modal editor.
+ *
+ * @param None.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void acceptDialog()
 {
    QDialog *tDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -86,9 +137,17 @@ void acceptDialog()
    }
 }
 
+//------------------------------------------------------------------------------
 /**
- * Enter a distinct name for the temporary printer.
+ * @brief Enter a distinct name for the temporary printer.
+ *
+ * @details Enter the fixture name through the actual profile prompt.
+ *
+ * @param None.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void nameProfile()
 {
    QInputDialog *tName = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
@@ -99,9 +158,17 @@ void nameProfile()
    }
 }
 
+//------------------------------------------------------------------------------
 /**
- * Confirm removal from the isolated test profile collection.
+ * @brief Confirm removal from the isolated test profile collection.
+ *
+ * @details Acknowledge the confirmation only after the modal question is visible.
+ *
+ * @param None.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void confirmDeletion()
 {
    QMessageBox *tBox = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
@@ -111,9 +178,17 @@ void confirmDeletion()
    }
 }
 
+//------------------------------------------------------------------------------
 /**
- * Select the second occupied plate after both thumbnails finish.
+ * @brief Select the second occupied plate after both thumbnails finish.
+ *
+ * @details Choose the component pair through the editor rather than mutating the recipe directly.
+ *
+ * @param None.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void choosePair()
 {
    QDialog *tPicker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -126,7 +201,17 @@ void choosePair()
    }
 }
 
-/** Test color validation, author reset and a canceled pick without writing preferences. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Test color validation, author reset and a canceled pick without writing preferences.
+ *
+ * @details Exercise the editable text and the displayed swatch as a single control.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void checkColorRow()
 {
    ColorRow tRow("Ink", Qt::red, Qt::blue, true);
@@ -141,10 +226,17 @@ void checkColorRow()
    require(tRow.color() == Qt::green, "Loaded RGB value");
 }
 
+//------------------------------------------------------------------------------
 /**
- * Verify profile editing and palette preservation.
+ * @brief Verify profile editing and palette preservation.
+ *
+ * @details The setup dialog owns a draft so canceling can be compared with the original collection.
+ *
  * @param aProfiles Initial printer collection.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void checkSetup(const PrinterProfiles &aProfiles)
 {
    ColorSetup tSetup(nullptr, {{1, Qt::red}}, {{1, Qt::blue}}, aProfiles, {}, {});
@@ -173,10 +265,17 @@ void checkSetup(const PrinterProfiles &aProfiles)
            "Applying profile lost source color or profile");
 }
 
+//------------------------------------------------------------------------------
 /**
- * Verify adding and removing one blend preserves existing recipes.
+ * @brief Verify adding and removing one blend preserves existing recipes.
+ *
+ * @details Use the physical rack to supply valid component IDs to the recipe editor.
+ *
  * @param aRack Loaded filament colors.
+ *
+ * @return None.
  */
+//------------------------------------------------------------------------------
 void checkMixes(const Palette &aRack)
 {
    MixDialog tDialog(nullptr, aRack, {});
@@ -189,10 +288,29 @@ void checkMixes(const Palette &aRack)
 }
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Exercise the workflow through Qt widgets and dialogs.
+ *
+ * @details The harness enters the live event loop and uses the same actions as the application window.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class WindowTests
 {
    //------------------------------------------------------------------------------
-   /** @brief Exercise all axes, unit overrides, reset and a planar model. */
+   /**
+    * @brief Exercise all axes, unit overrides, reset and a planar model.
+    *
+    * @details A single size edit should maintain the model's physical proportions.
+    *
+    * @param None.
+    *
+    * @return None.
+    */
    //------------------------------------------------------------------------------
    static void checkSizingControls()
    {
@@ -217,7 +335,15 @@ class WindowTests
    }
 
    //------------------------------------------------------------------------------
-   /** @brief Reject the active OBJ size dialog to verify cancellation. */
+   /**
+    * @brief Reject the active OBJ size dialog to verify cancellation.
+    *
+    * @details Release the waiting file operation when the user declines the proposed size.
+    *
+    * @param None.
+    *
+    * @return None.
+    */
    //------------------------------------------------------------------------------
    static void cancelSizing()
    {
@@ -229,7 +355,15 @@ class WindowTests
    }
 
    //------------------------------------------------------------------------------
-   /** @brief Resize the full assembly to 120 mm along X and import. */
+   /**
+    * @brief Resize the full assembly to 120 mm along X and import.
+    *
+    * @details Commit the selected scale through the dialog's normal acceptance path.
+    *
+    * @param None.
+    *
+    * @return None.
+    */
    //------------------------------------------------------------------------------
    static void applySizing()
    {
@@ -245,11 +379,16 @@ class WindowTests
    /**
     * @brief Check the asynchronous import dialog and saved coordinates.
     *
+    * @details Wait for asynchronous import before inspecting the installed project.
+    *
     * @param aWindow Window with a previously loaded project.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    static void checkObjImport(MainWindow &aWindow)
    {
+      // Keep temporary files scoped to this operation so failures also clean them up.
       QTemporaryDir tDir;
       QFile tFile(tDir.filePath("assembly.obj"));
       require(tFile.open(QIODevice::WriteOnly), "Create OBJ fixture");
@@ -282,7 +421,11 @@ class WindowTests
    /**
     * @brief Confirm the mapped-only controls never rewrite the loaded project.
     *
+    * @details Changing the appearance should not change the assignments that will be saved.
+    *
     * @param aWindow Main window after opening the initial project.
+    *
+    * @return None.
     */
    //------------------------------------------------------------------------------
    static void checkPreviewControls(MainWindow &aWindow)
@@ -304,7 +447,17 @@ class WindowTests
                   tIndex == aWindow.mComparison->history().index(), "Preview changed underlying mapping");
    }
 
-   /** Change two tools in one dialog and exclude the first from automatic mapping. */
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Change two tools in one dialog and exclude the first from automatic mapping.
+    *
+    * @details Populate a material record in the active modal dialog.
+    *
+    * @param None.
+    *
+    * @return None.
+    */
+   //------------------------------------------------------------------------------
    static void fillFilaments()
    {
       QDialog *tDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -318,7 +471,18 @@ class WindowTests
       tDialog->findChild<QComboBox *>("finish")->setEditText("Silk");
       tDialog->findChild<QPushButton *>("applyFilaments")->click();
    }
-   /** Verify Apply, Cancel, history, and masked physical and virtual candidates. */
+
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Verify Apply, Cancel, history, and masked physical and virtual candidates.
+    *
+    * @details Compare the saved rack before and after history navigation.
+    *
+    * @param aWindow Window containing the controls under test.
+    *
+    * @return None.
+    */
+   //------------------------------------------------------------------------------
    static void checkFilaments(MainWindow &aWindow)
    {
       Comparison *tView = aWindow.mComparison;
@@ -350,10 +514,18 @@ class WindowTests
       }
       tView->history().setIndex(tHistory);
    }
+
+   //------------------------------------------------------------------------------
    /**
-    * Wait for completion of the file worker and preview refresh.
+    * @brief Wait for completion of the file worker and preview refresh.
+    *
+    * @details Bound the wait so a missed completion signal becomes a failed test.
+    *
     * @param aWindow Main window under test.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void waitForIdle(MainWindow &aWindow)
    {
       QElapsedTimer tClock;
@@ -365,10 +537,17 @@ class WindowTests
       require(!aWindow.mBusy, "Background operation timed out");
    }
 
+   //------------------------------------------------------------------------------
    /**
-    * Exercise assignment controls and the shared undo stack.
+    * @brief Exercise assignment controls and the shared undo stack.
+    *
+    * @details Simulate selection and editing through the same controls the user operates.
+    *
     * @param aWindow Main window under test.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void checkMapping(MainWindow &aWindow)
    {
       Comparison *tView = aWindow.mComparison;
@@ -390,6 +569,7 @@ class WindowTests
       QApplication::sendEvent(tCombo, &tWheel);
       require(tView->mapping().value(tId) == 4, "Wheel changed mapping");
       tView->setPanMode(true);
+      // Exercise navigation before checking that the local edit still applies.
       tView->zoomIn();
       QApplication::sendEvent(tView, &tWheel);
       pump(250);
@@ -416,10 +596,17 @@ class WindowTests
       aWindow.resetMapping();
    }
 
+   //------------------------------------------------------------------------------
    /**
-    * Check profile switching and cancellation of settings dialogs.
+    * @brief Check profile switching and cancellation of settings dialogs.
+    *
+    * @details Queue dialog responses before invoking actions that enter a nested event loop.
+    *
     * @param aWindow Main window under test.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void checkDialogs(MainWindow &aWindow)
    {
       QTimer::singleShot(40, acceptDialog);
@@ -431,6 +618,7 @@ class WindowTests
               "Tower stored on duplicate");
       aWindow.mComparison->history().undo();
       require(aWindow.mWipeTower->currentIndex() == 0, "Undo tower option");
+      // Verify that profile-specific tower settings participate in history.
       aWindow.mComparison->history().redo();
       require(aWindow.mWipeTower->currentIndex() == 2, "Redo tower option");
       aWindow.mProfile->activated(0);
@@ -462,10 +650,17 @@ class WindowTests
       pump(100);
    }
 
+   //------------------------------------------------------------------------------
    /**
-    * Verify navigation keeps the current mapping and its undo history.
+    * @brief Verify navigation keeps the current mapping and its undo history.
+    *
+    * @details Check which panels and navigation controls are active after each transition.
+    *
     * @param aWindow Main window under test.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void checkWorkflow(MainWindow &aWindow)
    {
       typedef MainWindow::Stage Stage;
@@ -496,12 +691,20 @@ class WindowTests
       require(tOriginal == tView->mapping(), "Recover incomplete assignment");
    }
 
+   //------------------------------------------------------------------------------
    /**
-    * Check save, drop cancellation and noncontiguous plate switching.
+    * @brief Check save, drop cancellation and noncontiguous plate switching.
+    *
+    * @details Run file operations on isolated paths so the supplied test model stays unchanged.
+    *
     * @param aWindow Main window under test.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void checkFiles(MainWindow &aWindow)
    {
+      // Keep temporary files scoped to this operation so failures also clean them up.
       QTemporaryDir tFolder;
       require(tFolder.isValid(), "Temporary folder");
       MainWindow::rememberDirectory("dialogs/saveDirectory", tFolder.filePath("example.3mf"));
@@ -540,9 +743,18 @@ class WindowTests
    }
 
 public:
+   //------------------------------------------------------------------------------
    /**
-    * Exercise the main window during the application event loop.
+    * @brief Exercise the main window during the application event loop.
+    *
+    * @details Locate the live window after startup and translate a thrown diagnostic into a test
+    *    failure.
+    *
+    * @param None.
+    *
+    * @return None.
     */
+   //------------------------------------------------------------------------------
    static void run()
    {
       try
@@ -584,7 +796,17 @@ public:
    }
 };
 
-/** Install a private settings store before the application reads the user's profiles. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Install a private settings store before the application reads the user's profiles.
+ *
+ * @details Redirect settings before the window reads the user's preferences.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void startTests()
 {
    static QTemporaryDir tStorage;
@@ -593,6 +815,7 @@ void startTests()
       qFatal("Cannot isolate test preferences");
    }
    QSettings::setDefaultFormat(QSettings::IniFormat);
+   // Isolate the test settings from the operator’s normal printer profiles.
    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tStorage.path());
    QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, tStorage.path());
    QSettings tOld(QSettings::IniFormat, QSettings::UserScope, "PrusaTools", "CoreOneIndx8ColorMapper");

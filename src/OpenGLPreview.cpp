@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file OpenGLPreview.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file OpenGLPreview.cpp
+ * @brief Resolve visible faces with an offscreen OpenGL context.
+ * @date 2026-12-25
+ *
+ * @details The Linux renderer uses integer pixels for picking. The shared preview can fall back to
+ *    software when a context is unavailable.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "OpenGLPreview.hpp"
 #include <QDebug>
@@ -44,7 +57,18 @@ layout(location = 0) out uint result;
 void main() { result = faceAndShade; }
 )GLSL";
 
-/** Restore the caller's EGL binding even when shader or buffer setup fails. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore the caller's EGL binding even when shader or buffer setup fails.
+ *
+ * @details Capture both read and draw surfaces along with the current context so the caller can
+ *    resume rendering after the preview pass.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Binding
 {
    EGLenum mApi = eglQueryAPI();
@@ -56,6 +80,12 @@ struct Binding
    //------------------------------------------------------------------------------
    /**
     * @brief Restore the previous context binding when the offscreen pass ends.
+    *
+    * @details Restore the calling thread's previous context binding on scope exit.
+    *
+    * @param None.
+    *
+    * @return No value is returned by a destructor.
     */
    //------------------------------------------------------------------------------
    ~Binding()
@@ -77,9 +107,12 @@ struct Binding
 /**
  * @brief Compile and attach one stage to the offscreen shader program.
  *
+ * @details Compilation must succeed before the shader can participate in program linking.
+ *
  * @param aProgram Program receiving the compiled shader.
  * @param aType OpenGL shader stage.
  * @param aSource GLSL source text.
+ *
  * @return True when the stage was compiled and attached.
  */
 //------------------------------------------------------------------------------
@@ -109,8 +142,18 @@ bool attachShader(GLuint aProgram, GLenum aType, const char *aSource)
 }
 } // namespace
 
-/** Private, unshared context. The framebuffer never depends on a window
- * surface, and the widget can continue painting with Qt's raster engine. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Device resources owned by the OpenGL renderer.
+ *
+ * @details The Linux renderer uses integer pixels for picking. The shared preview can fall back to
+ *    software when a context is unavailable.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct OpenGLPreview::State
 {
    EGLDisplay mDisplay = EGL_NO_DISPLAY;
@@ -124,6 +167,12 @@ struct OpenGLPreview::State
    //------------------------------------------------------------------------------
    /**
     * @brief Release graphics resources with the offscreen context active.
+    *
+    * @details Release objects while their owning context is available.
+    *
+    * @param None.
+    *
+    * @return No value is returned by a destructor.
     */
    //------------------------------------------------------------------------------
    ~State()
@@ -143,6 +192,10 @@ struct OpenGLPreview::State
    //------------------------------------------------------------------------------
    /**
     * @brief Make the offscreen surface current for this render pass.
+    *
+    * @details Establish an offscreen context for the current thread.
+    *
+    * @param None.
     *
     * @return True if the context can be used.
     */
@@ -190,6 +243,10 @@ struct OpenGLPreview::State
    /**
     * @brief Create the offscreen rendering pipeline.
     *
+    * @details Set up the integer output and depth resources required by picking.
+    *
+    * @param None.
+    *
     * @return True when the backend is ready for a mesh.
     */
    //------------------------------------------------------------------------------
@@ -210,6 +267,7 @@ struct OpenGLPreview::State
          return false;
       }
 
+      // Link the shader stages before looking up any program-specific bindings.
       mProgram = glCreateProgram();
       if (!mProgram || !attachShader(mProgram, GL_VERTEX_SHADER, tVertexSource) ||
           !attachShader(mProgram, GL_FRAGMENT_SHADER, tFragmentSource))
@@ -239,6 +297,7 @@ struct OpenGLPreview::State
                                reinterpret_cast<const void *>(tI * 3 * sizeof(float)));
          glVertexAttribDivisor(tI, 1);
       }
+      // Create the offscreen destination used for depth-tested picking.
       glGenFramebuffers(1, &mFramebuffer);
       glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
       glGenRenderbuffers(1, &mIds);
@@ -252,7 +311,10 @@ struct OpenGLPreview::State
    /**
     * @brief Cache scene geometry in GPU memory.
     *
+    * @details Preserve the original face order when transferring vertices to the device.
+    *
     * @param aFaces Triangles in scene order.
+    *
     * @return True on successful upload.
     */
    //------------------------------------------------------------------------------
@@ -286,7 +348,10 @@ struct OpenGLPreview::State
    /**
     * @brief Prepare depth and face buffers for the current viewport.
     *
+    * @details Allocate attachments at the requested sample resolution.
+    *
     * @param aSize Render target dimensions in pixels.
+    *
     * @return True when the requested dimensions are available.
     */
    //------------------------------------------------------------------------------
@@ -315,9 +380,12 @@ struct OpenGLPreview::State
    /**
     * @brief Draw the visibility pass and copy the packed result to the CPU.
     *
+    * @details Read back the integer visibility values in the order expected by the Qt image.
+    *
     * @param aCamera Projection and lighting data for this frame.
     * @param aCount Number of triangles.
     * @param aPixels Output buffer for packed face IDs and brightness.
+    *
     * @return True when the output is ready for recoloring.
     */
    //------------------------------------------------------------------------------
@@ -334,11 +402,45 @@ struct OpenGLPreview::State
    }
 };
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize OpenGLPreview for offscreen triangle rendering.
+ *
+ * @details Hide OpenGL handles from the cross-platform widget interface.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 OpenGLPreview::OpenGLPreview() : mState(new State)
 {
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Release resources owned by OpenGLPreview.
+ *
+ * @details The state object owns cleanup of the offscreen resources.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a destructor.
+ */
+//------------------------------------------------------------------------------
 OpenGLPreview::~OpenGLPreview() = default;
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Discard cached GPU geometry before replacing the scene.
+ *
+ * @details Invalidate uploaded positions when a new model replaces the current scene.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void OpenGLPreview::clearMesh()
 {
    if (mState)
@@ -347,6 +449,28 @@ void OpenGLPreview::clearMesh()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Render face IDs and lighting for picking and recoloring both previews.
+ *
+ * @details A failed hardware pass allows the shared view to use its software implementation.
+ *
+ * @param aFaces Triangles in scene order.
+ * @param aSize Render target size in pixels.
+ * @param aCenter Projection center.
+ * @param aRight Camera right vector.
+ * @param aUp Camera up vector.
+ * @param aEye Viewing direction.
+ * @param aLight Lighting direction.
+ * @param aScale Projection scale.
+ * @param aX Horizontal origin in pixels.
+ * @param aY Vertical origin in pixels.
+ * @param aRadius Scene bounding radius in model units.
+ * @param aPixels Output buffer of packed face and shade values.
+ *
+ * @return True when the output buffer contains the rendered face IDs and shading.
+ */
+//------------------------------------------------------------------------------
 bool OpenGLPreview::draw(const QVector<Face> &aFaces, const QSize &aSize, const QVector3D &aCenter,
                          const QVector3D &aRight, const QVector3D &aUp, const QVector3D &aEye, const QVector3D &aLight,
                          float aScale, float aX, float aY, float aRadius, quint32 *aPixels)

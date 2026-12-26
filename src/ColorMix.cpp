@@ -1,17 +1,23 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file ColorMix.cpp
- * @brief Predict swatches and choose physical or virtual destinations.
+ * @brief Choose physical spools and mixed colors for a source palette.
+ * @date 2026-12-25
  *
- * Follow match() for the policy decisions and BlendSearch::improve() for the candidate search. The
- * target is the editable source RGB value. Reusing an imported recipe can change its appearance when
- * the same slot numbers contain different spools.
+ * @details Follow match() for the policy decisions and BlendSearch::improve() for the candidate
+ *    search. The target is the editable source RGB value. Reusing an imported recipe can change its
+ *    appearance when the same slot numbers contain different spools. Keep the printable fractions
+ *    separate from the visibility weights. The mixer sees normalized, optically adjusted fractions for
+ *    fixed blends. The saved recipe retains the actual component proportions so reloading does not
+ *    apply the correction twice.
  *
- * Keep the printable fractions separate from the visibility weights. The mixer sees normalized,
- * optically adjusted fractions for fixed blends. The saved recipe retains the actual component
- * proportions so reloading does not apply the correction twice.
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "ColorMix.hpp"
 #include <prusa_fdm_mixer.hpp>
@@ -24,6 +30,20 @@ namespace ColorMix
 {
 namespace Mixer = prusa_fdm_mixer;
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Predict the display color using the same optical weights as the recipe search.
+ *
+ * @details A gradient varies by height. A fixed blend uses the material visibility estimates supplied
+ *    for its physical components.
+ *
+ * @param aMix Blend recipe.
+ * @param aRack Physical slot colors.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return Predicted RGB color, or an invalid color if the recipe cannot be evaluated.
+ */
+//------------------------------------------------------------------------------
 QColor preview(const QJsonObject &aMix, const Palette &aRack, const OpticalWeights &aWeights)
 {
    const QJsonArray tParts = aMix.value("components").toArray();
@@ -55,6 +75,7 @@ QColor preview(const QJsonObject &aMix, const Palette &aRack, const OpticalWeigh
       tInput.push_back({tColor.name().toStdString(), tWeight});
       tTotal += tWeight;
    }
+   // Avoid normalizing a recipe whose components contributed no visible weight.
    if (tTotal <= 0)
    {
       return QColor();
@@ -69,7 +90,17 @@ QColor preview(const QJsonObject &aMix, const Palette &aRack, const OpticalWeigh
 
 namespace
 {
-/** One candidate serves all target colors. Prefer a simpler recipe on a tie. */
+//------------------------------------------------------------------------------
+/**
+ * @brief One candidate serves all target colors.
+ *
+ * @details Prefer a simpler recipe on a tie.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct Candidate
 {
    Mixer::LAB mLab;
@@ -78,6 +109,11 @@ struct Candidate
    //------------------------------------------------------------------------------
    /**
     * @brief Recover the printable fractions before optical weighting.
+    *
+    * @details Keep recipe entries in spool order so the stored ratios refer to the intended physical
+    *    slots.
+    *
+    * @param None.
     *
     * @return Two or three component records whose fractions sum to one.
     */
@@ -99,8 +135,12 @@ struct Candidate
 /**
  * @brief Enumerate distinct spool combinations on a five-percent grid.
  *
+ * @details Search a finite grid of printable ratios. Work per candidate grows with the number of
+ *    participating spools.
+ *
  * @param aRack Physical slot colors indexed from one.
  * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
  * @return Candidate colors and their printable recipe fractions.
  */
 //------------------------------------------------------------------------------
@@ -122,6 +162,7 @@ QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeigh
       tSeen[tColor.rgb()].append(aWeights.value(tI, 1.0));
       tHex[tI] = tColor.name().toStdString();
    }
+   // Enumerate the available spool combinations only after filtering the rack.
    QVector<Candidate> tOptions;
    for (int tI : tIds)
    {
@@ -177,7 +218,10 @@ QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeigh
 /**
  * @brief Convert an RGB swatch for the mixer's Delta E comparison.
  *
+ * @details Compare candidates and the target in the same perceptual space.
+ *
  * @param aColor RGB color to compare.
+ *
  * @return CIELAB coordinates of the swatch.
  */
 //------------------------------------------------------------------------------
@@ -186,7 +230,18 @@ Mixer::LAB lab(const QColor &aColor)
    return Mixer::rgb_to_lab(Mixer::hex_to_rgb(aColor.name().toStdString()));
 }
 
-/** Calculate candidate colors just once per Auto-match. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Calculate candidate colors just once per Auto-match.
+ *
+ * @details The best permissible error is updated as candidates are visited, allowing a close imported
+ *    blend to remain unchanged.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class BlendSearch
 {
    QVector<Candidate> mTOptions;
@@ -197,10 +252,13 @@ public:
    /**
     * @brief Retain the imported blend unless a candidate improves its color error.
     *
+    * @details A better candidate replaces the recipe and its error together.
+    *
     * @param aTMix Recipe updated only on improvement.
     * @param aTLab Desired source color in CIELAB.
     * @param aRack Physical slot colors indexed from one.
     * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+    *
     * @return Best Delta E 2000 found, or the maximum double without a usable blend.
     */
    //------------------------------------------------------------------------------
@@ -238,6 +296,21 @@ public:
 };
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Fit imported blends to physical spools, retaining their source IDs and order.
+ *
+ * @details Use the target swatch to refit a recipe when its original physical spools are unavailable.
+ *
+ * @param aProject Project being processed.
+ * @param aSource Editable source colors.
+ * @param aRack Physical slot colors.
+ * @param aCurrent Existing recipes.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return Recipes expressed in loaded printer colors.
+ */
+//------------------------------------------------------------------------------
 QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
                const OpticalWeights &aWeights)
 {
@@ -272,11 +345,16 @@ QJsonArray fit(const Project &aProject, const Palette &aSource, const Palette &a
 /**
  * @brief Retain manual and pinned recipes and reindex part assignments.
  *
+ * @details Existing part overrides can still depend on recipes even when the whole-tool mapping
+ *    changes.
+ *
  * @param aPlan Proposed mapping, recipes and part overrides to update.
  * @param aCurrent Recipes before rematching.
  * @param aEdits Overrides keyed by one-based XML paint leaf.
  * @param aCount Number of physical slots.
  * @param aPhysical True to restrict the result to physical tools.
+ *
+ * @return None.
  */
 //------------------------------------------------------------------------------
 static void preserveAssignments(Plan &aPlan, const QJsonArray &aCurrent, const PartEdits &aEdits, int aCount,
@@ -321,8 +399,11 @@ static void preserveAssignments(Plan &aPlan, const QJsonArray &aCurrent, const P
 /**
  * @brief Visit imported blends before physical colors.
  *
+ * @details Process imported recipes before filling gaps so their order remains recognizable.
+ *
  * @param aProject Project receiving extracted metadata and tool references.
  * @param aSource Source palette indexed by original tool ID.
+ *
  * @return Source IDs in stable processing order.
  */
 //------------------------------------------------------------------------------
@@ -352,9 +433,12 @@ static QList<int> matchOrder(const Project &aProject, const Palette &aSource)
 /**
  * @brief Find the closest enabled spool and its color distance.
  *
+ * @details Use the physical rack as the baseline for deciding whether a new recipe is worthwhile.
+ *
  * @param aLab Target color in CIELAB.
  * @param aRack Physical slot colors indexed from one.
  * @param aError Receives the winning Delta E 2000.
+ *
  * @return One-based slot with the smallest color error.
  * @throws std::runtime_error If no permitted destination can be assigned.
  */
@@ -388,6 +472,8 @@ static int nearestSpool(const Mixer::LAB &aLab, const Palette &aRack, double &aE
 /**
  * @brief Prefer an existing blend on ties and enforce the destination limit.
  *
+ * @details The active matching policy determines whether a close physical match is sufficient.
+ *
  * @param aPlan Proposed mapping, recipes and part overrides to update.
  * @param aId Source tool ID in the original file.
  * @param aLab Target color in CIELAB.
@@ -397,6 +483,8 @@ static int nearestSpool(const Mixer::LAB &aLab, const Palette &aRack, double &aE
  * @param aError Color error of the nearest physical spool.
  * @param aMode Policy for accepting virtual destinations.
  * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return None.
  * @throws std::runtime_error If no permitted destination can be assigned.
  */
 //------------------------------------------------------------------------------
@@ -438,6 +526,25 @@ static void chooseBlend(Plan &aPlan, int aId, const Mixer::LAB &aLab, const Pale
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Plan virtual and physical assignments together.
+ *
+ * @details Imported recipes are considered first so their relative order survives remapping.
+ *    Accumulate all changes in a plan. Callers can then apply the result in one undo step.
+ *
+ * @param aProject Project being processed.
+ * @param aSource Editable source colors.
+ * @param aRack Physical slot colors.
+ * @param aCurrent Existing recipes.
+ * @param aEdits Per-leaf overrides.
+ * @param aMode Virtual color policy.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return Assignment plan including virtual recipes and local overrides.
+ * @throws std::runtime_error A source is unknown or the requested policy cannot produce a valid plan.
+ */
+//------------------------------------------------------------------------------
 Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack, const QJsonArray &aCurrent,
            const PartEdits &aEdits, Mode aMode, const OpticalWeights &aWeights)
 {
@@ -450,6 +557,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       throw std::runtime_error("All virtual colors requires at least two loaded spools.");
    }
 
+   // Carry pinned assignments into the new numbering before considering new matches.
    preserveAssignments(tPlan, aCurrent, aEdits, tCount, tPhysical);
 
    const QList<int> tOrder = matchOrder(aProject, aSource);
@@ -482,6 +590,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
                                                 : tSearch.improve(tMix, tLab, aRack, aWeights);
       chooseBlend(tPlan, tId, tLab, aRack, tMix, tBlendError, tError, aMode, aWeights);
    }
+   // Validate the completed batch before the caller can publish any of its assignments.
    if (!valid(tPlan.mMixes, tCount))
    {
       throw std::runtime_error("Invalid ColorMix recipe. Check your loaded spools.");
@@ -495,11 +604,34 @@ namespace ColorMapper
 {
 namespace ColorMix
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Distinguish a height-dependent gradient from a fixed-ratio blend.
+ *
+ * @details The recipe kind selects the interpretation of the component fields.
+ *
+ * @param aMix Blend recipe.
+ *
+ * @return True for a recipe with position-dependent mixing.
+ */
+//------------------------------------------------------------------------------
 bool gradient(const QJsonObject &aMix)
 {
    return aMix.value("kind") == "gradient";
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Locate an imported recipe using its source ID, even if its rack position changed.
+ *
+ * @details Imported identifiers may have gaps, so an ID is not necessarily its array position.
+ *
+ * @param aMixes Ordered virtual tool recipes.
+ * @param aSource Source tool ID.
+ *
+ * @return Zero-based recipe index, or -1 when the source is absent.
+ */
+//------------------------------------------------------------------------------
 int indexOf(const QJsonArray &aMixes, int aSource)
 {
    int tIndex = -1;
@@ -517,9 +649,13 @@ int indexOf(const QJsonArray &aMixes, int aSource)
 /**
  * @brief Check ratios or gradient stops and require two distinct tools.
  *
+ * @details A component must point to an available physical tool. A virtual recipe cannot recursively
+ *    reference another recipe.
+ *
  * @param aParts Recipe component array.
  * @param aGradient True to check ordered positions instead of blend ratios.
  * @param aCount Number of physical slots.
+ *
  * @return True when component IDs and weights form a usable recipe.
  */
 //------------------------------------------------------------------------------
@@ -548,6 +684,19 @@ static bool validComponents(const QJsonArray &aParts, bool aGradient, int aCount
    return true;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Check recipe types, tool references, component weights and gradient bounds.
+ *
+ * @details Validate the whole list against the available tool address space before exposing it to the
+ *    editor.
+ *
+ * @param aMixes Ordered virtual tool recipes.
+ * @param aCount Number of physical tools before the virtual slots.
+ *
+ * @return True when all recipes fit the physical rack and destination limit.
+ */
+//------------------------------------------------------------------------------
 bool valid(const QJsonArray &aMixes, int aCount)
 {
    if (aCount + aMixes.size() > Project::MaxDestinations)
@@ -582,6 +731,20 @@ bool valid(const QJsonArray &aMixes, int aCount)
    return true;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Append virtual swatches after the physical slots in recipe order.
+ *
+ * @details Physical slots occupy the first range of IDs and each following recipe contributes a
+ *    swatch.
+ *
+ * @param aRack Physical slot colors.
+ * @param aMixes Ordered virtual tool recipes.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return Physical rack followed by computed virtual colors.
+ */
+//------------------------------------------------------------------------------
 Palette destinations(Palette aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights)
 {
    for (const QJsonValue &tValue : aMixes)
@@ -592,6 +755,20 @@ Palette destinations(Palette aRack, const QJsonArray &aMixes, const OpticalWeigh
    return aRack;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Build PrusaSlicer FullSpectrum v1 metadata with absolute one-based IDs.
+ *
+ * @details Write the physical rack separately so an imported recipe can be interpreted against its
+ *    original materials.
+ *
+ * @param aRack Physical slot colors.
+ * @param aMixes Ordered virtual tool recipes.
+ * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
+ *
+ * @return Encoded Prusa ColorMix metadata.
+ */
+//------------------------------------------------------------------------------
 QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes, const OpticalWeights &aWeights)
 {
    QJsonArray tPhysical, tVirtual;
@@ -622,6 +799,19 @@ QJsonObject encode(const Palette &aRack, const QJsonArray &aMixes, const Optical
    return QJsonObject{{"version", 1}, {"physical_extruders", tPhysical}, {"virtual_extruders", tVirtual}};
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read Prusa virtual extruders into the project.
+ *
+ * @details Check the physical ID set before accepting components that refer to it.
+ *
+ * @param aProject Project being processed.
+ * @param aBytes Serialized ColorMix configuration.
+ *
+ * @return None.
+ * @throws std::runtime_error The metadata contains malformed recipes or inconsistent tool IDs.
+ */
+//------------------------------------------------------------------------------
 void decode(Project &aProject, const QByteArray &aBytes)
 {
    const QJsonObject tRoot = QJsonDocument::fromJson(aBytes).object();
@@ -633,6 +823,7 @@ void decode(Project &aProject, const QByteArray &aBytes)
       throw std::runtime_error("Unsupported or invalid Prusa ColorMix recipes.");
    }
    Palette tRack;
+   // Reconstruct the physical rack first so recipe references can be resolved.
    for (const QJsonValue &tValue : tPhysical)
    {
       const int tId = tValue.toObject().value("id").toInt();
@@ -647,6 +838,7 @@ void decode(Project &aProject, const QByteArray &aBytes)
          aProject.mColors[tId] = tRack.value(tId);
       }
    }
+   // Keep the recipe order supplied by the file when adding virtual swatches.
    for (const QJsonValue &tValue : tVirtual)
    {
       const QJsonObject tMix = tValue.toObject();

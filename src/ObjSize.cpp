@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ObjSize.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file ObjSize.cpp
+ * @brief Interpret OBJ dimensions and suggested units.
+ * @date 2026-12-25
+ *
+ * @details Wavefront coordinates can lack a unit declaration. Treat an inferred scale as a suggestion
+ *    until the caller chooses physical dimensions.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 #include "ObjSize.hpp"
 #include <QRegularExpression>
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Identify a unit declaration in a Wavefront comment.
+ *
+ * @details Recognize an explicit scale hint before consulting the model's extents.
+ *
+ * @param aComment Text including the leading hash.
+ *
+ * @return Unit symbol or an empty string when no known unit is declared.
+ */
+//------------------------------------------------------------------------------
 QString ObjSize::declaration(const QString &aComment)
 {
    static const QRegularExpression tPattern(
@@ -36,6 +60,17 @@ QString ObjSize::declaration(const QString &aComment)
    return QString();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Prefer a file declaration over the small-model heuristic.
+ *
+ * @details The inferred unit is a starting choice that the user can override.
+ *
+ * @param None.
+ *
+ * @return Suggested source unit symbol.
+ */
+//------------------------------------------------------------------------------
 QString ObjSize::suggested() const
 {
    if (!mDeclared.isEmpty())
@@ -46,6 +81,17 @@ QString ObjSize::suggested() const
    return tLongest > 0 && tLongest <= 1 ? "m" : "mm";
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Convert a source unit into millimeters.
+ *
+ * @details All dimensions use millimeters as the common output unit.
+ *
+ * @param aUnit Unit symbol from the selector.
+ *
+ * @return Millimeters per source unit.
+ */
+//------------------------------------------------------------------------------
 double ObjSize::factor(const QString &aUnit)
 {
    if (aUnit == "m")

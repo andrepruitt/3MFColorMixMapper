@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowProfiles.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MainWindowProfiles.cpp
+ * @brief Manage named printer profiles from the main window.
+ * @date 2026-12-25
+ *
+ * @details Stage changes until the user accepts any loss of incompatible assignments. Rebuild the
+ *    selector from the active profile on undo.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Show the application version, purpose and developer.
+ *
+ * @details The displayed build version comes from the application metadata supplied by CMake.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::showAbout()
 {
    QMessageBox::about(this, "About 3MFColorMixMapper",
@@ -16,7 +40,16 @@ void MainWindow::showAbout()
 }
 
 //------------------------------------------------------------------------------
-/** @brief Change only the active profile and keep the change in the undo history. */
+/**
+ * @brief Change only the active profile and keep the change in the undo history.
+ *
+ * @details Store the choice on the selected printer so switching profiles cannot transfer a tower
+ *    override.
+ *
+ * @param aIndex Index of the chosen wipe tower policy.
+ *
+ * @return None.
+ */
 //------------------------------------------------------------------------------
 void MainWindow::setWipeTower(int aIndex)
 {
@@ -29,6 +62,17 @@ void MainWindow::setWipeTower(int aIndex)
    mComparison->configureProfiles(mComparison->sourceColors(), tProfiles);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Rebuild from the authoritative state after edits, undo and redo.
+ *
+ * @details Block selection signals while reconstructing the list and the active tower option.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::syncProfileList()
 {
    const PrinterProfiles &tProfiles = mComparison->profiles();
@@ -50,11 +94,23 @@ void MainWindow::syncProfileList()
    mDeleteProfile->setEnabled(tProfiles.mPrinters.size() > 1);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Import or export profiles chosen from the profile menu.
+ *
+ * @details Keep imported records in a draft until the user accepts the merge summary.
+ *
+ * @param aAction Menu command selected by the user.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::transferProfiles(QAction *aAction)
 {
    const bool tImport = aAction == mImportProfiles;
    const bool tAll = aAction == mExportAll;
    const QString tDirectory = tImport ? "dialogs/importProfiles" : "dialogs/exportProfiles";
+   // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
    tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setWindowTitle(tImport ? "Import printer profiles"
@@ -73,6 +129,7 @@ void MainWindow::transferProfiles(QAction *aAction)
    {
       return;
    }
+   // Use the accepted path for both the operation and the next folder suggestion.
    const QString tPath = tDialog.selectedFiles().first();
    const PrinterProfiles &tProfiles = mComparison->profiles();
    try
@@ -131,9 +188,21 @@ void MainWindow::transferProfiles(QAction *aAction)
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Prompt for a unique profile name and apply the requested edit. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Prompt for a unique profile name and apply the requested edit.
+ *
+ * @details Renaming preserves the existing rack. Duplication starts with a copy and creation starts
+ *    with defaults.
+ *
+ * @param aProfiles Working copy of the printer collection.
+ * @param aCurrent Active profile before editing.
+ * @param aCreate True to start a new profile with default colors.
+ * @param aRename True to rename in place. With both flags false the profile is duplicated.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &aCurrent, bool aCreate, bool aRename)
 {
    QDialog tDialog(this);
@@ -144,6 +213,7 @@ void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &a
    QLineEdit tName;
    tName.setMinimumWidth(260);
    tName.setMaxLength(64);
+   // Start a rename with the current name and suggest a distinct name for a copy.
    if (aRename)
    {
       tName.setText(aCurrent.mName);
@@ -160,6 +230,7 @@ void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &a
    }
    tName.selectAll();
    tForm.addRow("Profile name", &tName);
+   // Only new profiles choose a tool count here. Copies inherit the complete rack.
    QSpinBox tCount;
    tCount.setRange(1, Project::MaxTools);
    tCount.setValue(aCurrent.mCount);
@@ -174,6 +245,7 @@ void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &a
    connect(&tButtons, &QDialogButtonBox::rejected, &tDialog, &QDialog::reject);
    tForm.addRow(&tButtons);
    QString tNewName;
+   // Keep the entered values available for correction if the name fails validation.
    while (tDialog.exec() == QDialog::Accepted)
    {
       tNewName = tName.text().trimmed();
@@ -200,6 +272,17 @@ void MainWindow::editProfile(PrinterProfiles &aProfiles, const PrinterProfile &a
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Stage the entire change until all prompts have been accepted.
+ *
+ * @details Only the selected action determines which record is edited or exported.
+ *
+ * @param aAction Menu command selected by the user.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::manageProfile(QAction *aAction)
 {
    if (aAction == mExportCurrent || aAction == mExportAll || aAction == mImportProfiles)
@@ -235,6 +318,17 @@ void MainWindow::manageProfile(QAction *aAction)
    editProfile(tProfiles, tCurrent, tCreate, tRename);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Activate the requested printer after checking affected assignments.
+ *
+ * @details Reusing the active index should not create an undo command.
+ *
+ * @param aIndex Zero-based selection index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::switchProfile(int aIndex)
 {
    PrinterProfiles tProfiles = mComparison->profiles();
@@ -246,6 +340,19 @@ void MainWindow::switchProfile(int aIndex)
    applyProfileChange(tProfiles);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Use the same loss checks for new profiles, deletions and ordinary switches.
+ *
+ * @details An incompatible rack can invalidate assignments and recipes. Confirm those consequences
+ *    before committing.
+ *
+ * @param aProfiles Saved printers and active index.
+ * @param aDelete Name of the profile being removed.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::applyProfileChange(const PrinterProfiles &aProfiles, const QString &aDelete)
 {
    const int tCount = aProfiles.mPrinters.at(aProfiles.mActive).mCount;
@@ -282,6 +389,7 @@ void MainWindow::applyProfileChange(const PrinterProfiles &aProfiles, const QStr
          tWarnings << "Incompatible ColorMix recipes will be cleared.";
       }
    }
+   // Ask once about deletion and any assignments that would be lost.
    if (!aDelete.isEmpty() || !tWarnings.isEmpty())
    {
       QMessageBox tConfirm(
@@ -296,6 +404,7 @@ void MainWindow::applyProfileChange(const PrinterProfiles &aProfiles, const QStr
          return;
       }
    }
+   // Commit the fully checked profile collection as a single edit.
    mComparison->configureProfiles(mComparison->sourceColors(), aProfiles);
 }
 } // namespace ColorMapper

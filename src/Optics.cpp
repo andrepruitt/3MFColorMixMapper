@@ -1,13 +1,21 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file Optics.cpp
- * @brief Translate optional filament measurements into relative visibility.
+ * @brief Estimate relative filament visibility from project and spool data.
+ * @date 2026-12-25
  *
- * The project supplies layer height and may also describe the author's spools. A printer profile
- * describes the spools currently loaded. Missing measurements leave a spool neutral. The adjustment is
- * a preview estimate and does not change the layer height or tool schedule in the file.
+ * @details The project supplies layer height and may also describe the author's spools. A printer
+ *    profile describes the spools currently loaded. Missing measurements leave a spool neutral. The
+ *    adjustment is a preview estimate and does not change the layer height or tool schedule in the
+ *    file.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 #include "Project.hpp"
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -21,7 +29,10 @@ namespace
 /**
  * @brief Convert a class or a fractional/percent opacity to a unit interval.
  *
+ * @details Named opacity classes and numeric percentages are normalized to the same unit interval.
+ *
  * @param aValue Class name, fraction or percentage from the profile or archive.
+ *
  * @return Opacity from zero to one, or -1 for unrecognized input.
  */
 //------------------------------------------------------------------------------
@@ -54,6 +65,19 @@ double opacity(QString aValue)
    return tValid && tNumber >= 0 && tNumber <= 1 ? tNumber : -1;
 }
 } // namespace
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Read a layer height in millimeters or a positional list of optical hints.
+ *
+ * @details Empty fields retain their slot numbers.
+ *
+ * @param aKey Slicer setting name.
+ * @param aValue Raw setting text, including empty list elements.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void FilamentOptics::read(const QString &aKey, const QString &aValue)
 {
    if (aKey == "layer_height")
@@ -88,6 +112,18 @@ void FilamentOptics::read(const QString &aKey, const QString &aValue)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Estimate relative color contributions for the loaded spools.
+ *
+ * @details Profile data takes precedence over matching project slots.
+ *
+ * @param aRack Colors keyed by one-based physical tool number.
+ * @param aDetails Optional filament records keyed by decimal slot number.
+ *
+ * @return Relative multipliers by physical slot. An absent entry has weight 1.
+ */
+//------------------------------------------------------------------------------
 OpticalWeights FilamentOptics::weights(const Palette &aRack, const QJsonObject &aDetails) const
 {
    OpticalWeights tResult;

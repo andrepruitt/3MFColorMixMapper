@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MetalPreview.mm */
+//------------------------------------------------------------------------------
+/**
+ * @file MetalPreview.mm
+ * @brief Resolve visible faces with Metal on macOS.
+ * @date 2026-12-25
+ *
+ * @details The shader writes a packed integer per visible sample. Shared CPU code applies the two
+ *    palettes and interprets picks.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -13,6 +26,19 @@ namespace ColorMapper
 namespace
 {
 // The five groups of four floats match the shader's float4 array exactly.
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Host-side layout of the camera constants supplied to the shader.
+ *
+ * @details Field order and alignment must agree with the constant buffer layout in the embedded
+ *    shader.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct CameraData
 {
    float mRows[5][4];
@@ -63,6 +89,18 @@ fragment uint visibleFace(VertexOut inVertex [[stage_in]])
 )MSL";
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Device resources owned by the Metal renderer.
+ *
+ * @details The shader writes a packed integer per visible sample. Shared CPU code applies the two
+ *    palettes and interprets picks.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 struct MetalPreview::State
 {
    id<MTLDevice> mDevice = nil;
@@ -79,6 +117,11 @@ struct MetalPreview::State
    //------------------------------------------------------------------------------
    /**
     * @brief Create the offscreen rendering pipeline.
+    *
+    * @details The color attachment stores an integer identifier and the depth attachment resolves
+    *    occlusion.
+    *
+    * @param None.
     *
     * @return True when the backend is ready for a mesh.
     */
@@ -123,7 +166,10 @@ struct MetalPreview::State
    /**
     * @brief Cache scene geometry in GPU memory.
     *
+    * @details Pack positions in triangle order to preserve the face index expected by picking.
+    *
     * @param aFaces Triangles in scene order.
+    *
     * @return True on successful upload.
     */
    //------------------------------------------------------------------------------
@@ -156,8 +202,11 @@ struct MetalPreview::State
    /**
     * @brief Prepare depth and face buffers for the current viewport.
     *
+    * @details Align readback rows before allocating the shared buffer.
+    *
     * @param aWidth Render width in pixels.
     * @param aHeight Render height in pixels.
+    *
     * @return True when the requested dimensions are available.
     */
    //------------------------------------------------------------------------------
@@ -192,9 +241,12 @@ struct MetalPreview::State
    /**
     * @brief Draw the visibility pass and copy the packed result to the CPU.
     *
+    * @details Encode drawing and readback in order and inspect completion before reading the result.
+    *
     * @param aCamera Projection and lighting data for this frame.
     * @param aCount Number of vertices, three per triangle.
     * @param aPixels Output buffer for packed face IDs and brightness.
+    *
     * @return True when the output is ready for recoloring.
     */
    //------------------------------------------------------------------------------
@@ -215,6 +267,7 @@ struct MetalPreview::State
       {
          return false;
       }
+      // Bind the immutable mesh separately from the per-frame camera data.
       [tDraw setRenderPipelineState:mPipeline];
       [tDraw setDepthStencilState:mDepthTest];
       [tDraw setCullMode:MTLCullModeNone];
@@ -223,6 +276,7 @@ struct MetalPreview::State
       [tDraw drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:aCount];
       [tDraw endEncoding];
 
+      // Copy the integer texture into CPU-visible memory for Qt picking and shading.
       id<MTLBlitCommandEncoder> tCopy = [tCommands blitCommandEncoder];
       if (!tCopy)
       {
@@ -242,6 +296,7 @@ struct MetalPreview::State
       [tCommands commit];
       // Picking and both palettes must consume the same completed camera frame.
       [tCommands waitUntilCompleted];
+      // Check GPU completion before exposing any of the readback rows.
       if (tCommands.status != MTLCommandBufferStatusCompleted)
       {
          return false;
@@ -255,16 +310,72 @@ struct MetalPreview::State
    }
 };
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize MetalPreview for offscreen triangle rendering.
+ *
+ * @details Device resources are kept in private state so callers need no Objective-C types.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 MetalPreview::MetalPreview() : mState(new State)
 {
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Release resources owned by MetalPreview.
+ *
+ * @details The private state owns the Objective-C references associated with this renderer.
+ *
+ * @param None.
+ *
+ * @return No value is returned by a destructor.
+ */
+//------------------------------------------------------------------------------
 MetalPreview::~MetalPreview() = default;
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Discard cached GPU geometry before replacing the scene.
+ *
+ * @details Discard the current mesh when the project changes but retain reusable device state.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MetalPreview::clearMesh()
 {
    mState->mMesh = nil;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Render face IDs and lighting for picking and recoloring both previews.
+ *
+ * @details A failed GPU operation returns control to the software preview.
+ *
+ * @param aFaces Triangles in scene order.
+ * @param aSize Render target size in pixels.
+ * @param aCenter Projection center.
+ * @param aRight Camera right vector.
+ * @param aUp Camera up vector.
+ * @param aEye Viewing direction.
+ * @param aLight Lighting direction.
+ * @param aScale Projection scale.
+ * @param aX Horizontal origin in pixels.
+ * @param aY Vertical origin in pixels.
+ * @param aRadius Scene bounding radius in model units.
+ * @param aPixels Output buffer of packed face and shade values.
+ *
+ * @return True when the output buffer contains the rendered face IDs and shading.
+ */
+//------------------------------------------------------------------------------
 bool MetalPreview::draw(const QVector<Face> &aFaces, const QSize &aSize, const QVector3D &aCenter,
                         const QVector3D &aRight, const QVector3D &aUp, const QVector3D &aEye, const QVector3D &aLight,
                         float aScale, float aX, float aY, float aRadius, quint32 *aPixels)

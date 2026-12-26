@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindow.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MainWindow.cpp
+ * @brief Coordinate the printer, mapping and review steps.
+ * @date 2026-12-25
+ *
+ * @details The window presents one project throughout the workflow. Comparison owns the editable state
+ *    and ProjectWorker handles lengthy file operations.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
@@ -8,8 +21,18 @@ namespace ColorMapper
 {
 namespace
 {
-/** Exclude unwanted rows even when the platform keeps nonmatching files
- * in the source model as disabled entries. Always allow folder navigation. */
+//------------------------------------------------------------------------------
+/**
+ * @brief Exclude unwanted rows even when the platform keeps nonmatching files in the source model as
+ *    disabled entries.
+ *
+ * @details Always allow folder navigation.
+ *
+ * @param None.
+ *
+ * @return Not applicable to a type declaration.
+ */
+//------------------------------------------------------------------------------
 class ProjectFileFilter final : public QSortFilterProxyModel
 {
 public:
@@ -17,7 +40,11 @@ public:
    /**
     * @brief Keep the project filter alive for the file dialog's lifetime.
     *
+    * @details Use the surrounding dialog as owner so the filter follows its lifetime.
+    *
     * @param aParent Owning Qt object.
+    *
+    * @return No value is returned by a constructor.
     */
    //------------------------------------------------------------------------------
    explicit ProjectFileFilter(QFileDialog *aParent)
@@ -32,8 +59,11 @@ protected:
    /**
     * @brief Keep directories navigable while hiding unrelated files.
     *
+    * @details Directory rows must remain navigable even when file extensions are restricted.
+    *
     * @param aRow Zero-based model row.
     * @param aParent Parent directory in the source model.
+    *
     * @return True for a visible directory or supported file.
     */
    //------------------------------------------------------------------------------
@@ -55,7 +85,11 @@ protected:
 /**
  * @brief Apply the same row filter to the list and detail views of both dialogs.
  *
+ * @details Use a proxy model to remove unrelated rows instead of displaying disabled files.
+ *
  * @param aDialog Open or Save As dialog to configure.
+ *
+ * @return None.
  */
 //------------------------------------------------------------------------------
 void filterProjectFiles(QFileDialog &aDialog)
@@ -71,6 +105,17 @@ void filterProjectFiles(QFileDialog &aDialog)
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Create mapped preview controls shared by mapping and review.
+ *
+ * @details The same controls are reused when the user changes from mapping to review.
+ *
+ * @param None.
+ *
+ * @return Toolbar containing appearance, layer height and build axis controls.
+ */
+//------------------------------------------------------------------------------
 QWidget *MainWindow::layerControls()
 {
    QFrame *tBar = new QFrame;
@@ -86,6 +131,7 @@ QWidget *MainWindow::layerControls()
       #layerControls QComboBox:focus, #layerControls QDoubleSpinBox:focus {border-color:#ff7a24;}
       #layerControls QComboBox:disabled, #layerControls QDoubleSpinBox:disabled {color:#888f99;}
    )");
+   // Keep these controls local to the mapped preview.
    QHBoxLayout *tRow = new QHBoxLayout(tBar);
    tRow->setContentsMargins(10, 5, 10, 5);
    tRow->addWidget(new QLabel("<b>Mapped</b>"));
@@ -121,6 +167,7 @@ QWidget *MainWindow::layerControls()
               tButton, &QPushButton::setEnabled);
       tButton->setEnabled(false);
    }
+   // Route thickness adjustments through the same spin box as typed values.
    connect(tLess, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepDown);
    connect(tMore, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepUp);
    tRow->addWidget(tLess);
@@ -145,6 +192,17 @@ QWidget *MainWindow::layerControls()
    return tBar;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Refresh only the preview when display parameters change.
+ *
+ * @details The original pane continues to use the file palette when layer parameters change.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::updateLayers()
 {
    const LayerPreview::Mode tMode = static_cast<LayerPreview::Mode>(mRenderMode->currentIndex());
@@ -153,6 +211,17 @@ void MainWindow::updateLayers()
    mComparison->setLayerPreview(tMode, mLayerHeight->value(), mBuildAxis->currentIndex());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize MainWindow for editing 3MF projects.
+ *
+ * @details Create and connect the shared controls before restoring layout and entering the first step.
+ *
+ * @param aParent Owning Qt widget.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
 {
    setWindowTitle(QApplication::applicationDisplayName());
@@ -184,6 +253,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    {
       mDefaultColors[tTool.mNumber] = tTool.mColor;
    }
+   // Restore the selected printer before creating controls that depend on its slot count.
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
    PrinterProfiles tProfiles;
    tProfiles.load(tSettings, mDefaultColors);
@@ -194,6 +264,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
       tTool.mColor = tActive.mColors.value(tTool.mNumber);
    }
 
+   // Build the persistent window frame outside the step-specific panels.
    QVBoxLayout *tRoot = new QVBoxLayout(this);
    QMenuBar *tMenuBar = new QMenuBar(this);
    if (!tMenuBar->isNativeMenuBar())
@@ -225,6 +296,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mBody->setObjectName("body");
    mBody->setStyleSheet(Studio::theme());
 
+   // Keep file and history commands accessible when the workflow changes steps.
    QHBoxLayout *tHeader = new QHBoxLayout;
    tHeader->setContentsMargins(16, 7, 14, 7);
    tHeader->setSpacing(8);
@@ -245,6 +317,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mInputPathEdit->setAcceptDrops(false);
    setAcceptDrops(true);
    tHeader->addWidget(mInputPathEdit, 1);
+   // Only projects with selectable plates need an active plate menu.
    mPlateButton = new QPushButton;
    mPlateButton->setObjectName("choosePlate");
    mPlateButton->setAccessibleName("Switch build plate");
@@ -275,6 +348,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mScope = tControls;
    tControls->setObjectName("controls");
    QHBoxLayout *tControlsLayout = new QHBoxLayout(tControls);
+   // Group the navigation controls separately from the scrollable tool rows.
    tControlsLayout->setContentsMargins(0, 7, 0, 0);
    QPushButton *tWhole = new QPushButton("Whole tool");
    mPartOnly = new QPushButton("Part only");
@@ -295,6 +369,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tHeading->addWidget(tTitle);
    tHeading->addStretch();
    QPushButton *tMore = new QPushButton("•••");
+   // Keep less frequent palette operations in the overflow menu.
    tMore->setAccessibleName("Mapping options");
    tMore->setToolTip("File colors, restore and reset options");
    tMore->setObjectName("more");
@@ -317,6 +392,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(mFileColors, &QAction::triggered, this, &MainWindow::showFileColors);
    connect(mAuthorColors, &QAction::triggered, this, &MainWindow::restoreAuthorColors);
    QHBoxLayout *tMatchRow = new QHBoxLayout;
+   // Present matching policy separately from preview appearance.
    mMatchMode = new QComboBox;
    mMatchMode->setAccessibleName("Auto-match mode");
    mMatchMode->addItem("Physical colors only", int(ColorMix::Mode::Physical));
@@ -339,6 +415,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
 
    mSplitter = new QSplitter(Qt::Horizontal, mBody);
    mSplitter->setChildrenCollapsible(false);
+   // The splitter controls how much room the two previews share with the inspector.
    mSplitter->setHandleWidth(4);
    QWidget *tCanvas = new QWidget;
    QVBoxLayout *tPreviewLayout = new QVBoxLayout(tCanvas);
@@ -349,6 +426,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tPreviewLayout->addWidget(tControls);
    mSplitter->addWidget(tCanvas);
    mComparison->initializeProfiles(tProfiles);
+   // Camera gestures and toolbar actions operate on the same view state.
    mNav = new QFrame(mComparison);
    mNav->setObjectName("nav");
    QHBoxLayout *tNav = new QHBoxLayout(mNav);
@@ -392,6 +470,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(mComparison, &Comparison::swatchChanged, this, &MainWindow::syncSwatch);
    connect(mComparison, &Comparison::mappingChanged, this, &MainWindow::syncDropdowns);
    connect(mComparison, &Comparison::partEditsChanged, mResetParts, &QAction::setEnabled);
+   // Send edits through the shared history so either pane can initiate undo.
    connect(tUndo, &QPushButton::clicked, this, &MainWindow::undoEdit);
    connect(tRedo, &QPushButton::clicked, this, &MainWindow::redoEdit);
    connect(mComparison, &Comparison::toolSelected, this, &MainWindow::selectionPicked);
@@ -422,6 +501,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    QPalette tDark = tPanel->palette();
    tDark.setColor(QPalette::Window, QColor("#131416"));
    tDark.setColor(QPalette::Base, QColor("#131416"));
+   // Keep the scroll viewport consistent with the dark inspector behind it.
    mTools->setPalette(tDark);
    tPanel->setPalette(tDark);
    tPanel->setAutoFillBackground(true);
@@ -443,6 +523,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tSetupTitle->setObjectName("title");
    tSetup->addWidget(tSetupTitle);
 
+   // Construct the source mapping panel once, then replace its rows on load.
    mMappingPanel = new QFrame;
    mMappingPanel->setObjectName("mapping");
    tPanelLayout->addWidget(mMappingPanel, 6);
@@ -474,6 +555,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    QVBoxLayout *tRackLayout = new QVBoxLayout(mRackPanel);
    tRackLayout->setContentsMargins(0, 6, 0, 0);
    tRackLayout->setSpacing(6);
+   // The profile index identifies the active rack, independent of its display name.
    mProfile = new QComboBox;
    mProfile->setObjectName("profile");
    mProfile->setAccessibleName("Saved printer profiles");
@@ -492,6 +574,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tManage->setMinimumHeight(38);
    tManage->setAccessibleName("Manage printer profiles");
    tManage->setToolTip("Manage, import or export printer profiles");
+   // Collect profile operations behind one menu to leave room for long names.
    QMenu *tMenu = new QMenu(tManage);
    tMenu->setStyleSheet("QMenu {background:#222327;color:white;border:1px solid #606166;}"
                         "QMenu::item {padding:8px 24px;} QMenu::item:selected {background:#b94d06;}"
@@ -508,6 +591,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(tMenu, &QMenu::triggered, this, &MainWindow::manageProfile);
    tManage->setMenu(tMenu);
    tProfileHeader->addWidget(tManage);
+   // Store the policy with the profile. The selected target resolves Automatic at export.
    mWipeTower = new QComboBox;
    mWipeTower->setObjectName("wipeTower");
    mWipeTower->setAccessibleName("Wipe Tower");
@@ -543,6 +627,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(tSetupButton, &QPushButton::clicked, this, &MainWindow::editSetup);
    tSetup->addWidget(tSetupButton);
    QHBoxLayout *tRackHeading = new QHBoxLayout;
+   // The rack heading and physical spools are shared by the first two steps.
    QLabel *tLoaded = new QLabel("Loaded filament");
    tLoaded->setObjectName("title");
    tRackHeading->addWidget(tLoaded);
@@ -572,6 +657,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mRackScroll->setWidget(tSpools);
    tSpools->setAutoFillBackground(false);
    tRackLayout->addWidget(mRackScroll, 1);
+   // Keep spool controls available for profile changes without recreating them on each switch.
    QGridLayout *tSpoolLayout = new QGridLayout(tSpools);
    tSpoolLayout->setContentsMargins(0, 0, 0, 0);
    tSpoolLayout->setSpacing(8);
@@ -611,6 +697,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mDismiss.setSingleShot(true);
    connect(&mDismiss, &QTimer::timeout, mProgress, &QWidget::hide);
    mStop = new QPushButton("Cancel loading", this);
+   // Cancellation remains available only while a file operation is active.
    mStop->hide();
    tBottomLayout->addWidget(mProgress, 1);
    tBottomLayout->addWidget(mStop);
@@ -632,11 +719,24 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(mAutoMatchBtn, &QPushButton::clicked, this, &MainWindow::autoMatchClosestColors);
    connect(mProcessBtn, &QPushButton::clicked, this, &MainWindow::processFile);
 
+   // Start at printer setup and restore the saved layout before the first user action.
    setStage(Stage::Printer);
    restoreWindowLayout();
    connect(qApp, &QCoreApplication::aboutToQuit, this, &MainWindow::saveWindowLayout);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore the window before its first show.
+ *
+ * @details Qt adjusts the geometry for the available screens and scales the pane sizes to fit. Qt can
+ *    adapt a saved frame to the screens currently connected.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::restoreWindowLayout()
 {
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
@@ -654,6 +754,17 @@ void MainWindow::restoreWindowLayout()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Save the last two-pane layout even when closing in enlarged mode.
+ *
+ * @details Avoid replacing a useful two-pane divider position with the temporary expanded state.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::saveWindowLayout()
 {
    QSettings tSettings(QSettings::defaultFormat(), QSettings::UserScope, "Salt City Software", MAPPER_APP_NAME);
@@ -666,6 +777,17 @@ void MainWindow::saveWindowLayout()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Seed the color picker with filament swatches.
+ *
+ * @details The custom chooser colors are starting suggestions independent of the current rack.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::populatePrusamentCustomColors()
 {
    const QList<QColor> tPrusamentPalette = {
@@ -693,6 +815,17 @@ void MainWindow::populatePrusamentCustomColors()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Create a control for opening a palette editor.
+ *
+ * @details The caller connects the button to the appropriate palette editor.
+ *
+ * @param None.
+ *
+ * @return Button for opening the corresponding swatch editor.
+ */
+//------------------------------------------------------------------------------
 QPushButton *MainWindow::editButton()
 {
    QPushButton *tButton = new QPushButton(Studio::icon(Studio::Edit), QString());
@@ -702,8 +835,20 @@ QPushButton *MainWindow::editButton()
    return tButton;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Choose a 3MF archive and start loading it.
+ *
+ * @details Only an accepted input selection starts a file operation.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::browseInputFile()
 {
+   // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
    tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setWindowTitle("Open 3MF or OBJ model");
@@ -725,6 +870,18 @@ void MainWindow::browseInputFile()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate the assignments and prompt for a mapped output file.
+ *
+ * @details Validate assignments and resolve the active printer before copying the project into the
+ *    save worker.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::processFile()
 {
    cancelAssignment();
@@ -748,6 +905,7 @@ void MainWindow::processFile()
    // Use the same Qt widget picker as Open. Keep the merge notice inside
    // Save As, so a separate confirmation sheet cannot hide the file picker.
    const QFileInfo tSuggested(mProject.suggestedName());
+   // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
    tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setAcceptMode(QFileDialog::AcceptSave);
@@ -756,6 +914,7 @@ void MainWindow::processFile()
    filterProjectFiles(tDialog);
    tDialog.setDefaultSuffix("3mf");
    tDialog.setDirectory(dialogDirectory("dialogs/saveDirectory"));
+   // Suggest a separate file so the source project remains available.
    tDialog.selectFile(tSuggested.fileName());
    if (tTargets.size() < tMap.size())
    {
@@ -792,6 +951,7 @@ void MainWindow::processFile()
          tDialog.layout()->addWidget(tNote);
       }
    }
+   // Wait for acceptance before changing the remembered output path.
    if (tDialog.exec() != QDialog::Accepted || tDialog.selectedFiles().isEmpty())
    {
       return;
@@ -806,6 +966,7 @@ void MainWindow::processFile()
          return;
       }
    }
+   // Capture profile and optical settings before handing the snapshot to the worker.
    mOutput = tName;
    startOperation(tName, true);
    mProject.mOutputTarget = tTarget;

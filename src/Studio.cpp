@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file Studio.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file Studio.cpp
+ * @brief Provide shared artwork, color labels and widget styling.
+ * @date 2026-12-25
+ *
+ * @details The mapping controls and previews share a visual vocabulary so a color or tool is
+ *    recognizable across workflow steps.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "Studio.hpp"
 
@@ -8,6 +21,17 @@ namespace ColorMapper
 {
 namespace Studio
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw at double resolution for high-density laptop screens.
+ *
+ * @details Glyphs share a coordinate frame so they align in the action bar.
+ *
+ * @param aG Icon glyph.
+ *
+ * @return Rendered toolbar glyph.
+ */
+//------------------------------------------------------------------------------
 QIcon icon(Glyph aG)
 {
    QPixmap tPix(56, 56);
@@ -21,6 +45,7 @@ QIcon icon(Glyph aG)
       tP.translate(28, 0);
       tP.scale(-1, 1);
    }
+   // Draw each glyph in the same coordinate frame so button icons align.
    switch (aG)
    {
       case Logo:
@@ -117,8 +142,31 @@ QIcon icon(Glyph aG)
    return QIcon(tPix);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Approximate labels only.
+ *
+ * @details Matching and export keep the exact RGB values. The closest display name is descriptive
+ *    only. The stored RGB value remains unchanged.
+ *
+ * @param aColor Filament RGB value.
+ *
+ * @return Human-readable color label.
+ */
+//------------------------------------------------------------------------------
 QString colorName(const QColor &aColor)
 {
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Reference swatch and its display name.
+    *
+    * @details The table provides names for display without replacing the original RGB swatch.
+    *
+    * @param None.
+    *
+    * @return Not applicable to a type declaration.
+    */
+   //------------------------------------------------------------------------------
    struct Sample
    {
       const char *mRgb;
@@ -147,6 +195,23 @@ QString colorName(const QColor &aColor)
    return tIndex ? QString::fromLatin1(tSamples[tIndex - 1].mName) : QString("Unknown");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Show relative recipe weights as shares.
+ *
+ * @details Gradient stops describe height instead. Component percentages refer to the printable recipe
+ *    and the tool numbers of the supplied rack.
+ *
+ * @param aMix Blend recipe.
+ * @param aColors Palette indexed by tool ID.
+ * @param aVirtual Virtual slot number.
+ * @param aTool One-based tool ID.
+ * @param aColor Filament RGB value.
+ * @param aOriginal Original project value.
+ *
+ * @return Blend components and their proportions.
+ */
+//------------------------------------------------------------------------------
 QString mixTip(const QJsonObject &aMix, const Palette &aColors, int aVirtual, int aTool, const QColor &aColor,
                bool aOriginal)
 {
@@ -171,6 +236,7 @@ QString mixTip(const QJsonObject &aMix, const Palette &aColors, int aVirtual, in
    {
       tLines << "Gradient stops (% of gradient height)";
    }
+   // Display each component in the same tool numbering used by the recipe.
    for (const QJsonValue &tValue : tParts)
    {
       const QJsonObject tPart = tValue.toObject();
@@ -194,6 +260,18 @@ QString mixTip(const QJsonObject &aMix, const Palette &aColors, int aVirtual, in
    return tLines.join('\n');
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Tint only the wound filament.
+ *
+ * @details Preserve highlights and the neutral flanges. The spool illustration is keyed by the
+ *    selected physical swatch.
+ *
+ * @param aColor Filament RGB value.
+ *
+ * @return Filament spool icon.
+ */
+//------------------------------------------------------------------------------
 QIcon spool(const QColor &aColor)
 {
    static const QImage tBase = QImage(":/studio/Spool.png").convertToFormat(QImage::Format_ARGB32);
@@ -217,6 +295,18 @@ QIcon spool(const QColor &aColor)
    return QIcon(QPixmap::fromImage(tCopy));
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Draw a shaded swatch for a destination menu entry.
+ *
+ * @details Highlights give the sample depth while the underlying RGB value remains available to the
+ *    editor.
+ *
+ * @param aColor Filament RGB value.
+ *
+ * @return Shaded color icon for the destination menu.
+ */
+//------------------------------------------------------------------------------
 QIcon sphere(QColor aColor)
 {
    if (!aColor.isValid())
@@ -238,6 +328,20 @@ QIcon sphere(QColor aColor)
    return QIcon(tPix);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Add a button with the requested glyph and help text to a toolbar.
+ *
+ * @details Use a shared button treatment for actions that appear in different panels.
+ *
+ * @param aLayout Destination toolbar layout.
+ * @param aGlyph Icon glyph.
+ * @param aTip Hover description.
+ * @param aText Button caption.
+ *
+ * @return Toolbar button added to the supplied layout.
+ */
+//------------------------------------------------------------------------------
 QPushButton *action(QHBoxLayout *aLayout, Glyph aGlyph, const QString &aTip, const QString &aText)
 {
    QPushButton *tButton = new QPushButton(icon(aGlyph), aText);
@@ -249,6 +353,19 @@ QPushButton *action(QHBoxLayout *aLayout, Glyph aGlyph, const QString &aTip, con
    return tButton;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Group mutually exclusive tool buttons.
+ *
+ * @details The pair behaves as one visual group while retaining two distinct actions.
+ *
+ * @param aParent Owning Qt widget.
+ * @param aFirst First button in the group.
+ * @param aSecond Second button in the group.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void pairButtons(QWidget *aParent, QPushButton *aFirst, QPushButton *aSecond)
 {
    QButtonGroup *tGroup = new QButtonGroup(aParent);
@@ -259,6 +376,17 @@ void pairButtons(QWidget *aParent, QPushButton *aFirst, QPushButton *aSecond)
    aFirst->setChecked(true);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Supply the shared Qt style sheet for the application.
+ *
+ * @details Keep the application palette and state-specific selectors in one stylesheet.
+ *
+ * @param None.
+ *
+ * @return Application style sheet.
+ */
+//------------------------------------------------------------------------------
 QString theme()
 {
    return QStringLiteral(R"(

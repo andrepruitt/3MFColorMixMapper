@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file StudioModel.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file StudioModel.cpp
+ * @brief Represent slicer resources, references and volume metadata.
+ * @date 2026-12-25
+ *
+ * @details The converter keeps reusable object data separate from instance transforms and per-volume
+ *    tool assignments.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "StudioModel.hpp"
 #include "Validation.hpp"
@@ -11,6 +24,19 @@ namespace ColorMapper
 {
 namespace StudioImport
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Parse an unsigned object, vertex or filament ID.
+ *
+ * @details Reject malformed indices before resolving references into resource arrays.
+ *
+ * @param aValue XML attribute text.
+ * @param aMinimum Smallest permitted value.
+ *
+ * @return Validated integer ID.
+ * @throws std::runtime_error The value is malformed or below the minimum.
+ */
+//------------------------------------------------------------------------------
 int number(const QString &aValue, int aMinimum)
 {
    bool tOk = false;
@@ -19,6 +45,18 @@ int number(const QString &aValue, int aMinimum)
    return tValue;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Validate a model or transform component.
+ *
+ * @details Limit input to values that can be represented safely during transformation.
+ *
+ * @param aValue XML numeric text.
+ *
+ * @return Finite coordinate within the model limits.
+ * @throws std::runtime_error The value is malformed, nonfinite or outside the supported range.
+ */
+//------------------------------------------------------------------------------
 float coordinate(const QString &aValue)
 {
    bool tOk = false;
@@ -27,6 +65,18 @@ float coordinate(const QString &aValue)
    return tValue;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read a metadata child with attribute fallback.
+ *
+ * @details Look up the requested metadata name independently of attribute ordering.
+ *
+ * @param aElement Element containing plate or object settings.
+ * @param aKey Metadata name.
+ *
+ * @return Trimmed value or an empty string.
+ */
+//------------------------------------------------------------------------------
 QString field(const QDomElement &aElement, const QString &aKey)
 {
    for (QDomElement tT = aElement.firstChildElement("metadata"); !tT.isNull(); tT = tT.nextSiblingElement("metadata"))
@@ -39,6 +89,19 @@ QString field(const QDomElement &aElement, const QString &aKey)
    return aElement.attribute(aKey).trimmed();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve an archive-relative reference and optional affine transform.
+ *
+ * @details Resolve a relative object path in the context of the referencing model member.
+ *
+ * @param aFile Model containing the reference.
+ * @param aAttr Component or item attributes.
+ *
+ * @return No value is returned by a constructor.
+ * @throws std::runtime_error The reference or its transform fails validation.
+ */
+//------------------------------------------------------------------------------
 Reference::Reference(const QString &aFile, const QXmlStreamAttributes &aAttr)
     : mFile(aFile), mId(number(aAttr.value("objectid").toString(), 1)),
       mTransform(aAttr.value("transform").toString().simplified())
@@ -74,6 +137,18 @@ Reference::Reference(const QString &aFile, const QXmlStreamAttributes &aAttr)
       }
    }
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Read object or volume metadata.
+ *
+ * @details The metadata record keeps object and part assignments distinct.
+ *
+ * @param aNode Settings element.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 Info::Info(QDomElement aNode)
 {
    for (QDomElement tT = aNode.firstChildElement("metadata"); !tT.isNull(); tT = tT.nextSiblingElement("metadata"))
@@ -88,6 +163,21 @@ Info::Info(QDomElement aNode)
       }
    }
 }
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Write one PrusaSlicer object setting.
+ *
+ * @details Interpret metadata using the active object or volume context.
+ *
+ * @param aWriter Destination XML stream.
+ * @param aType Object or volume scope.
+ * @param aKey Setting name.
+ * @param aValue Serialized setting.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void metadata(QXmlStreamWriter &aWriter, const QString &aType, const QString &aKey, const QString &aValue)
 {
    aWriter.writeEmptyElement("metadata");

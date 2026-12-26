@@ -1,19 +1,37 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file MainWindowMapping.cpp
- * @brief Route tool clicks according to workflow stage and selection scope.
+ * @brief Connect picks, rows and spool buttons to assignments.
+ * @date 2026-12-25
  *
- * A highlighted tool and a pending assignment have different effects. In the mapping step,
- * beginAssignment() remembers the source for the next destination click. chooseTool() checks for a
- * local part selection before changing a whole-tool default. In the printer step a physical tool click
- * opens its swatch editor.
+ * @details A highlighted tool and a pending assignment have different effects. In the mapping step,
+ *    beginAssignment() remembers the source for the next destination click. chooseTool() checks for a
+ *    local part selection before changing a whole-tool default. In the printer step a physical tool
+ *    click opens its swatch editor.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Explain why a linked mesh cannot be changed independently.
+ *
+ * @details A leaf shared by several instances affects every occurrence of that stored mesh.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::linkedPart()
 {
    QMessageBox::information(this, "Shared mesh",
@@ -21,6 +39,18 @@ void MainWindow::linkedPart()
                             "slicer before editing one part.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Clear any pending click and show the full preview after a history step.
+ *
+ * @details The part being restored may differ from the current selection. The command restores the
+ *    corresponding controls through the comparison signals.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::undoEdit()
 {
    QUndoStack &tHistory = mComparison->history();
@@ -33,6 +63,17 @@ void MainWindow::undoEdit()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Reapply the next command and clear the pending selection.
+ *
+ * @details Replay the saved action without repeating the original color search.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::redoEdit()
 {
    QUndoStack &tHistory = mComparison->history();
@@ -45,12 +86,34 @@ void MainWindow::redoEdit()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Clear local overrides while preserving whole-tool assignments.
+ *
+ * @details Keep whole-tool assignments while removing local overrides.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::resetParts()
 {
    mComparison->clearParts();
    mStatusLabel->setText("Part assignments cleared. All surfaces now follow the source dropdowns.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Arm one spool assignment from Original or a whole-tool row.
+ *
+ * @details Remember which source a subsequent printer click should affect.
+ *
+ * @param aSource Source tool ID.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::beginAssignment(int aSource)
 {
    if (mStage == Stage::Mapping && mActiveSourceTools.contains(aSource))
@@ -83,6 +146,17 @@ void MainWindow::beginAssignment(int aSource)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Disarm the pending source click.
+ *
+ * @details Clear the pending source without editing any existing assignments.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::cancelAssignment()
 {
    if (mPendingSource)
@@ -97,12 +171,36 @@ void MainWindow::cancelAssignment()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Synchronize tool selection after a model click.
+ *
+ * @details Interpret the picked number in the palette belonging to the selected pane.
+ *
+ * @param aNumber One-based tool number.
+ * @param aPrinter True for the printer side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::selectionPicked(int aNumber, bool aPrinter)
 {
    cancelAssignment();
    showSelection(aNumber, aPrinter);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Interpret a tool button press using the current assignment scope.
+ *
+ * @details The current workflow step distinguishes color editing from mapping. Local scope
+ *    additionally requires a selected part.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::chooseTool()
 {
    int tNumber = sender()->property("number").toInt();
@@ -147,6 +245,17 @@ void MainWindow::chooseTool()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Remove highlighting from the list and both previews.
+ *
+ * @details Clear both the visible highlight and any pending assignment.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::clearSelection()
 {
    if (mBusy)
@@ -159,6 +268,19 @@ void MainWindow::clearSelection()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Link both sides without changing the keyboard selection.
+ *
+ * @details Emphasize the selected button without changing the color it represents.
+ *
+ * @param aButton Button to highlight.
+ * @param aSelected Current selection.
+ * @param aLinked Whether the tool is linked to the selection.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::markButton(QPushButton *aButton, bool aSelected, bool aLinked)
 {
    aButton->setChecked(aSelected);
@@ -179,9 +301,18 @@ void MainWindow::markButton(QPushButton *aButton, bool aSelected, bool aLinked)
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Reveal the selected tool and its linked row. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Reveal the selected tool and its linked row.
+ *
+ * @details Reveal the relevant row even when the user selected a face outside the panel.
+ *
+ * @param aNumber One-based tool ID, or zero to clear the selection.
+ * @param aPrinter True for the printer side, false for the source side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::scrollToSelection(int aNumber, bool aPrinter)
 {
    if (aNumber && mTools->isVisible())
@@ -203,6 +334,18 @@ void MainWindow::scrollToSelection(int aNumber, bool aPrinter)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Mark the chosen row and its linked printer slots.
+ *
+ * @details A single source can highlight multiple destinations after part edits.
+ *
+ * @param aNumber One-based tool number.
+ * @param aPrinter True for the printer side.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::showSelection(int aNumber, bool aPrinter)
 {
    const Mapping &tMap = mComparison->mapping();
@@ -225,6 +368,7 @@ void MainWindow::showSelection(int aNumber, bool aPrinter)
       bool tLinked = aPrinter && mComparison->targetsFor(tSource.mNumber).contains(aNumber);
       markButton(tSource.mSlotLabel, !aPrinter && tSource.mNumber == aNumber, tLinked);
    }
+   // Apply the same selection to the physical rack and the source rows.
    for (const ToolSlot &tPrinter : mPrinterTools)
    {
       markButton(tPrinter.mSlotLabel, aPrinter && tPrinter.mNumber == aNumber,
@@ -240,9 +384,21 @@ void MainWindow::showSelection(int aNumber, bool aPrinter)
          mMixStrip->ensureWidgetVisible(tButton, 4, 0);
       }
    }
+   // Reveal the linked row after updating both sets of highlights.
    scrollToSelection(aNumber, aPrinter);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Toggle the tool panel while retaining splitter sizes.
+ *
+ * @details Keep the normal splitter state available when returning from enlarged mode.
+ *
+ * @param aExpanded Whether to hide the side panel.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::expandPreview(bool aExpanded)
 {
    if (aExpanded)
@@ -261,6 +417,17 @@ void MainWindow::expandPreview(bool aExpanded)
    mExpand->setToolTip(aExpanded ? "Show tools" : "Enlarge preview");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore all controls without recording a second command for each row.
+ *
+ * @details Block change notifications while mirroring assignments from history.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::syncDropdowns()
 {
    const Mapping &tMap = mComparison->mapping();
@@ -275,6 +442,19 @@ void MainWindow::syncDropdowns()
    showSelection(mComparison->selectedTool(), mComparison->printerSelection());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Whole-tool clicks and dropdowns share the same history path.
+ *
+ * @details The comparison still holds the old value when currentIndexChanged fires. The source
+ *    identity survives row reordering and palette changes.
+ *
+ * @param aSource Source tool ID.
+ * @param aTarget Destination tool ID.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::mapSource(int aSource, int aTarget)
 {
    if (mActiveSourceTools.contains(aSource) && aTarget >= 1 && aTarget <= mToolCount + mComparison->mixes().size())
@@ -285,6 +465,17 @@ void MainWindow::mapSource(int aSource, int aTarget)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Apply a dropdown destination to its source.
+ *
+ * @details Resolve the selected destination from item data rather than the label text.
+ *
+ * @param aIndex Zero-based selection index.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::selectionChanged(int aIndex)
 {
    cancelAssignment();
@@ -292,6 +483,17 @@ void MainWindow::selectionChanged(int aIndex)
    mStatusLabel->setText("Preview updated. Review the mapped colors before saving.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize a project or refresh swatches without adding a history entry.
+ *
+ * @details Geometry can remain cached when only mapping and emphasis change.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::updatePreview()
 {
    Palette tSource;
@@ -305,6 +507,17 @@ void MainWindow::updatePreview()
    showSelection(mComparison->selectedTool(), mComparison->printerSelection());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the active physical slots in printer order.
+ *
+ * @details Read the active physical palette before adding any virtual destinations.
+ *
+ * @param None.
+ *
+ * @return Physical filament colors keyed by one-based slot number.
+ */
+//------------------------------------------------------------------------------
 Palette MainWindow::rack() const
 {
    Palette tRack;

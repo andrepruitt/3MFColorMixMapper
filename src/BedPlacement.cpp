@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file BedPlacement.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file BedPlacement.cpp
+ * @brief Place a complete build on a rectangular printer bed.
+ * @date 2026-12-25
+ *
+ * @details Only build instances move. Each instance receives the same XY offset in model units, while
+ *    wipe tower coordinates stay in millimeters.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 #include "BedPlacement.hpp"
 #include "PrinterTarget.hpp"
 #include "Validation.hpp"
@@ -15,7 +28,15 @@ namespace
 using Validation::require;
 
 //------------------------------------------------------------------------------
-/** @brief Catalog beds are axis-aligned rectangles, some with nonzero origins. */
+/**
+ * @brief Catalog beds are axis-aligned rectangles, some with nonzero origins.
+ *
+ * @details The bounding rectangle retains the minimum coordinates, which need not be zero.
+ *
+ * @param aShape Ordered XY corners from the printer's bed_shape setting.
+ *
+ * @return Bounding rectangle in printer coordinates, or an empty rectangle for a missing corner list.
+ */
 //------------------------------------------------------------------------------
 QRectF rectangle(const QString &aShape)
 {
@@ -34,7 +55,16 @@ QRectF rectangle(const QString &aShape)
 }
 
 //------------------------------------------------------------------------------
-/** @brief Compute the footprint from transformed vertices, including repeated instances. */
+/**
+ * @brief Compute the footprint from transformed vertices, including repeated instances.
+ *
+ * @details Use all three corners of every world-space face so rotated parts and repeated references
+ *    contribute to the extents.
+ *
+ * @param aScene Expanded scene in world coordinates.
+ *
+ * @return Minimum XY rectangle covering all face vertices.
+ */
 //------------------------------------------------------------------------------
 QRectF footprint(const Scene &aScene)
 {
@@ -55,7 +85,20 @@ QRectF footprint(const Scene &aScene)
 }
 
 //------------------------------------------------------------------------------
-/** @brief Reserve room beside or behind the build. Actual depth depends on slicing. */
+/**
+ * @brief Reserve room beside or behind the build.
+ *
+ * @details Actual depth depends on slicing. Try a side strip first, then a rear strip. The reserved
+ *    depth is an estimate until slicing.
+ *
+ * @param aBed Printable rectangle in millimeters.
+ * @param aModel XY footprint of the assembled model.
+ * @param aWidth Configured tower width in millimeters.
+ * @param aBrim Extra clearance for the tower brim in millimeters.
+ * @param aTower Receives the reserved tower origin.
+ *
+ * @return Space left for the model after reserving the tower and its clearance.
+ */
 //------------------------------------------------------------------------------
 QRectF reserveTower(const QRectF &aBed, const QRectF &aModel, double aWidth, double aBrim, QPointF &aTower)
 {
@@ -73,12 +116,19 @@ QRectF reserveTower(const QRectF &aBed, const QRectF &aModel, double aWidth, dou
    aTower = QPointF(aBed.left() + tInset, aBed.bottom() - tDepth + tInset);
    return aBed.adjusted(0, 0, 0, -tDepth);
 }
+
 //------------------------------------------------------------------------------
 /**
  * @brief Resolve the tower once so layout and both export paths agree.
  *
- * INDX and XL use different print defaults despite both being tool changers.
- * Leave unknown machines and Keep original printer under the file's control.
+ * @details INDX and XL use different print defaults despite both being tool changers. Leave unknown
+ *    machines and Keep original printer under the file's control. An explicit profile choice wins even
+ *    when the input file stores the opposite value.
+ *
+ * @param aProject Project supplying the original settings and selected target.
+ * @param aPrinter Machine settings from the selected preset.
+ *
+ * @return Effective preference, or Automatic to retain the project setting.
  */
 //------------------------------------------------------------------------------
 WipeTowerMode towerPolicy(const Project &aProject, const QJsonObject &aPrinter)
@@ -100,6 +150,18 @@ WipeTowerMode towerPolicy(const Project &aProject, const QJsonObject &aPrinter)
 }
 } // namespace
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Plan an export against the selected printer's usable rectangle.
+ *
+ * @details Resolve the tower before computing free space. Convert the final offset back to the mesh
+ *    unit only once.
+ *
+ * @param aProject Project supplying the original settings and selected target.
+ *
+ * @return Placement and wipe tower policy for this save.
+ */
+//------------------------------------------------------------------------------
 BedPlacement BedPlacement::plan(const Project &aProject)
 {
    BedPlacement tPlan;
@@ -114,6 +176,7 @@ BedPlacement BedPlacement::plan(const Project &aProject)
       // The option can still be serialized when there is no usable bed geometry.
       return tPlan;
    }
+   // Choose a common millimeter frame before comparing the source and target rectangles.
    const QRectF tBed = tOriginal ? tOld : rectangle(tPrinter.value("bed_shape").toString());
    Validation::require(tBed.isValid(), "Missing target bed dimensions.");
    // Scene vertices retain the native model unit. Printer options are always mm.
@@ -126,6 +189,7 @@ BedPlacement BedPlacement::plan(const Project &aProject)
                           aProject.mPrinterModel != tPrinter.value("printer_model").toString()) ||
                          (tOld.isValid() && tOld != tBed) || aProject.needsConversion();
    const bool tWasEnabled = tOptions.value("wipe_tower") == "1";
+   // The effective tower policy changes how much of the bed belongs to the model.
    const bool tTower = tPlan.mMode == WipeTowerMode::Enabled ||
                        (tPlan.mMode == WipeTowerMode::Automatic && tWasEnabled);
    const double tWidth = qMax(1., tOptions.value("wipe_tower_width", "60").toDouble());
@@ -138,6 +202,7 @@ BedPlacement BedPlacement::plan(const Project &aProject)
    {
       return tPlan;
    }
+   // Reject oversized groups before shifting any of their individual instances.
    Validation::require(tModel.width() <= tBed.width() && tModel.height() <= tBed.height(),
                        "The layout exceeds the selected bed. Rearrange the parts or choose a larger printer.");
    const QRectF tSpace = tTower ? reserveTower(tBed, tModel, tWidth, tBrim, tPlan.mTower) : tBed;
@@ -146,6 +211,18 @@ BedPlacement BedPlacement::plan(const Project &aProject)
    return tPlan;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Translate the last row of a build instance without changing its basis.
+ *
+ * @details Indices 9 and 10 contain the row-vector XY translation. Leave the nine basis coefficients
+ *    and Z position untouched.
+ *
+ * @param aAttributes Build item attributes updated in place.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void BedPlacement::translate(QXmlStreamAttributes &aAttributes) const
 {
    QString tText = aAttributes.value("transform").toString().simplified();
@@ -168,6 +245,17 @@ void BedPlacement::translate(QXmlStreamAttributes &aAttributes) const
    aAttributes.append("transform", tMatrix.join(' '));
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Keep the legacy tower coordinates aligned with the separate XML record.
+ *
+ * @details Replace matching keys as a group to avoid conflicting settings from duplicate lines.
+ *
+ * @param aData Input bytes for this record or fixture.
+ *
+ * @return Slicer settings with the requested tower options applied.
+ */
+//------------------------------------------------------------------------------
 QByteArray BedPlacement::settings(const QByteArray &aData) const
 {
    if (!mMoveTower && mMode == WipeTowerMode::Automatic)
@@ -198,6 +286,18 @@ QByteArray BedPlacement::settings(const QByteArray &aData) const
    return tLines.join('\n').toUtf8();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read or replace the primary plate's tower coordinates.
+ *
+ * @details Edit only the primary bed record. Other beds keep their own positions.
+ *
+ * @param aData Input bytes for this record or fixture.
+ * @param aProject Project receiving coordinates read from the original tower record.
+ *
+ * @return Original XML or the updated primary bed record.
+ */
+//------------------------------------------------------------------------------
 QByteArray BedPlacement::towerXml(const QByteArray &aData, Project &aProject) const
 {
    QDomDocument tDoc;

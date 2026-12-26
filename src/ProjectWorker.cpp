@@ -1,13 +1,20 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file ProjectWorker.cpp
- * @brief Run archive I/O against a private document snapshot.
+ * @brief Run project operations outside the GUI thread.
+ * @date 2026-12-25
  *
- * The GUI prepares the inputs in begin(). The worker checks cancellation at progress callbacks and
- * records a distinct stopped state. A late click after a successful save must not be reported as a
- * canceled write. Read the result only after joining the thread.
+ * @details The GUI prepares the inputs in begin(). The worker checks cancellation at progress
+ *    callbacks and records a distinct stopped state. A late click after a successful save must not be
+ *    reported as a canceled write. Read the result only after joining the thread.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "ProjectWorker.hpp"
 #include "ObjSize.hpp"
@@ -15,6 +22,23 @@
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Start a load with a default project or a save with an existing project snapshot.
+ *
+ * @details Copy the active document and edit state before starting the thread.
+ *
+ * @param aPath Input filename when loading or destination filename when saving.
+ * @param aProject Empty for a load. A nonempty source path selects a save.
+ * @param aMap Source-to-destination assignments.
+ * @param aRack Physical slot colors.
+ * @param aEdits Per-leaf overrides.
+ * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
+ * @param aMixes Ordered virtual tool recipes.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ProjectWorker::begin(const QString &aPath, const Project &aProject, const Mapping &aMap, const Palette &aRack,
                           const PartEdits &aEdits, int aPlate, const QJsonArray &aMixes)
 {
@@ -34,6 +58,17 @@ void ProjectWorker::begin(const QString &aPath, const Project &aProject, const M
    start();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Transfer the worker snapshot after the GUI has waited for completion.
+ *
+ * @details The GUI collects ownership after the worker has finished.
+ *
+ * @param None.
+ *
+ * @return Completed project transferred to the GUI thread.
+ */
+//------------------------------------------------------------------------------
 Project ProjectWorker::takeResult()
 {
    mEdits.clear();
@@ -42,16 +77,52 @@ Project ProjectWorker::takeResult()
    return std::move(mResult);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Distinguish a cancellation honored by the worker from a late request.
+ *
+ * @details An interrupted operation is reported separately from a malformed project.
+ *
+ * @param None.
+ *
+ * @return True if the last operation was interrupted.
+ */
+//------------------------------------------------------------------------------
 bool ProjectWorker::stopped() const
 {
    return mStopped;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Read the failure message after the worker finishes.
+ *
+ * @details The diagnostic can be displayed after the thread returns without accessing its local
+ *    exceptions.
+ *
+ * @param None.
+ *
+ * @return Worker error text or an empty string on success.
+ */
+//------------------------------------------------------------------------------
 QString ProjectWorker::error() const
 {
    return mError;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Check interruption even when the progress percentage has not advanced.
+ *
+ * @details The callback doubles as a cancellation checkpoint during long archive operations.
+ *
+ * @param aPercent Progress from 0 to 100.
+ * @param aStage Description of the current operation.
+ *
+ * @return None.
+ * @throws Canceled If the worker has received an interruption request.
+ */
+//------------------------------------------------------------------------------
 void ProjectWorker::report(int aPercent, const QString &aStage)
 {
    // Check before suppressing duplicate progress. A long pass can spend many
@@ -68,12 +139,35 @@ void ProjectWorker::report(int aPercent, const QString &aStage)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resume the pending OBJ import after the dialog closes.
+ *
+ * @details Store the scale before waking the worker so it cannot observe the previous answer.
+ *
+ * @param aScale Uniform multiplier, or zero to cancel.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ProjectWorker::answerObjSize(double aScale)
 {
    mObjScale = aScale;
    mSizeReady.release();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Await the GUI decision while remaining interruptible during shutdown.
+ *
+ * @details The worker waits for a GUI decision rather than constructing a dialog on the file thread.
+ *
+ * @param aSize Measured bounds and declared units.
+ *
+ * @return Scale in millimeters per OBJ unit.
+ * @throws Canceled If the user declines or interrupts the import.
+ */
+//------------------------------------------------------------------------------
 double ProjectWorker::objScale(const ObjSize &aSize)
 {
    if (!isSignalConnected(QMetaMethod::fromSignal(&ProjectWorker::objSizeRequested)))
@@ -96,6 +190,17 @@ double ProjectWorker::objScale(const ObjSize &aSize)
    return mObjScale;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Perform the requested archive operation on the worker thread.
+ *
+ * @details Opening and saving share failure reporting but produce different result states.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ProjectWorker::run()
 {
    try

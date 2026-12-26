@@ -1,22 +1,40 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
+//------------------------------------------------------------------------------
 /**
  * @file MainWindowLoading.cpp
- * @brief Coordinate worker completion, plate selection and the first preview frame.
+ * @brief Connect background file operations to the preview lifecycle.
+ * @date 2026-12-25
  *
- * Opening a multi-plate file can require two worker passes. The worker can first return an inventory for
- * plate selection. A second pass reads the selected plate. The saved digest prevents applying an old
- * inventory to a changed file.
+ * @details Opening a multi-plate file can require two worker passes. The worker can first return an
+ *    inventory for plate selection. A second pass reads the selected plate. The saved digest prevents
+ *    applying an old inventory to a changed file. The GUI owns the final rendering step.
+ *    finishOperation() can install a scene while the progress display is still active. finishPreview()
+ *    closes that interval after painting.
  *
- * The GUI owns the final rendering step. finishOperation() can install a scene while the progress
- * display is still active. finishPreview() closes that interval after painting.
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
  */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 #include "ObjSizeDialog.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Start reading a new project without blocking the GUI.
+ *
+ * @details Opening a new document clears any pending plate-switch identity check.
+ *
+ * @param aName Input archive path.
+ * @param aFromDialog Whether to remember the chosen directory.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::openProject(const QString &aName, bool aFromDialog)
 {
    if (!mBusy && !aName.isEmpty())
@@ -29,6 +47,18 @@ void MainWindow::openProject(const QString &aName, bool aFromDialog)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Confirm physical dimensions before publishing a new project.
+ *
+ * @details The GUI supplies one scale factor to the worker and must also wake it on cancellation.
+ *
+ * @param aExtent Referenced OBJ vertex bounds.
+ * @param aDeclared Source unit from the file, if present.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::chooseObjSize(QVector3D aExtent, const QString &aDeclared)
 {
    if (mCanceled || !mBusy)
@@ -44,6 +74,17 @@ void MainWindow::chooseObjSize(QVector3D aExtent, const QString &aDeclared)
    mWorker.answerObjSize(mCanceled ? 0 : tDialog.scale());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief List occupied plates and mark the current one.
+ *
+ * @details Menu actions carry actual plate IDs even when numbering is sparse.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::populatePlateMenu()
 {
    mPlateButton->setVisible(mProject.mPlates.size() > 1);
@@ -66,6 +107,18 @@ void MainWindow::populatePlateMenu()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Request a single occupied plate from the open project.
+ *
+ * @details A chosen plate reuses the input path while replacing the visible scene.
+ *
+ * @param aProject Project being processed.
+ * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::loadPlate(const Project &aProject, int aPlate)
 {
    mExpectedDigest = aProject.mDigest;
@@ -73,6 +126,17 @@ void MainWindow::loadPlate(const Project &aProject, int aPlate)
    mWorker.begin(aProject.mPath, Project(), Mapping(), Palette(), PartEdits(), aPlate);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Switch plates while retaining the current draft.
+ *
+ * @details The outgoing edits must remain available if the user comes back to this plate.
+ *
+ * @param aAction Menu command selected by the user.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::switchPlate(QAction *aAction)
 {
    const int tPlate = aAction->data().toInt();
@@ -86,6 +150,19 @@ void MainWindow::switchPlate(QAction *aAction)
    loadPlate(mProject, tPlate);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Keep drafts only for this open archive.
+ *
+ * @details Never carry leaf IDs to a different file, even if its plate names or path happen to match.
+ *    The stored digest prevents a draft being attached to a changed archive.
+ *
+ * @param aPlate Negative to request a plate list, zero for the default or a positive plate ID.
+ * @param aDraft Staged changes.
+ *
+ * @return True if the plate draft can be restored.
+ */
+//------------------------------------------------------------------------------
 bool MainWindow::prepareDraft(int aPlate, PlateDraft &aDraft)
 {
    if (!mSwitchingPlate)
@@ -99,6 +176,7 @@ bool MainWindow::prepareDraft(int aPlate, PlateDraft &aDraft)
    {
       aDraft.mMixes = QJsonArray();
    }
+   // Reconcile whole-tool destinations with the current physical slot count.
    for (int &tTool : aDraft.mMap)
    {
       if (tTool > aDraft.mPhysical)
@@ -113,6 +191,7 @@ bool MainWindow::prepareDraft(int aPlate, PlateDraft &aDraft)
          tTool = 0;
       }
    }
+   // Recheck individual paint overrides separately because they can reference different recipes.
    PartEdits::iterator tIt = aDraft.mEdits.begin();
    while (tIt != aDraft.mEdits.end())
    {
@@ -131,6 +210,7 @@ bool MainWindow::prepareDraft(int aPlate, PlateDraft &aDraft)
          ++tIt;
       }
    }
+   // Let the user decline a switch that would discard work.
    if (tRemoved &&
        QMessageBox::question(this, "Printer has fewer slots",
                              "This plate uses unavailable slots. Clear those mappings and return affected parts "
@@ -144,6 +224,18 @@ bool MainWindow::prepareDraft(int aPlate, PlateDraft &aDraft)
    return true;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Initialize progress and lock conflicting controls.
+ *
+ * @details Initialize the progress state before the worker can send its first update.
+ *
+ * @param aPath File path.
+ * @param aSaving True for a save operation.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::startOperation(const QString &aPath, bool aSaving)
 {
    mDismiss.stop();
@@ -157,6 +249,17 @@ void MainWindow::startOperation(const QString &aPath, bool aSaving)
    showProgress(0, aSaving ? "Copying and checking the original" : "Checking the project file");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Synchronize control availability with file activity.
+ *
+ * @details Disable conflicting actions while leaving the cancellation path available.
+ *
+ * @param aBusy Whether a file operation is running.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::setBusy(bool aBusy)
 {
    mBusy = aBusy;
@@ -178,6 +281,18 @@ void MainWindow::setBusy(bool aBusy)
    mStop->setVisible(aBusy);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Display the latest worker stage and percentage.
+ *
+ * @details The final part of the load includes rendering the newly installed model.
+ *
+ * @param aPercent Progress from 0 to 100.
+ * @param aStage Description of the current operation.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::showProgress(int aPercent, const QString &aStage)
 {
    if (mBusy && !mCanceled)
@@ -187,6 +302,17 @@ void MainWindow::showProgress(int aPercent, const QString &aStage)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Request cancellation of the active file operation.
+ *
+ * @details Cancellation is cooperative and must also release a worker waiting for a dialog.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::cancelOperation()
 {
    if (!mBusy || mCanceled || mWaitingForPreview)
@@ -199,9 +325,17 @@ void MainWindow::cancelOperation()
    mWorker.requestInterruption();
 }
 
-//----------------------------------------------------------------------------
-/** @brief Report the worker outcome after the atomic commit decision. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Report the worker outcome after the atomic commit decision.
+ *
+ * @details A completed commit takes priority over a cancellation that arrived afterward.
+ *
+ * @param aError Worker failure text, empty on success or cancellation.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::finishSave(const QString &aError)
 {
    // A cancellation request can arrive after the atomic commit. The
@@ -228,9 +362,18 @@ void MainWindow::finishSave(const QString &aError)
    }
 }
 
-//----------------------------------------------------------------------------
-/** @brief Install the loaded scene and restore the selected plate draft. */
-//----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+/**
+ * @brief Install the loaded scene and restore the selected plate draft.
+ *
+ * @details Restore the selected plate's working state only after the new scene is available.
+ *
+ * @param aLoaded Completed project moved into the window.
+ * @param aDraft Saved mapping, palette and part overrides for the chosen plate.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
 {
    // The worker has finished. Publish the rendering stage before the
@@ -244,6 +387,7 @@ void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
    mProject = std::move(aLoaded);
    mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
    mBuildAxis->setCurrentIndex(2);
+   // Start the layer preview with the thickness supplied by this project.
    mLayerHeight->setValue(mProject.mOptics.mHeight > 0 ? mProject.mOptics.mHeight : .15);
    updateLayers();
    refreshPrinterTarget();
@@ -269,13 +413,27 @@ void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
       }
       tSlot.mColor = aDraft.mSources.value(tSlot.mNumber);
       updateButtonAppearance(tSlot, false);
+      // Reflect the current state in the controls without recording another user edit.
       QSignalBlocker tBlock(tSlot.mTargetCombo);
       tSlot.mTargetCombo->setCurrentIndex(aDraft.mMap.value(tSlot.mNumber) - 1);
    }
+   // Install geometry before asking for the first complete comparison frame.
    mComparison->setScene(mProject.mScene, aDraft.mEdits);
    updatePreview();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Handle completion on the GUI thread.
+ *
+ * @details A successful load remains busy until the first preview frame has been painted. A first pass
+ *    can yield a plate inventory instead of a printable scene.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::finishOperation()
 {
    // The finished signal schedules this slot. Join before moving the snapshot
@@ -292,6 +450,7 @@ void MainWindow::finishOperation()
    {
       tError = "The project changed on disk. Reopen it to update the plate list.";
    }
+   // A successful inventory read may still require a plate choice.
    if (!mCanceled && tError.isEmpty() && tLoaded.needsPlate())
    {
       mProgress->hide();
@@ -305,6 +464,7 @@ void MainWindow::finishOperation()
       }
       mCanceled = true;
    }
+   // Prepare reusable edits before replacing the active document.
    PlateDraft tDraft;
    if (!mCanceled && tError.isEmpty() && !prepareDraft(tLoaded.mPlate, tDraft))
    {
@@ -323,6 +483,17 @@ void MainWindow::finishOperation()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Complete the load after the two panes have been drawn.
+ *
+ * @details The window can return to idle after the preview has painted both panes.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::finishPreview()
 {
    // A camera repaint can also reach this slot. Only the first frame of an
@@ -380,6 +551,7 @@ void MainWindow::finishPreview()
              "colors."
            : "Sources beyond the printer count start on the nearest spool. Review assignments "
              "or run Auto-match colors.");
+   // Surface import limitations after the model is visible.
    if (!mProject.mImportNote.isEmpty())
    {
       mStatusLabel->setText(mProject.mImportNote);

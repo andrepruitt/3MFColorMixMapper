@@ -1,6 +1,19 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file ObjSizeDialog.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file ObjSizeDialog.cpp
+ * @brief Choose physical dimensions for an imported mesh.
+ * @date 2026-12-25
+ *
+ * @details All three dimensions share a scale factor. Updating one dimension must not recursively
+ *    trigger changes in the others.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 #include "ObjSizeDialog.hpp"
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -14,6 +27,19 @@
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Present source units and linked physical dimensions.
+ *
+ * @details Display the original extents and let one scale drive all dimension controls.
+ *
+ * @param aSize Raw bounds and optional file units.
+ * @param aName Display name of the OBJ.
+ * @param aParent Owning window.
+ *
+ * @return No value is returned by a constructor.
+ */
+//------------------------------------------------------------------------------
 ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget *aParent)
     : QDialog(aParent), mSize(aSize)
 {
@@ -64,6 +90,7 @@ ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget
    tBadge->setObjectName("badge");
    tLayout->addWidget(tBadge);
    QGridLayout *tGrid = new QGridLayout;
+   // Bind all three dimensions to one physical scale.
    for (int tI = 0; tI < 3; ++tI)
    {
       const QString tAxis = QString("XYZ").mid(tI, 1);
@@ -104,24 +131,69 @@ ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget
    resetSize();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Retrieve the exact uniform multiplier without rounding each axis.
+ *
+ * @details Use the same multiplier for every mesh in the file.
+ *
+ * @param None.
+ *
+ * @return Millimeters per original coordinate unit.
+ */
+//------------------------------------------------------------------------------
 double ObjSizeDialog::scale() const
 {
    return mScale;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore suggested units and the original physical proportions.
+ *
+ * @details Restore the initial sizing choice without changing the source geometry.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ObjSizeDialog::resetSize()
 {
+   // Reflect the current state in the controls without recording another user edit.
    const QSignalBlocker tBlock(mUnits);
    mUnits->setCurrentIndex(mUnits->findData(mSize.suggested()));
    unitChanged();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Reinterpret source coordinates in the newly selected unit.
+ *
+ * @details A selected unit establishes the physical length of one coordinate unit.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ObjSizeDialog::unitChanged()
 {
    mScale = ObjSize::factor(mUnits->currentData().toString());
    refresh();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Recalculate all dimensions from the axis edited by the user.
+ *
+ * @details An edited dimension determines the scale for the other two axes.
+ *
+ * @param aLength Physical length in millimeters.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ObjSizeDialog::dimensionChanged(double aLength)
 {
    for (int tI = 0; tI < 3; ++tI)
@@ -135,11 +207,23 @@ void ObjSizeDialog::dimensionChanged(double aLength)
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update the linked controls without feeding rounded values back.
+ *
+ * @details Block reciprocal widget updates to avoid accumulating rounding errors.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void ObjSizeDialog::refresh()
 {
    bool tValid = std::isfinite(mScale) && mScale > 0;
    for (int tI = 0; tI < 3; ++tI)
    {
+      // Reflect the current state in the controls without recording another user edit.
       const QSignalBlocker tBlock(mAxis[tI]);
       const double tLength = mSize.mExtent[tI] * mScale;
       mAxis[tI]->setValue(tLength);

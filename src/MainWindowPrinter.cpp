@@ -1,11 +1,35 @@
 // UNCLASSIFIED
 // Copyright (c) 2026 Salt City Software
-/** @file MainWindowPrinter.cpp */
+//------------------------------------------------------------------------------
+/**
+ * @file MainWindowPrinter.cpp
+ * @brief Coordinate printer choices, color editors and source inspection.
+ * @date 2026-12-25
+ *
+ * @details The original palette remains available for comparison while the active profile supplies the
+ *    editable printer rack.
+ *
+ * @param None. Inputs are documented on the individual functions.
+ *
+ * @return No file-level return value.
+ */
+//------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
 
 namespace ColorMapper
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Show the scope before a spool click can make an edit.
+ *
+ * @details Selection scope determines what the next click on a spool will change.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::updatePrompt()
 {
    QString tText =
@@ -29,8 +53,11 @@ void MainWindow::updatePrompt()
 /**
  * @brief List the material name and all uses of a source tool.
  *
+ * @details Collect object, volume and paint references using the original tool ID.
+ *
  * @param aProject Imported file before mapping.
  * @param aId Source tool number.
+ *
  * @return Text for the file colors table.
  */
 //------------------------------------------------------------------------------
@@ -64,6 +91,17 @@ static QString sourceUsage(const Project &aProject, int aId)
    return tWhere.isEmpty() ? QString("Unused") : tWhere.join(", ");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Inspect the original file without changing the editable source or printer palettes.
+ *
+ * @details Display file colors separately from any provisional or user-supplied corrections.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::showFileColors()
 {
    QDialog tDialog(this);
@@ -97,6 +135,7 @@ void MainWindow::showFileColors()
       tHint.setText("Cura extruder 0 is T1. Colors from local profiles may be missing. Click a source swatch to enter "
                     "a missing color.");
    }
+   // Account for suggested colors as well as explicit file values.
    if (!mProject.mSuggestedColors.isEmpty())
    {
       tHint.setText(tHint.text() + " A dash means no file color. Suggested swatches are editable placeholders.");
@@ -108,6 +147,7 @@ void MainWindow::showFileColors()
    {
       tIds.insert(tId);
    }
+   // Sort by the author's tool IDs before presenting the original palette.
    QList<int> tSorted = tIds.values();
    std::sort(tSorted.begin(), tSorted.end());
    QTableWidget tTable(tSorted.size(), 5);
@@ -153,6 +193,7 @@ void MainWindow::showFileColors()
       tUsage->setToolTip(tText);
       tTable.setItem(tI, 4, tUsage);
    }
+   // Measure the completed table before sizing the dialog.
    tTable.resizeColumnsToContents();
    tTable.setColumnWidth(0, qMax(70, tTable.columnWidth(0) + 12));
    for (int tI = 1; tI <= 3; ++tI)
@@ -167,6 +208,18 @@ void MainWindow::showFileColors()
    tDialog.exec();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief The file palette is immutable.
+ *
+ * @details A restored plate draft can differ from it. Apply known author colors without overwriting
+ *    unknown source entries.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::restoreAuthorColors()
 {
    cancelAssignment();
@@ -181,6 +234,17 @@ void MainWindow::restoreAuthorColors()
    mStatusLabel->setText(tMessage);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Open the recipe editor and commit accepted changes.
+ *
+ * @details Changing a recipe can affect every part using its virtual ID.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editMixes()
 {
    MixDialog tDialog(this, rack(), mComparison->mixes(), mComparison->optics(), mProject.mOptics.mHeight);
@@ -199,6 +263,17 @@ void MainWindow::editMixes()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Describe an imported recipe in the author's tool numbering.
+ *
+ * @details Source blends refer to the author's physical tool numbers.
+ *
+ * @param aTool One-based tool ID.
+ *
+ * @return Source blend description or an empty string for physical tools.
+ */
+//------------------------------------------------------------------------------
 QString MainWindow::originalMixTip(int aTool) const
 {
    const int tIndex = ColorMix::indexOf(mProject.mMixes, aTool);
@@ -210,6 +285,17 @@ QString MainWindow::originalMixTip(int aTool) const
                          mProject.mColors.value(aTool), true);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Rebuild virtual tool buttons for the current recipes.
+ *
+ * @details The virtual buttons follow the physical rack in destination order.
+ *
+ * @param aColors Palette indexed by tool ID.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::refreshMixButtons(const Palette &aColors)
 {
    mMixButton->setEnabled(!mProject.mPath.isEmpty() && mToolCount >= 2);
@@ -243,6 +329,17 @@ void MainWindow::refreshMixButtons(const Palette &aColors)
    mMixStrip->setVisible(mStage == Stage::Mapping && !mMixButtons.isEmpty());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve the printer identity supplied by the loaded project.
+ *
+ * @details The source can identify a machine without naming an exact nozzle preset.
+ *
+ * @param None.
+ *
+ * @return Printer identity recorded by the source project.
+ */
+//------------------------------------------------------------------------------
 QString MainWindow::originalPrinter() const
 {
    if (mProject.mPath.isEmpty())
@@ -257,18 +354,51 @@ QString MainWindow::originalPrinter() const
                                            : (mProject.mPrinterModel + " " + mProject.mPrinterVariant).trimmed();
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve the printer preset represented by the main window.
+ *
+ * @details An explicit profile target takes priority over a preset inferred from file metadata.
+ *
+ * @param None.
+ *
+ * @return Printer preset currently shown on the main screen.
+ */
+//------------------------------------------------------------------------------
 QString MainWindow::displayedPreset() const
 {
    const QString tTarget = mComparison->profiles().outputTarget();
    return tTarget.isEmpty() ? PrinterTarget::originalPreset(mProject) : tTarget;
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Update the model image and nozzle label.
+ *
+ * @details The button distinguishes an inherited file printer from an explicit target.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::refreshPrinterTarget()
 {
    const QString tName = mComparison->profiles().outputTarget();
    mTarget->setPrinter(true, tName.isEmpty() ? originalPrinter() : tName, displayedPreset(), tName.isEmpty());
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Prompt for a printer model and nozzle size.
+ *
+ * @details A different slot count can require a separate rack to preserve the previous printer.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::chooseTarget()
 {
    PrinterProfiles tProfiles = mComparison->profiles();
@@ -285,6 +415,7 @@ void MainWindow::chooseTarget()
    {
       return;
    }
+   // Check rack compatibility before replacing the stored nozzle preset.
    const QString tSelected = tPicker.selection();
    const int tCount = PrinterTarget::count(tSelected);
    if (tCount && tCount != mToolCount)
@@ -314,10 +445,22 @@ void MainWindow::chooseTarget()
       tProfiles.mActive = tProfiles.mPrinters.size();
       tProfiles.mPrinters.append(tRack);
    }
+   // Commit the target through the same history path as other profile edits.
    tProfiles.mPrinters[tProfiles.mActive].mTargetId = tSelected;
    mComparison->configureProfiles(mComparison->sourceColors(), tProfiles);
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Edit source and printer palettes as a single operation.
+ *
+ * @details Validate profile compatibility before installing edited colors and tools.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::editSetup()
 {
    ColorSetup tDialog(this, mComparison->sourceColors(), mProject.mColors, mComparison->profiles(),
@@ -356,6 +499,17 @@ void MainWindow::editSetup()
    }
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Refresh swatches and both views without remapping manual assignments.
+ *
+ * @details A changed optical estimate should not silently move a manual assignment.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::changeOptics()
 {
    mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
@@ -365,12 +519,35 @@ void MainWindow::changeOptics()
                                                    : "Prusa estimates enabled. Run Auto-match to revise recipes.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Restore the dropdown without triggering another match during undo or redo.
+ *
+ * @details Block the mode signal while restoring the selected policy from history.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::syncMatchMode()
 {
+   // Reflect the current state in the controls without recording another user edit.
    const QSignalBlocker tBlock(mMatchMode);
    mMatchMode->setCurrentIndex(mMatchMode->findData(int(mComparison->matchMode())));
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Refresh the window after a profile or palette change.
+ *
+ * @details Refresh the active profile, tool visibility and destination controls together.
+ *
+ * @param None.
+ *
+ * @return None.
+ */
+//------------------------------------------------------------------------------
 void MainWindow::syncSetup()
 {
    syncMatchMode();
@@ -404,6 +581,19 @@ void MainWindow::syncSetup()
                              : "Colors and tools updated. Use Auto-match to recalculate assignments.");
 }
 
+//------------------------------------------------------------------------------
+/**
+ * @brief Intercept child events that require coordination with the main window.
+ *
+ * @details Wheel focus, picking and preview overlays share this filter but require different event
+ *    handling.
+ *
+ * @param aObject Watched child object.
+ * @param aEvent Qt event being processed.
+ *
+ * @return True when the window handled the child event.
+ */
+//------------------------------------------------------------------------------
 bool MainWindow::eventFilter(QObject *aObject, QEvent *aEvent)
 {
    if ((aObject == mProfile || aObject == mWipeTower) && aEvent->type() == QEvent::Wheel &&
@@ -439,6 +629,7 @@ bool MainWindow::eventFilter(QObject *aObject, QEvent *aEvent)
          return true;
       }
    }
+   // Reposition overlay controls when the preview geometry changes.
    if (aObject == mComparison && aEvent->type() == QEvent::Resize)
    {
       mLink->move(mComparison->width() / 2 - 20, mComparison->height() / 2 - 20);
