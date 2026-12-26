@@ -68,6 +68,12 @@ PrinterProfile decode(const QJsonObject &aItem, int aNumber)
    require(aItem.value("targetId").isString() &&
                (tEntry.mTargetId.isEmpty() || PrinterTarget::count(tEntry.mTargetId) == tEntry.mCount),
            tError + "Unknown or incompatible target printer or nozzle. Check the application version.");
+   const int tMode = aItem.value("wipeTower").toInt(-1);
+   if (aItem.contains("wipeTower"))
+   {
+      require(tMode >= 0 && tMode <= int(WipeTowerMode::Disabled), tError + "Invalid wipe tower option.");
+      tEntry.mTowerMode = WipeTowerMode(tMode);
+   }
    const QJsonArray tColors = aItem.value("colors").toArray();
    require(tColors.size() == Project::MaxTools, tError + "Missing stored colors.");
    const QRegularExpression tHex("^#[0-9a-fA-F]{6}$");

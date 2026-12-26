@@ -23,7 +23,7 @@ namespace ColorMapper
  * are carried over. Nozzle count is needed for PrusaSlicer's color slots. */
 void StudioImport::write(const QString &aPath, const QByteArray &aModel, const QByteArray &aParts, const Palette &aRack,
                          LoadProgress *aProgress, const QJsonArray &aMixes, const QString &aTarget,
-                         const OpticalWeights &aWeights)
+                         const OpticalWeights &aWeights, const BedPlacement &aBed)
 {
    QStringList tColors, tNozzles;
    for (int tI = 1; tI <= aRack.size(); ++tI)
@@ -55,7 +55,7 @@ void StudioImport::write(const QString &aPath, const QByteArray &aModel, const Q
            .arg(tNozzles.join(','), tColors.join(';'))
            .toUtf8();
    QByteArray &tSettings = tFiles["Metadata/Slic3r_PE.config"];
-   tSettings = PrinterTarget::apply(tSettings, aTarget, aRack);
+   tSettings = PrinterTarget::apply(aBed.settings(tSettings), aTarget, aRack);
    std::unique_ptr<zip_t, decltype(&zip_discard)> tZip(
        zip_open(aPath.toUtf8().constData(), ZIP_CREATE | ZIP_TRUNCATE, nullptr), zip_discard);
    Validation::require(bool(tZip), "Cannot create temporary PrusaSlicer project.");

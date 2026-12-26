@@ -15,9 +15,26 @@ void MainWindow::showAbout()
                           .arg(QApplication::applicationVersion()));
 }
 
+//------------------------------------------------------------------------------
+/** @brief Change only the active profile and keep the change in the undo history. */
+//------------------------------------------------------------------------------
+void MainWindow::setWipeTower(int aIndex)
+{
+   if (aIndex < 0)
+   {
+      return;
+   }
+   PrinterProfiles tProfiles = mComparison->profiles();
+   tProfiles.mPrinters[tProfiles.mActive].mTowerMode = WipeTowerMode(mWipeTower->itemData(aIndex).toInt());
+   mComparison->configureProfiles(mComparison->sourceColors(), tProfiles);
+}
+
 void MainWindow::syncProfileList()
 {
    const PrinterProfiles &tProfiles = mComparison->profiles();
+   const QSignalBlocker tTowerBlock(mWipeTower);
+   const WipeTowerMode tMode = tProfiles.mPrinters.at(tProfiles.mActive).mTowerMode;
+   mWipeTower->setCurrentIndex(mWipeTower->findData(int(tMode)));
    QSignalBlocker tBlock(mProfile);
    mProfile->clear();
    for (const PrinterProfile &tPrinter : tProfiles.mPrinters)

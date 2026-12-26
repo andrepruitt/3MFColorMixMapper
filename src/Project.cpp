@@ -1002,7 +1002,7 @@ struct ArchivePass
          tNew = settings(aData, mSettings, mMap, mRack, !mMixes.isEmpty());
          if (mRack)
          {
-            tNew = mBed.settings(PrinterTarget::apply(tNew, mTarget, *mRack));
+            tNew = PrinterTarget::apply(mBed.settings(tNew), mTarget, *mRack);
          }
       }
       return tNew;
@@ -1132,7 +1132,7 @@ struct ArchivePass
    //------------------------------------------------------------------------------
    void writeMetadata()
    {
-      if (mMap && (!mMixes.isEmpty() || !mTarget.isEmpty()))
+      if (mMap && (!mMixes.isEmpty() || !mTarget.isEmpty() || mBed.mMode != WipeTowerMode::Automatic))
       {
          QMap<QString, QByteArray> tNew;
          if (!mMixes.isEmpty())
@@ -1142,7 +1142,7 @@ struct ArchivePass
          if (!mNames.contains("metadata/slic3r_pe.config"))
          {
             tNew["Metadata/Slic3r_PE.config"] =
-                PrinterTarget::apply(settings({}, mSettings, mMap, mRack, true), mTarget, *mRack);
+                PrinterTarget::apply(mBed.settings(settings({}, mSettings, mMap, mRack, true)), mTarget, *mRack);
          }
          for (const QString &tPath : tNew.keys())
          {
@@ -1490,7 +1490,7 @@ void Project::save(const QString &aOutput, const Mapping &aMap, const Palette &a
       ProgressRange tPaint(&tMapping, 0, 80);
       const QByteArray tModel = model(mConvertedModel, tValidation, &aMap, aEdits, &tPaint, tBed);
       const QByteArray tParts = assignments(mConvertedParts, tValidation, &aMap);
-      StudioImport::write(tCopy, tModel, tParts, aRack, &tMapping, aMixes, mOutputTarget, mOutputWeights);
+      StudioImport::write(tCopy, tModel, tParts, aRack, &tMapping, aMixes, mOutputTarget, mOutputWeights, tBed);
    }
    else
    {

@@ -9,7 +9,8 @@ namespace ColorMapper
 bool PrinterProfile::operator==(const PrinterProfile &aOther) const
 {
    return mName == aOther.mName && mPreset == aOther.mPreset && mCount == aOther.mCount && mColors == aOther.mColors &&
-          mTargetId == aOther.mTargetId && mFilaments == aOther.mFilaments;
+          mTargetId == aOther.mTargetId && mTowerMode == aOther.mTowerMode &&
+          mFilaments == aOther.mFilaments;
 }
 
 Palette PrinterProfile::rack() const

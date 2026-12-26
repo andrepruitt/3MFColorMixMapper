@@ -508,6 +508,19 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(tMenu, &QMenu::triggered, this, &MainWindow::manageProfile);
    tManage->setMenu(tMenu);
    tProfileHeader->addWidget(tManage);
+   mWipeTower = new QComboBox;
+   mWipeTower->setObjectName("wipeTower");
+   mWipeTower->setAccessibleName("Wipe Tower");
+   mWipeTower->addItem("Automatic", int(WipeTowerMode::Automatic));
+   mWipeTower->addItem("Enabled", int(WipeTowerMode::Enabled));
+   mWipeTower->addItem("Disabled", int(WipeTowerMode::Disabled));
+   mWipeTower->setMinimumHeight(36);
+   mWipeTower->setFocusPolicy(Qt::StrongFocus);
+   mWipeTower->installEventFilter(this);
+   mWipeTower->setToolTip("Automatic turns the tower off for INDX and single-tool targets, on for XL and "
+                          "shared-nozzle multi-material targets, and otherwise keeps the project setting.");
+   connect(mWipeTower, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+           this, &MainWindow::setWipeTower);
    syncProfileList();
    mMixButton = new QPushButton("+ ColorMix");
    mMixButton->setMinimumHeight(38);
@@ -515,6 +528,12 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mMixButton->setToolTip("Create virtual extruders from two or three physical spools");
    connect(mMixButton, &QPushButton::clicked, this, &MainWindow::editMixes);
    tSetup->addLayout(tProfileHeader);
+   QHBoxLayout *tTowerRow = new QHBoxLayout;
+   QLabel *tTowerLabel = new QLabel("Wipe Tower");
+   tTowerLabel->setBuddy(mWipeTower);
+   tTowerRow->addWidget(tTowerLabel);
+   tTowerRow->addWidget(mWipeTower, 1);
+   tSetup->addLayout(tTowerRow);
    QLabel *tInstructions = new QLabel("Choose the printer and nozzle above, then check that the spools below match "
                                       "what is loaded. Use the pencil to edit a color.");
    tInstructions->setWordWrap(true);
@@ -790,6 +809,8 @@ void MainWindow::processFile()
    mOutput = tName;
    startOperation(tName, true);
    mProject.mOutputTarget = tTarget;
+   const PrinterProfiles &tActiveProfiles = mComparison->profiles();
+   mProject.mOutputTower = tActiveProfiles.mPrinters.at(tActiveProfiles.mActive).mTowerMode;
    mProject.mOutputWeights = mComparison->optics();
    mWorker.begin(tName, mProject, tMap, rack(), mComparison->edits(), -1, mComparison->mixes());
 }

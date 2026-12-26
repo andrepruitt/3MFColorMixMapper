@@ -16,6 +16,7 @@ struct BedPlacement
    QPointF mDelta;
    QPointF mTower;
    bool mMoveTower = false;
+   WipeTowerMode mMode = WipeTowerMode::Automatic; // Unresolved means keep the file's setting.
 
    //------------------------------------------------------------------------------
    /** @brief Plan an export against the selected printer's usable rectangle. */

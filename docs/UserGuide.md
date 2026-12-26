@@ -325,3 +325,21 @@ on the right or at the back using the configured width, brim and an estimated
 fit in separate rectangles, rearrange the source before exporting. This check
 does not simulate tool paths, supports, brims around the model or printer
 exclusion zones. Review the final bed layout and tower depth in PrusaSlicer.
+
+### Wipe Tower
+
+In **Step 1 → Printer profile**, choose **Wipe Tower** below the profile
+selector. Each profile remembers its setting across restarts, duplication
+and JSON transfers. Profiles saved before this option default to **Automatic**.
+
+| Option | Result in the saved project |
+| --- | --- |
+| Automatic | Off for INDX and single-tool targets. On for XL and shared-nozzle multi-material targets. Other targets and **Keep original printer** retain the source setting. |
+| Enabled | Request a tower even if the source had none. The mapper reserves space when it knows the bed and model dimensions. |
+| Disabled | Set the tower off and omit its space from automatic bed placement. |
+
+Automatic uses the target printer selected in the printer picker. A rack's
+name or slot count alone does not select a printer. For example, choose the
+CORE One INDX 8T nozzle preset to override an XL project's tower automatically.
+With no target and no original tower setting, Automatic leaves the choice
+to the slicer. PrusaSlicer determines whether a particular slice needs the tower.

@@ -20,6 +20,7 @@ struct PrinterProfile
    // The catalog ID identifies both the machine and its exact nozzle variant.
    // Empty means to follow the printer embedded in each incoming project.
    QString mTargetId;
+   WipeTowerMode mTowerMode = WipeTowerMode::Automatic;
    QJsonObject mFilaments;
 
    //------------------------------------------------------------------------------

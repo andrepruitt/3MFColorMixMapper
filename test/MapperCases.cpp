@@ -116,6 +116,58 @@ class MapperCases final : public QObject
    Q_OBJECT
 private slots:
    //------------------------------------------------------------------------------
+   /** @brief Keep the original option until a known target or explicit mode overrides it. */
+   //------------------------------------------------------------------------------
+   void towerDefaults()
+   {
+      Project tProject;
+      const QByteArray tInput = "; wipe_tower = 1\n; wipe_tower_width = 45\n";
+      QCOMPARE(BedPlacement::plan(tProject).settings(tInput), tInput);
+      tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      const QByteArray tSaved = BedPlacement::plan(tProject).settings(tInput);
+      QVERIFY(tSaved.contains("wipe_tower = 0") && tSaved.contains("wipe_tower_width = 45"));
+      QVERIFY(!tSaved.contains("wipe_tower = 1"));
+      tProject.mOutputTarget = "Original Prusa MK4S MMU3 0.4 nozzle";
+      QVERIFY(BedPlacement::plan(tProject).settings({}).contains("wipe_tower = 1"));
+      tProject.mOutputTarget = "Original Prusa XL - 2T Input Shaper 0.4 nozzle";
+      QVERIFY(BedPlacement::plan(tProject).settings({}).contains("wipe_tower = 1"));
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Explicit modes must normalize duplicate options even without a preset. */
+   //------------------------------------------------------------------------------
+   void towerOverride()
+   {
+      Project tProject;
+      tProject.mOutputTower = WipeTowerMode::Enabled;
+      const QByteArray tResult = BedPlacement::plan(tProject).settings("wipe_tower=0\n; wipe_tower = 0\n");
+      QCOMPARE(tResult.count("wipe_tower"), 1);
+      QVERIFY(tResult.contains("wipe_tower = 1"));
+      tProject.mOutputTower = WipeTowerMode::Disabled;
+      QVERIFY(BedPlacement::plan(tProject).settings(tResult).contains("wipe_tower = 0"));
+   }
+
+   //------------------------------------------------------------------------------
+   /** @brief Enable a tower in an OBJ conversion with no original print settings. */
+   //------------------------------------------------------------------------------
+   void towerConversion()
+   {
+      QTemporaryDir tDir;
+      Project tProject = Project::load(objFile(tDir, "tower.obj", "v 0 0 0\nv 5 0 0\nv 0 5 0\nf 1 2 3\n"));
+      tProject.mOutputTarget = "Original Prusa XL - 2T Input Shaper 0.4 nozzle";
+      tProject.mOutputTower = WipeTowerMode::Enabled;
+      tProject.save(tProject.suggestedName(), {{1, 1}}, rack());
+      const Project tSaved = Project::load(tProject.suggestedName());
+      QCOMPARE(tSaved.mBedSettings.value("wipe_tower"), QString("1"));
+      QVERIFY(tSaved.mBedSettings.contains("wipe_tower_x"));
+      tProject.mOutputTower = WipeTowerMode::Disabled;
+      tProject.save(tProject.suggestedName(), {{1, 1}}, rack());
+      const Project tOff = Project::load(tProject.suggestedName());
+      QCOMPARE(tOff.mBedSettings.value("wipe_tower"), QString("0"));
+      QVERIFY(!tOff.mBedSettings.contains("wipe_tower_x"));
+   }
+
+   //------------------------------------------------------------------------------
    /** @brief Changing XL to INDX centers an assembly as one rigid group. */
    //------------------------------------------------------------------------------
    void centerBuild()
@@ -161,6 +213,7 @@ private slots:
       Project tProject;
       tProject.mPrinterModel = "COREONE_INDX8T";
       tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      tProject.mOutputTower = WipeTowerMode::Enabled;
       tProject.mBedSettings["wipe_tower"] = "1";
       tProject.mBedSettings["wipe_tower_y"] = "307";
       tProject.mScene.mFaces.append(Face{{112, 206, 0}, {265, 206, 0}, {180, 281, 150}, 1, 1, 1});
@@ -185,12 +238,15 @@ private slots:
       Project tProject;
       tProject.mPrinterModel = "XL5IS";
       tProject.mOutputTarget = "Prusa CORE One INDX 8T HF0.4 nozzle";
+      tProject.mOutputTower = WipeTowerMode::Enabled;
       tProject.mBedSettings["wipe_tower"] = "1";
       tProject.mScene.mFaces.append(Face{{0, 0, 0}, {220, 0, 0}, {0, 100, 1}, 1, 1, 1});
       const BedPlacement tPlan = BedPlacement::plan(tProject);
       QVERIFY(tPlan.mTower.y() > tPlan.mDelta.y() + 100);
       tProject.mScene.mFaces[0].mC.setY(200);
       QVERIFY_THROWS_EXCEPTION(std::runtime_error, BedPlacement::plan(tProject));
+      tProject.mOutputTower = WipeTowerMode::Disabled;
+      QVERIFY(!BedPlacement::plan(tProject).mMoveTower);
       tProject.mBedSettings["wipe_tower"] = "0";
       tProject.mScene.mFaces[0].mB.setX(260);
       QVERIFY_THROWS_EXCEPTION(std::runtime_error, BedPlacement::plan(tProject));

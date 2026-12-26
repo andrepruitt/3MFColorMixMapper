@@ -144,6 +144,7 @@ QVariantMap PrinterProfiles::toVariantMap() const
       tItem["name"] = tProfile.mName;
       tItem["model"] = tProfile.mPreset;
       tItem["count"] = tProfile.mCount;
+      tItem["wipeTower"] = int(tProfile.mTowerMode);
       tItem["targetId"] = tProfile.mTargetId;
       tItem["colors"] = tColors;
       tItem["filaments"] = tProfile.mFilaments.toVariantMap();
@@ -178,6 +179,11 @@ static void restoreProfile(PrinterProfile &aEntry, const QVariantMap &aItem)
       {
          aEntry.mPreset = tPreset.mKey;
       }
+   }
+   const int tMode = aItem.value("wipeTower").toInt();
+   if (tMode >= 0 && tMode <= int(WipeTowerMode::Disabled))
+   {
+      aEntry.mTowerMode = WipeTowerMode(tMode);
    }
    const QString tId = aItem.value("targetId").toString();
    if (!tId.isEmpty() && PrinterTarget::count(tId) == aEntry.mCount)

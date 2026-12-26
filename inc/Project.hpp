@@ -16,6 +16,14 @@
 
 namespace ColorMapper
 {
+/** Stable values shared by saved profiles, JSON transfers and the profile selector. */
+enum class WipeTowerMode
+{
+   Automatic = 0,
+   Enabled = 1,
+   Disabled = 2
+};
+
 // Tool IDs cross three different boundaries. Source IDs come from the file
 // and can have gaps. Rack IDs run from 1 through the active slot count.
 // Virtual destination i follows the rack at rack.size() + i + 1 (zero-based i).
@@ -97,6 +105,7 @@ struct Project
    QJsonArray mMixes;
    QString mPrinterId, mPrinterModel, mPrinterVariant;
    QMap<QString, QString> mBedSettings; // Placement metadata in millimeters.
+   WipeTowerMode mOutputTower = WipeTowerMode::Automatic;
    QString mOutputTarget; // Empty preserves the original printer.
    QString mPath;
    QByteArray mDigest; // Binds the preview and any leaf edits to the exact input bytes.

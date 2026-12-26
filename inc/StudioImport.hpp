@@ -5,7 +5,7 @@
 #ifndef COLORMAPPER_STUDIOIMPORT_HPP
 #define COLORMAPPER_STUDIOIMPORT_HPP
 
-#include "Project.hpp"
+#include "BedPlacement.hpp"
 #include <zip.h>
 
 namespace ColorMapper
@@ -51,13 +51,14 @@ bool read(zip_t *aZip, Project &aProject, LoadProgress *aProgress, int aPlate);
  * @param aProgress Optional progress receiver.
  * @param aMixes Ordered virtual tool recipes.
  * @param aTarget Export preset ID.
+ * @param aBed Resolved tower policy and coordinates for this export.
  * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
  * @throws std::runtime_error The converted archive cannot be created or finalized.
  */
 //------------------------------------------------------------------------------
 void write(const QString &aPath, const QByteArray &aModel, const QByteArray &aParts, const Palette &aRack,
            LoadProgress *aProgress, const QJsonArray &aMixes = QJsonArray(), const QString &aTarget = QString(),
-           const OpticalWeights &aWeights = OpticalWeights());
+           const OpticalWeights &aWeights = OpticalWeights(), const BedPlacement &aBed = BedPlacement());
 } // namespace StudioImport
 } // namespace ColorMapper
 

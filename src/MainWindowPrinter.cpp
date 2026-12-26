@@ -406,7 +406,8 @@ void MainWindow::syncSetup()
 
 bool MainWindow::eventFilter(QObject *aObject, QEvent *aEvent)
 {
-   if (aObject == mProfile && aEvent->type() == QEvent::Wheel && !mProfile->hasFocus())
+   if ((aObject == mProfile || aObject == mWipeTower) && aEvent->type() == QEvent::Wheel &&
+       !static_cast<QComboBox *>(aObject)->hasFocus())
    {
       aEvent->ignore();
       return true;

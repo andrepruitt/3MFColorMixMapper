@@ -157,6 +157,11 @@ void checkBedExport(const QString &aDir)
       tRack[tI] = Qt::red;
    }
    tProject.save(tOut, {{1, 1}}, tRack);
+   const Project tAutomatic = Project::load(tOut);
+   check(tAutomatic.mBedSettings.value("wipe_tower") == "0" &&
+             tAutomatic.mScene.mFaces.first().mA == QVector3D(89, 97.5, 3), "INDX reclaims tower space");
+   tProject.mOutputTower = WipeTowerMode::Enabled;
+   tProject.save(tOut, {{1, 1}}, tRack);
    const Project tSaved = Project::load(tOut);
    const QVector<Face> &tFaces = tSaved.mScene.mFaces;
    check(tFaces.size() == 2 && tFaces.first().mA == QVector3D(53, 97.5, 3) &&
@@ -528,6 +533,7 @@ void checkTransfer(const QString &aDir, const PrinterProfiles &aSource, const Pa
    tLocal.mPrinters.append(PrinterProfile{"FAST", "custom", 2, aDefaults, QString()});
    const ProfileTransfer::Import tOneImport = ProfileTransfer::read(tOne, tLocal);
    check(tOneImport.mAdded == QStringList{"Fast (2)"} && tOneImport.mRenamed == 1 &&
+             tOneImport.mProfiles.mPrinters.at(1).mTowerMode == WipeTowerMode::Disabled &&
              tOneImport.mProfiles.mPrinters.at(1).mTargetId == aSource.outputTarget() &&
              tOneImport.mProfiles.mPrinters.at(1).mFilaments == aSource.mPrinters.at(aSource.mActive).mFilaments,
          "single profile conflict");
@@ -632,6 +638,8 @@ void checkPrinterProfiles(const QString &aPath)
       tProfiles.mPrinters[0].mTargetId = "Original Prusa MK4S MMU3 0.4 nozzle";
       tProfiles.mPrinters.append(PrinterProfile{"Fine", "indx8", 8, tDefaults, "Prusa CORE One INDX 8T HF0.4 nozzle"});
       tProfiles.mPrinters.append(PrinterProfile{"Fast", "indx8", 8, tDefaults, "Prusa CORE One INDX 8T HF0.6 nozzle"});
+      tProfiles.mPrinters[4].mTowerMode = WipeTowerMode::Enabled;
+      tProfiles.mPrinters[5].mTowerMode = WipeTowerMode::Disabled;
       tProfiles.mPrinters[5].mFilaments["1"] =
           QJsonObject{{"brand", "Example"}, {"name", "Cyan"}, {"td", 2.5}, {"eligible", false}};
       tProfiles.mPrinters[0].mFilaments["36"] = QJsonObject{{"material", "PLA"}, {"finish", "Silk"}};

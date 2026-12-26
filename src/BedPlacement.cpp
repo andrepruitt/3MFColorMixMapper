@@ -73,36 +73,67 @@ QRectF reserveTower(const QRectF &aBed, const QRectF &aModel, double aWidth, dou
    aTower = QPointF(aBed.left() + tInset, aBed.bottom() - tDepth + tInset);
    return aBed.adjusted(0, 0, 0, -tDepth);
 }
+//------------------------------------------------------------------------------
+/**
+ * @brief Resolve the tower once so layout and both export paths agree.
+ *
+ * INDX and XL use different print defaults despite both being tool changers.
+ * Leave unknown machines and Keep original printer under the file's control.
+ */
+//------------------------------------------------------------------------------
+WipeTowerMode towerPolicy(const Project &aProject, const QJsonObject &aPrinter)
+{
+   if (aProject.mOutputTower != WipeTowerMode::Automatic || aPrinter.isEmpty())
+   {
+      return aProject.mOutputTower;
+   }
+   const QString tModel = aPrinter.value("printer_model").toString();
+   if (PrinterTarget::count(aProject.mOutputTarget) == 1 || tModel.contains("INDX"))
+   {
+      return WipeTowerMode::Disabled;
+   }
+   if (tModel.startsWith("XL") || aPrinter.value("single_extruder_multi_material").toString() == "1")
+   {
+      return WipeTowerMode::Enabled;
+   }
+   return WipeTowerMode::Automatic;
+}
 } // namespace
 
 BedPlacement BedPlacement::plan(const Project &aProject)
 {
    BedPlacement tPlan;
-   if (aProject.mOutputTarget.isEmpty() || aProject.mScene.mFaces.isEmpty())
-   {
-      return tPlan;
-   }
    const QJsonObject tPrinter = PrinterTarget::settings(aProject.mOutputTarget);
-   const QRectF tBed = rectangle(tPrinter.value("bed_shape").toString());
-   Validation::require(tBed.isValid(), "Missing target bed dimensions.");
+   tPlan.mMode = towerPolicy(aProject, tPrinter);
    const QMap<QString, QString> &tOptions = aProject.mBedSettings;
    const QRectF tOld = rectangle(tOptions.value("bed_shape"));
+   const bool tOriginal = aProject.mOutputTarget.isEmpty();
+   if (aProject.mScene.mFaces.isEmpty() ||
+       (tOriginal && (tPlan.mMode != WipeTowerMode::Enabled || !tOld.isValid())))
+   {
+      // The option can still be serialized when there is no usable bed geometry.
+      return tPlan;
+   }
+   const QRectF tBed = tOriginal ? tOld : rectangle(tPrinter.value("bed_shape").toString());
+   Validation::require(tBed.isValid(), "Missing target bed dimensions.");
    // Scene vertices retain the native model unit. Printer options are always mm.
    static const QMap<QString, double> tUnits{{"micron", .001}, {"millimeter", 1.}, {"centimeter", 10.},
                                              {"inch", 25.4}, {"foot", 304.8}, {"meter", 1000.}};
    const double tScale = tUnits.value(tOptions.value("unit").toLower(), 1.);
    const QRectF tRaw = footprint(aProject.mScene);
    const QRectF tModel(tRaw.topLeft() * tScale, tRaw.size() * tScale);
-   const bool tChanged = (!aProject.mPrinterModel.isEmpty() &&
+   const bool tChanged = (!tOriginal && !aProject.mPrinterModel.isEmpty() &&
                           aProject.mPrinterModel != tPrinter.value("printer_model").toString()) ||
                          (tOld.isValid() && tOld != tBed) || aProject.needsConversion();
-   const bool tTower = tOptions.value("wipe_tower") == "1" && PrinterTarget::count(aProject.mOutputTarget) > 1;
+   const bool tWasEnabled = tOptions.value("wipe_tower") == "1";
+   const bool tTower = tPlan.mMode == WipeTowerMode::Enabled ||
+                       (tPlan.mMode == WipeTowerMode::Automatic && tWasEnabled);
    const double tWidth = qMax(1., tOptions.value("wipe_tower_width", "60").toDouble());
    const double tBrim = qMax(0., tOptions.value("wipe_tower_brim_width", "3").toDouble());
    const QPointF tOrigin(tOptions.value("xml_x", tOptions.value("wipe_tower_x")).toDouble(),
                          tOptions.value("xml_y", tOptions.value("wipe_tower_y")).toDouble());
    const QRectF tBox(tOrigin, QSizeF(tWidth, 60));
-   if (!tChanged && tBed.contains(tModel.topLeft()) && tBed.contains(tModel.bottomRight()) &&
+   if (!tChanged && tTower == tWasEnabled && tBed.contains(tModel.topLeft()) && tBed.contains(tModel.bottomRight()) &&
        (!tTower || (tBed.contains(tBox) && !tBox.intersects(tModel))))
    {
       return tPlan;
@@ -139,21 +170,31 @@ void BedPlacement::translate(QXmlStreamAttributes &aAttributes) const
 
 QByteArray BedPlacement::settings(const QByteArray &aData) const
 {
-   if (!mMoveTower)
+   if (!mMoveTower && mMode == WipeTowerMode::Automatic)
    {
       return aData;
    }
    QStringList tLines = QString::fromUtf8(aData).split('\n');
+   const QRegularExpression tFlag("^\\s*;?\\s*wipe_tower\\s*=");
    const QRegularExpression tKeys("^\\s*;?\\s*wipe_tower_(x|y|rotation_angle)\\s*=");
    for (int tI = tLines.size() - 1; tI >= 0; --tI)
    {
-      if (tKeys.match(tLines.at(tI)).hasMatch())
+      const QString &tLine = tLines.at(tI);
+      if ((mMode != WipeTowerMode::Automatic && tFlag.match(tLine).hasMatch()) ||
+          (mMoveTower && tKeys.match(tLine).hasMatch()))
       {
          tLines.removeAt(tI);
       }
    }
-   tLines << "; wipe_tower_x = " + QString::number(mTower.x())
-          << "; wipe_tower_y = " + QString::number(mTower.y()) << "; wipe_tower_rotation_angle = 0" << "";
+   if (mMode != WipeTowerMode::Automatic)
+   {
+      tLines << (mMode == WipeTowerMode::Enabled ? "; wipe_tower = 1" : "; wipe_tower = 0") << "";
+   }
+   if (mMoveTower)
+   {
+      tLines << "; wipe_tower_x = " + QString::number(mTower.x())
+             << "; wipe_tower_y = " + QString::number(mTower.y()) << "; wipe_tower_rotation_angle = 0" << "";
+   }
    return tLines.join('\n').toUtf8();
 }
 

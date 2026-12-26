@@ -425,7 +425,16 @@ class WindowTests
       QTimer::singleShot(40, acceptDialog);
       aWindow.manageProfile(aWindow.mDuplicateProfile);
       require(aWindow.mProfile->count() == 2, "Duplicate from main window");
+      require(aWindow.mWipeTower->count() == 3, "Tower choices");
+      aWindow.mWipeTower->setCurrentIndex(2);
+      require(aWindow.mComparison->profiles().mPrinters.at(1).mTowerMode == WipeTowerMode::Disabled,
+              "Tower stored on duplicate");
+      aWindow.mComparison->history().undo();
+      require(aWindow.mWipeTower->currentIndex() == 0, "Undo tower option");
+      aWindow.mComparison->history().redo();
+      require(aWindow.mWipeTower->currentIndex() == 2, "Redo tower option");
       aWindow.mProfile->activated(0);
+      require(aWindow.mWipeTower->currentIndex() == 0, "Original tower option");
       require(aWindow.mComparison->profiles().mActive == 0, "Profile switch");
       require(aWindow.originalMixTip(-1).isEmpty(), "Invalid virtual tool tooltip");
       const Mapping tBefore = aWindow.mComparison->mapping();

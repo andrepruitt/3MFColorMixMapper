@@ -202,6 +202,7 @@ private:
    int mToolCount = 8;
    QScrollArea *mRackScroll = nullptr;
 
+   QComboBox *mWipeTower = nullptr;
    QComboBox *mProfile = nullptr;
    Palette mDefaultColors;
    QAction *mCreateProfile = nullptr;
@@ -252,6 +253,7 @@ private:
     */
    //------------------------------------------------------------------------------
    void switchProfile(int aIndex);
+   void setWipeTower(int aIndex);
 
    //------------------------------------------------------------------------------
    /**
