@@ -63,7 +63,7 @@ QRgb interpolate(QRgb aFirst, QRgb aSecond, int aShare)
 void LayerPreview::configure(Mode aMode, double aHeight, int aAxis)
 {
    mMode = aMode;
-   mHeight = qBound(.01, aHeight, 2.);
+   mHeight = qBound(.01, aHeight, DefaultHeight);
    mAxis = qBound(0, aAxis, 2);
 }
 

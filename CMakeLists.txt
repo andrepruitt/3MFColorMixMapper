@@ -142,7 +142,7 @@ endif()
 add_library(MapperWidgets STATIC
   src/ObjSizeDialog.cpp src/SpoolButton.cpp src/SourceButton.cpp src/Destination.cpp src/ColorRow.cpp
   src/ComparisonHistory.cpp src/Comparison.cpp src/LayerPreview.cpp inc/Comparison.hpp src/PlatePicker.cpp
-  src/FilamentDialog.cpp src/Workflow.cpp src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
+  src/FilamentDialog.cpp src/ModeChoices.cpp src/Workflow.cpp src/MainWindow.cpp inc/MainWindow.hpp src/ProjectWorker.cpp inc/ProjectWorker.hpp
   src/Preferences.cpp src/ToolSlot.cpp src/ColorSetup.cpp src/MixDialog.cpp src/PrinterButton.cpp
   src/PrinterIcons.cpp src/Studio.cpp src/TargetPicker.cpp
   src/MainWindowProfiles.cpp src/MainWindowPrinter.cpp src/MainWindowControls.cpp

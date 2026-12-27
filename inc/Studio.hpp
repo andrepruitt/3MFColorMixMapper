@@ -42,6 +42,17 @@ namespace ColorMapper
 {
 namespace Studio
 {
+//------------------------------------------------------------------------------
+/**
+ * @brief Install the illustrated preview or Auto-match menu.
+ * @details Retain the original item order and user data used by undo and redo.
+ * @param aBox Populated mode selector.
+ * @param aPreview True for the mapped preview.
+ * @return None.
+ */
+//------------------------------------------------------------------------------
+void illustrateChoices(QComboBox *aBox, bool aPreview);
+
 enum Glyph
 {
    Logo,

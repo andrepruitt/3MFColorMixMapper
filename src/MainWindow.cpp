@@ -16,6 +16,7 @@
 //------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
+#include <QListView>
 
 namespace ColorMapper
 {
@@ -46,13 +47,18 @@ QWidget *MainWindow::layerControls()
       #layerControls QComboBox:disabled, #layerControls QDoubleSpinBox:disabled {color:#888f99;}
    )");
    // Keep these controls local to the mapped preview.
-   QHBoxLayout *tRow = new QHBoxLayout(tBar);
-   tRow->setContentsMargins(10, 5, 10, 5);
-   tRow->addWidget(new QLabel("<b>Mapped</b>"));
+   QVBoxLayout *tRows = new QVBoxLayout(tBar);
+   tRows->setContentsMargins(10, 5, 10, 5);
+   tRows->setSpacing(4);
+   QHBoxLayout *tRow = new QHBoxLayout;
+   tRows->addLayout(tRow);
+   tRow->setSpacing(4);
+   tRow->addWidget(new QLabel("<b>Preview</b>"));
    mRenderMode = new QComboBox;
    mRenderMode->setObjectName("mappedRendering");
    mRenderMode->setAccessibleName("Mapped preview rendering");
    mRenderMode->addItems({"Blended", "Physical layers", "Realistic"});
+   Studio::illustrateChoices(mRenderMode, true);
    mRenderMode->setToolTip("Blended shows the predicted color. Physical layers shows the estimated spool sequence. "
                            "Realistic blends unresolved layers. Zoom in to see individual layers.");
    tRow->addWidget(mRenderMode, 1);
@@ -60,13 +66,13 @@ QWidget *MainWindow::layerControls()
    mLayerHeight = new QDoubleSpinBox;
    mLayerHeight->setObjectName("previewLayerHeight");
    mLayerHeight->setAccessibleName("Preview layer height in millimeters");
-   mLayerHeight->setRange(.01, 2);
+   mLayerHeight->setRange(.01, LayerPreview::DefaultHeight);
    mLayerHeight->setDecimals(3);
    mLayerHeight->setSingleStep(.01);
    mLayerHeight->setSuffix(" mm");
-   mLayerHeight->setValue(.15);
+   mLayerHeight->setValue(LayerPreview::DefaultHeight);
    mLayerHeight->setKeyboardTracking(false);
-   mLayerHeight->setToolTip("Preview only. Starts at the project layer height or 0.15 mm. Set print height in the slicer.");
+   mLayerHeight->setToolTip("Preview only. 10 mm exaggerates the layers. Type the slicer height to see them at print scale.");
    mLayerHeight->setButtonSymbols(QAbstractSpinBox::NoButtons);
    mLayerHeight->setAlignment(Qt::AlignCenter);
    QPushButton *tLess = new QPushButton("−");
@@ -77,25 +83,50 @@ QWidget *MainWindow::layerControls()
       tButton->setAutoRepeat(true);
       tButton->setAccessibleName(tButton == tLess ? "Decrease preview layer height" : "Increase preview layer height");
       tButton->setToolTip(tButton->accessibleName());
-      connect(mRenderMode, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-              tButton, &QPushButton::setEnabled);
-      tButton->setEnabled(false);
    }
    // Route thickness adjustments through the same spin box as typed values.
    connect(tLess, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepDown);
    connect(tMore, &QPushButton::clicked, mLayerHeight, &QDoubleSpinBox::stepUp);
-   tRow->addWidget(tLess);
-   tRow->addWidget(mLayerHeight);
-   tRow->addWidget(tMore);
-   tRow->addWidget(new QLabel("Up"));
+   // Lock the step buttons together with the field for a known print height.
+   QWidget *tHeightControls = new QWidget;
+   QHBoxLayout *tSteps = new QHBoxLayout(tHeightControls);
+   tSteps->setContentsMargins(0, 0, 0, 0);
+   tSteps->addWidget(tLess);
+   tSteps->addWidget(mLayerHeight);
+   tSteps->addWidget(tMore);
+   tRow->addWidget(tHeightControls);
+   QHBoxLayout *tDirection = new QHBoxLayout;
+   tRows->addLayout(tDirection);
+   tDirection->addWidget(new QLabel("<b>Up</b>"));
    mBuildAxis = new QComboBox;
    mBuildAxis->setObjectName("previewBuildAxis");
    mBuildAxis->setAccessibleName("Preview build direction");
-   mBuildAxis->addItems({"X", "Y", "Z"});
-   mBuildAxis->setCurrentIndex(2);
-   mBuildAxis->setToolTip("Preview build direction. Use Z for sliced orientation or Y for a Y-up OBJ. "
-                          "Orient the actual print in your slicer.");
-   tRow->addWidget(mBuildAxis);
+   mBuildAxis->addItem("Auto – Best appearance", Comparison::BestAppearance);
+   mBuildAxis->addItem("Auto – Print simulation", 2);
+   for (int tAxis = 0; tAxis < 3; ++tAxis)
+   {
+      mBuildAxis->addItem(QString("XYZ").mid(tAxis, 1), tAxis);
+   }
+   mBuildAxis->setCurrentIndex(1); // Start at print scale, even before the first project opens.
+   // Use a widget list so the platform's light menu palette cannot obscure the axes.
+   mBuildAxis->setView(new QListView(mBuildAxis));
+   mBuildAxis->setMinimumHeight(34);
+   mBuildAxis->setStyleSheet(R"(
+      QComboBox {combobox-popup:0; background:#282e37; color:#ffffff; font-weight:bold;}
+      QComboBox:disabled {color:#c8d1de;}
+      QComboBox QAbstractItemView {background:#21262f; color:#ffffff;
+         selection-background-color:#984103; selection-color:#ffffff;}
+      QComboBox QAbstractItemView::item {min-height:30px; color:#ffffff;}
+   )");
+   mBuildAxis->setToolTip("Best appearance compares the three axes. Print simulation uses Z at print scale. "
+                          "Manual X, Y and Z change the preview only. No option rotates the saved model.");
+   tDirection->addWidget(mBuildAxis);
+   mAxisNote = new QLabel;
+   mAxisNote->setWordWrap(true);
+   tDirection->addWidget(mAxisNote, 1);
+   connect(mComparison, &Comparison::appearanceAxisChanged, this, &MainWindow::showAppearanceAxis,
+           Qt::QueuedConnection);
+   mRenderMode->setCurrentIndex(LayerPreview::Realistic);
    connect(mRenderMode, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
            this, &MainWindow::updateLayers);
    connect(mBuildAxis, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
@@ -120,9 +151,52 @@ QWidget *MainWindow::layerControls()
 void MainWindow::updateLayers()
 {
    const LayerPreview::Mode tMode = static_cast<LayerPreview::Mode>(mRenderMode->currentIndex());
-   mBuildAxis->setEnabled(tMode != LayerPreview::Blended);
-   mLayerHeight->setEnabled(tMode != LayerPreview::Blended);
-   mComparison->setLayerPreview(tMode, mLayerHeight->value(), mBuildAxis->currentIndex());
+   // Switching modes must never feed the exaggerated height into print simulation.
+   const bool tPrint = mBuildAxis->currentIndex() == 1;
+   if (mSimulating != tPrint)
+   {
+      const QSignalBlocker tBlock(mLayerHeight);
+      mSimulating = tPrint;
+      mLayerHeight->setMaximum(tPrint ? 2.0 : LayerPreview::DefaultHeight);
+      mLayerHeight->setValue(tPrint ? mSimulationHeight : mDisplayHeight);
+   }
+   const bool tKnown = mProject.mOptics.mHeight > 0;
+   const bool tLayers = tMode != LayerPreview::Blended;
+   mBuildAxis->setEnabled(tLayers);
+   mLayerHeight->parentWidget()->setEnabled(tLayers && !(tPrint && tKnown));
+   mLayerHeight->setToolTip(tPrint ? "Project height when available. Otherwise enter your slicer height."
+                                  : "Preview only. 10 mm exaggerates the layers.");
+   if (tPrint)
+   {
+      mSimulationHeight = mLayerHeight->value();
+      mAxisNote->setText(tKnown ? "Z · Project layer height" : "Z · Estimate. Enter your slicer height.");
+   }
+   else
+   {
+      mDisplayHeight = mLayerHeight->value();
+      mAxisNote->setText(mBuildAxis->currentIndex() == 0 ? "Automatic · Preview only" : "Manual · Preview only");
+   }
+   if (!tLayers)
+   {
+      mAxisNote->setText("Blended colors have no layer direction.");
+   }
+   mComparison->setLayerPreview(tMode, mLayerHeight->value(), mBuildAxis->currentData().toInt());
+}
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Show the winning axis after the preview finishes painting.
+ * @details Ignore a queued result if the user has already switched modes.
+ * @param aAxis Winning coordinate index.
+ * @return None.
+ */
+//------------------------------------------------------------------------------
+void MainWindow::showAppearanceAxis(int aAxis)
+{
+   if (mBuildAxis->currentIndex() == 0 && mRenderMode->currentIndex() != LayerPreview::Blended)
+   {
+      mAxisNote->setText(QString("Selected %1 · Preview only").arg(QString("XYZ").mid(aAxis, 1)));
+   }
 }
 
 //------------------------------------------------------------------------------
@@ -264,10 +338,15 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    QHBoxLayout *tControlsLayout = new QHBoxLayout(tControls);
    // Group the navigation controls separately from the scrollable tool rows.
    tControlsLayout->setContentsMargins(0, 7, 0, 0);
-   QPushButton *tWhole = new QPushButton("Whole tool");
-   mPartOnly = new QPushButton("Part only");
+   QPushButton *tWhole = new QPushButton("All matching parts");
+   mPartOnly = new QPushButton("Clicked area only");
    Studio::pairButtons(tControls, tWhole, mPartOnly);
-   mPartOnly->setToolTip("Limit a click in Original to the connected area using that source color.");
+   tWhole->setToolTip("Change every part using the selected source tool. Individual overrides stay in place.");
+   mPartOnly->setToolTip("Change just the connected patch highlighted in Original. Other parts keep their colors.");
+   tWhole->setAccessibleName("All matching parts using the same source tool");
+   mPartOnly->setAccessibleName("Only the clicked connected area");
+   tWhole->setObjectName("allMatchingParts");
+   mPartOnly->setObjectName("clickedAreaOnly");
    tControlsLayout->addWidget(tWhole);
    tControlsLayout->addWidget(mPartOnly);
    mPrinterGroup = new QLabel;
@@ -313,6 +392,7 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mMatchMode->addItem("Virtual only when needed", int(ColorMix::Mode::Needed));
    mMatchMode->addItem("All virtual colors", int(ColorMix::Mode::All));
    mMatchMode->addItem("Reduce banding", int(ColorMix::Mode::Smooth));
+   Studio::illustrateChoices(mMatchMode, false);
    mMatchMode->setCurrentIndex(1);
    mMatchMode->setEnabled(false);
    mMatchMode->setToolTip("Physical uses the closest loaded spool and removes virtual tools.\n"
@@ -389,6 +469,8 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    connect(tUndo, &QPushButton::clicked, this, &MainWindow::undoEdit);
    connect(tRedo, &QPushButton::clicked, this, &MainWindow::redoEdit);
    connect(mComparison, &Comparison::toolSelected, this, &MainWindow::selectionPicked);
+   // A selection made in the previous scope must never apply to a wider area.
+   connect(mPartOnly, &QPushButton::toggled, this, &MainWindow::cancelAssignment);
    connect(mPartOnly, &QPushButton::toggled, mComparison, &Comparison::setPartMode);
    connect(mPartOnly, &QPushButton::toggled, this, &MainWindow::updatePrompt);
    connect(mResetParts, &QAction::triggered, this, &MainWindow::resetParts);

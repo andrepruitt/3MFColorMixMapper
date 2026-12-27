@@ -14,7 +14,7 @@ Use **Edit mapping** to go back, or **Save mapped 3MF** to choose the output fil
 
 1. Open a project and select a printer with at least two physical spools. Set their actual colors in **Colors & tools**.
 2. Click **+ ColorMix** beside **Loaded filament**. Choose two or three spools. For a layer blend enter relative weights, such as 2 and 1 for a two-thirds blend. A height gradient places the selected colors at evenly spaced heights in the order shown.
-3. Click **Apply**. Use the V buttons or mapping dropdowns for whole tools or select **Part only**, click the original model, then click a V button. Auto-match considers virtual colors alongside real spools. Each Apply is one undo step.
+3. Click **Apply**. Use the V buttons or mapping dropdowns for whole tools or select **Clicked area only**, click the original model, then click a V button. Auto-match considers virtual colors alongside real spools. Each Apply is one undo step.
 4. Save a mapped 3MF. Open it as a project in a ColorMix-capable PrusaSlicer and check the profile, nozzle diameters and sliced layer preview. The mapper reuses existing nozzle diameters, repeating the first for extra slots, or uses 0.4 mm when missing. Studio conversions without a target use 0.4 mm placeholders.
 
 Recipes belong to the open plate and saved project. V1 is T9 on eight physical slots or T37 on 36. The combined limit is 255 destinations. Changing physical spool colors updates the destination previews. Recipes refer directly to physical slots, independently of source dropdowns. Use **Edit ColorMix** to change the inputs. To remove a recipe select the last one and click **Remove last**. Removing it clears its whole-tool assignments and returns individual parts to their defaults.
@@ -35,7 +35,7 @@ The mapper compares two- and three-spool blends using CIEDE2000 color difference
 
 ## Inspect ColorMix layers
 
-Use the **Mapped** menu below the previews. Assign a virtual tool with **+ ColorMix** or use **Auto-match** with virtual colors enabled. A tool assigned to one physical spool retains that filament throughout the height.
+Use the **Preview** menu below the previews. Assign a virtual tool with **+ ColorMix** or use **Auto-match** with virtual colors enabled. A tool assigned to one physical spool retains that filament throughout the height.
 
 | Mode | What to look for |
 | --- | --- |
@@ -43,7 +43,17 @@ Use the **Mapped** menu below the previews. Assign a virtual tool with **+ Color
 | Physical layers | Each layer shows one component spool per virtual tool. Zoom in to avoid display aliasing. |
 | Realistic | Distant layers approach the predicted blend. Zoom in to see individual bands, with contrast estimated from surface angle, layer height and the available filament optics. |
 
-**Layer** starts at the project layer height, or 0.15 mm when unavailable. Type 0.010–2.000 mm or use the minus and plus buttons for 0.01 mm steps. **Up** defaults to Z. Choose Y for an upright preview of a Y-up OBJ such as a bottle. This changes the simulated deposition direction without rotating the mesh. The lowest point of the whole model defines layer zero. A horizontal top uses the last layer beneath it.
+**Realistic** opens with **Up → Auto – Print simulation**. Opening a project or switching plates restores print simulation. You can also use these directions in **Physical layers**. **Blended** has no individual layers, so its direction controls are inactive.
+
+| Up setting | What the mapped pane shows |
+| --- | --- |
+| Auto – Best appearance | Compares X, Y and Z in a small fixed front view. Favors colors close to the intended blend with fewer extra stripes across the surface. Ties favor Z. |
+| Auto – Print simulation | Stacks layers along printer Z at the project's regular layer height. When the file provides no height, replace the 0.15 mm estimate with your slicer value. |
+| X, Y or Z | Forces a direction for comparison. Z follows the current print orientation. |
+
+Best appearance and the manual axes share a separate **Layer** setting that starts at **10 mm** to exaggerate bands for inspection. Print simulation keeps a separate height. Changing modes restores the corresponding value. Rotating or zooming the camera keeps the chosen axis. Changing a mapping, recipe, layer height or layered preview mode can change the automatic choice.
+
+Best appearance estimates visual quality from one view. It can still show stripes. Print simulation does not reproduce a slicer's toolpaths, variable layers or special first layer. Neither option rotates the saved geometry or changes print settings. Check the sliced result in PrusaSlicer. After saving, the app returns to **Review & save** and the status line gives layer-height guidance.
 
 Point at a feature in either pane and scroll to zoom, up to 160×. Shift-drag to pan and drag to orbit. The original and mapped views share a camera. Selecting a visible stripe selects the assigned virtual tool. Changing a preview setting leaves the project, assignments, Auto-match weights, undo history and exported file unchanged. Set the actual print orientation and layer height in PrusaSlicer.
 
@@ -164,7 +174,7 @@ For the [Bambu Lab H3C](https://blog.bambulab.com/tool-changer-game-changer-bamb
 | Co Print KCM, Voron INDX, ERCF v2, BoxTurtle | KCM 4 or 8 · INDX 6 · ERCF 4, 8 or 12 · BoxTurtle 4 |
 | Custom printer | 1–36 |
 
-**Paint with any active slot, T1–T36.** Choose **Part only**, click a region in **Original**, then choose its spool. Scroll down the spool panel for higher numbers. Whole-tool dropdowns and Auto-match also use the full rack. The connected-region and linked-copy rules still apply.
+**Paint with any active slot, T1–T36.** Choose **Clicked area only**, click a region in **Original**, then choose its spool. Scroll down the spool panel for higher numbers. Whole-tool dropdowns and Auto-match also use the full rack. The connected-region and linked-copy rules still apply.
 
 For triangle assignments above T16, use a slicer supporting **Prusa MM painting version 2**, such as PrusaSlicer 2.9.8. Older readers can reject these files or show incorrect colors. A large profile alone does not force the new encoding. Reassign every painted region to T1–T16 and save again for version 1 paint. This concerns the triangle data only. Configure an appropriate printer and check the sliced preview before printing.
 
@@ -213,7 +223,7 @@ The gallery loads thumbnails in the background. It uses an embedded plate image 
 
 ## Studio controls
 
-The floating toolbar selects orbit or pan, zooms in, toggles enlarged previews and resets the camera. Both views always move together. The **Color mapping** panel pairs each 3MF color with its printer tool. Scroll down for additional sources. Use the dropdown for a direct assignment, or click the source name and then a spool in **Whole tool** mode. Click the round swatch in the Source column to open the color picker. Click the number or name to select the source for mapping. Names are approximate. Hover over a pencil to see the exact color code. Matching and export use the exact colors. The count tracks whole-tool mappings. Part overrides remain independent.
+The floating toolbar selects orbit or pan, zooms in, toggles enlarged previews and resets the camera. Both views always move together. The **Color mapping** panel pairs each 3MF color with its printer tool. Scroll down for additional sources. Use the dropdown for a direct assignment, or click the source name and then a spool in **All matching parts** mode. Click the round swatch in the Source column to open the color picker. Click the number or name to select the source for mapping. Names are approximate. Hover over a pencil to see the exact color code. Matching and export use the exact colors. The count tracks whole-tool mappings. Part overrides remain independent.
 
 In **Map colors**, click a spool to assign a pending selection or highlight a printer tool. Click the pencil on the spool to edit its loaded filament color. Click **Colors & tools** on the toolbar to edit profiles. The spool image is embedded in the executable by Qt's resource compiler. Keep the images and Studio.qrc in the resources directory when building.
 
@@ -251,11 +261,11 @@ The software renderer uses Qt alone. Studio projects are first normalized to one
 
 ## Change just one part
 
-Choose **Whole tool** to use the usual source mapping. Choose **Part only** before clicking a surface in **Original** to isolate one region. Inspect the turquoise outline from several angles, then click an active spool. The dropdown continues to show the default for the source. Click **Clear selection** to see all colors together.
+Choose **All matching parts** to use the usual source mapping. Choose **Clicked area only** before clicking a surface in **Original** to isolate one region. Inspect the turquoise outline from several angles, then click an active spool. The dropdown continues to show the default for the source. Click **Clear selection** to see all colors together.
 
 A region includes same-source triangles sharing complete edges within one mesh volume. The region stops at a different source color, a volume boundary, or a disconnected shell. In a single continuous surface, adjacent same-color features can be connected. A seam or an edge split differently on each side can separate them. The highlight shows what will change. A linked mesh used by multiple instances needs independent copies before a local edit.
 
-Local edits take priority over the dropdowns and Auto-match. Switching back to **Whole tool** leaves edits in place. To remove a single edit, select its region again in this mode and assign the current dropdown tool. **Reset parts** removes all local edits. Local assignments are saved as PrusaSlicer triangle paint. Reopening the mapped file treats that paint as part of its original colors.
+Local edits take priority over the dropdowns and Auto-match. Switching back to **All matching parts** leaves edits in place. To remove a single edit, select its region again in **Clicked area only** mode and assign the current dropdown tool. **Reset parts** removes all local edits. Local assignments are saved as PrusaSlicer triangle paint. Reopening the mapped file treats that paint as part of its original colors.
 
 Try test/data/Rocket.3mf. Click the nose in **Original** with the option enabled and assign it to tool 6. The fins keep the default for source 3.
 
@@ -271,7 +281,7 @@ Part overrides stay in place when you change source assignments. Undoing the fir
 2. Click an active spool in the printer rack. This updates the source dropdown and the mapped preview. Other sources already using that printer tool keep their assignments.
 3. Repeat for another source, then choose **Save mapped 3MF**.
 
-Press Escape or click the background to cancel. In **Whole tool** mode, selecting a source row also prepares a spool assignment. In **Part only** mode, a row highlights the source and you must pick the individual region in **Original** to assign it. Dropdowns always set the whole-tool default.
+Press Escape or click the background to cancel. In **All matching parts** mode, selecting a source row also prepares a spool assignment. In **Clicked area only** mode, a row highlights the source and you must pick the individual region in **Original** to assign it. Dropdowns always set the whole-tool default.
 
 ## Select tools in the previews
 

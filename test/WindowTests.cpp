@@ -440,13 +440,49 @@ class WindowTests
       const double tHeight = aWindow.mProject.mOptics.mHeight;
       const Mapping tBefore = aWindow.mComparison->mapping();
       const int tIndex = aWindow.mComparison->history().index();
-      require(!aWindow.mLayerHeight->isEnabled() && aWindow.mBuildAxis->currentText() == "Z",
-              "Default preview settings");
-      require(qAbs(aWindow.mLayerHeight->value() - (tHeight > 0 ? tHeight : .15)) < .001, "Layer height source");
+      require(aWindow.mBuildAxis->count() == 5 && aWindow.mBuildAxis->currentIndex() == 1 &&
+                  aWindow.mBuildAxis->currentData().toInt() == 2 &&
+                  qAbs(aWindow.mLayerHeight->value() - (tHeight > 0 ? tHeight : .15)) < .001,
+              "Default preview must simulate printing along Z at print scale");
+      aWindow.mBuildAxis->setCurrentIndex(0);
+      require(aWindow.mBuildAxis->currentData().toInt() == Comparison::BestAppearance &&
+                  aWindow.mLayerHeight->value() == 10.0, "Best appearance lost its display height");
+      for (QComboBox *tBox : {aWindow.mRenderMode, aWindow.mMatchMode})
+      {
+         require(tBox->minimumHeight() >= 40, "Mode control is too small");
+         for (int tI = 0; tI < tBox->count(); ++tI)
+         {
+            require(!tBox->itemIcon(tI).isNull() &&
+                        !tBox->itemData(tI, Qt::AccessibleDescriptionRole).toString().isEmpty(),
+                    "Missing mode illustration or explanation");
+         }
+      }
+      aWindow.beginAssignment(aWindow.mSourceTools.first().mNumber);
+      aWindow.mPartOnly->click();
+      require(!aWindow.mPendingSource && aWindow.mPrinterGroup->text().contains("outlined"),
+              "Part scope retained a whole-tool assignment");
+      aWindow.findChild<QPushButton *>("allMatchingParts")->click();
       aWindow.mRenderMode->setCurrentIndex(1);
       require(aWindow.mLayerHeight->isEnabled() && aWindow.mBuildAxis->isEnabled(), "Missing layer controls");
       aWindow.mLayerHeight->setValue(.20);
       aWindow.mBuildAxis->setCurrentIndex(1);
+      require(aWindow.mBuildAxis->currentData().toInt() == 2 &&
+                  qAbs(aWindow.mLayerHeight->value() - (tHeight > 0 ? tHeight : .15)) < .001 &&
+                  aWindow.mLayerHeight->isEnabled() == (tHeight <= 0), "Wrong print-scale settings");
+      if (tHeight <= 0)
+      {
+         aWindow.mLayerHeight->setValue(.12);
+      }
+      for (int tAxis = 0; tAxis < 3; ++tAxis)
+      {
+         aWindow.mBuildAxis->setCurrentIndex(tAxis + 2);
+         require(aWindow.mBuildAxis->currentData().toInt() == tAxis && aWindow.mLayerHeight->value() == .20,
+                 "Manual axis or display thickness lost");
+      }
+      aWindow.mBuildAxis->setCurrentIndex(1);
+      require(qAbs(aWindow.mLayerHeight->value() - (tHeight > 0 ? tHeight : .12)) < .001,
+              "Simulation height lost");
+      aWindow.mBuildAxis->setCurrentIndex(0);
       aWindow.mRenderMode->setCurrentIndex(2);
       pump(25);
       aWindow.mRenderMode->setCurrentIndex(0);
@@ -769,7 +805,11 @@ class WindowTests
       waitForIdle(aWindow);
       const QString tOutput = tFolder.filePath("ColorBars_mapped.3mf");
       require(QFileInfo::exists(tOutput) && aWindow.mProgress->value() == 100, "Save missing or unfinished");
+      require(aWindow.mStage == MainWindow::Stage::Review && aWindow.mProcessBtn->isVisible() &&
+                  aWindow.mProcessBtn->isEnabled() && !aWindow.mSaving &&
+                  aWindow.mStatusLabel->text().contains("PrusaSlicer"), "Missing post-save review or layer advice");
       const Project tSaved = Project::load(tOutput);
+      require(tSaved.mOptics.mHeight == aWindow.mProject.mOptics.mHeight, "Preview thickness leaked into export");
       require(tSaved.mScene.mFaces.size() == aWindow.mProject.mScene.mFaces.size(), "Saved geometry changed");
       const QString tPath = QApplication::arguments().at(1);
       QMimeData tData;

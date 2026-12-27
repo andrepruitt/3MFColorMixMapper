@@ -352,9 +352,26 @@ void MainWindow::finishSave(const QString &aError)
    {
       rememberDirectory("dialogs/saveDirectory", mOutput);
       mProgress->setValue(100);
-      mStatusLabel->setText("Saved " + mOutput +
-                            " — verify the printer profile, materials and sliced preview in PrusaSlicer.");
+      // Show the completed review again, including its Save button and editable mapping.
+      setBusy(false);
+      setStage(Stage::Review);
+      QString tAdvice = "Use the layer height from your printer preset.";
+      if (!mProject.needsConversion() && mProject.mOptics.mHeight > 0)
+      {
+         tAdvice = QString("Project layer height: %1 mm. Check it against the selected nozzle.")
+                       .arg(mProject.mOptics.mHeight, 0, 'g', 6);
+      }
+      else if (mProject.mOutputTarget == "Prusa CORE One INDX 8T HF0.4 nozzle")
+      {
+         tAdvice = "For this INDX 0.4 mm nozzle, try 0.15 mm.";
+      }
+      mStatusLabel->setText(QString("Saved %1. Preview thickness is display only. "
+                                    "PrusaSlicer → Print Settings → Layers and perimeters → Layer height. %2")
+                                .arg(mOutput, tAdvice));
+      mSaving = false;
+      return;
    }
+   mSaving = false;
    setBusy(false);
    if (!aError.isEmpty())
    {
@@ -386,9 +403,15 @@ void MainWindow::displayProject(Project &aLoaded, const PlateDraft &aDraft)
    mStatusLabel->repaint();
    mProject = std::move(aLoaded);
    mComparison->setOptics(mProject.mOptics, mOpticalMode->isChecked());
-   mBuildAxis->setCurrentIndex(2);
-   // Start the layer preview with the thickness supplied by this project.
-   mLayerHeight->setValue(mProject.mOptics.mHeight > 0 ? mProject.mOptics.mHeight : .15);
+   // Start each plate with independent display and print-scale heights.
+   {
+      const QSignalBlocker tAxis(mBuildAxis);
+      mBuildAxis->setCurrentIndex(1);
+      // Let updateLayers apply the new plate's height even between two print simulations.
+      mSimulating = false;
+      mDisplayHeight = LayerPreview::DefaultHeight;
+      mSimulationHeight = mProject.mOptics.mHeight > 0 ? mProject.mOptics.mHeight : .15;
+   }
    updateLayers();
    refreshPrinterTarget();
    populatePlateMenu();

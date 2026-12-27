@@ -76,6 +76,7 @@ void Comparison::setScene(const Scene &aScene, const PartEdits &aEdits)
    mUsingGpu = false;
    mPartIndex = PartIndex();
    mScene = aScene;
+   mReference.clear();
    mFirstPaintPending = true;
    mMap.clear();
    mEdits = aEdits;
@@ -142,6 +143,7 @@ void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
 {
    mUseOptics = aEnabled;
    mOptics = aInput;
+   mScoreDirty = true;
    mColorsDirty = true;
    update();
 }
@@ -161,7 +163,9 @@ void Comparison::setOptics(const FilamentOptics &aInput, bool aEnabled)
 //------------------------------------------------------------------------------
 void Comparison::setLayerPreview(LayerPreview::Mode aMode, double aHeight, int aAxis)
 {
-   mLayers.configure(aMode, aHeight, aAxis);
+   mAutomatic = aAxis == BestAppearance;
+   mScoreDirty = true;
+   mLayers.configure(aMode, aHeight, mAutomatic ? mPreferredAxis : aAxis);
    mColorsDirty = true;
    update();
 }
@@ -207,6 +211,7 @@ void Comparison::setColors(const Palette &aSource, const Palette &aRack, const M
    mSource = aSource;
    mRack = aRack;
    mMap = aMap;
+   mScoreDirty = true;
    mColorsDirty = true;
    update();
 }
@@ -767,6 +772,7 @@ int Comparison::destination(int aFace) const
 //------------------------------------------------------------------------------
 void Comparison::refreshTargets()
 {
+   mScoreDirty = true;
    mLocalTargets.clear();
    if (!mEdits.isEmpty())
    {
@@ -883,6 +889,122 @@ bool Comparison::selectionEdge(int aIndex, int aWidth) const
    return false;
 }
 
+namespace
+{
+constexpr int ReferenceSize = 180;
+}
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Cache one small front view of the current plate.
+ * @details Only the mesh changes visibility here. Use a slight tilt so that
+ *    flat parts are visible too. Never use the interactive camera or its zoom.
+ * @param None.
+ * @return None.
+ */
+//------------------------------------------------------------------------------
+void Comparison::buildReference()
+{
+   const float tHalf = ReferenceSize * .5f;
+   const float tScale = .96f * tHalf / mRadius;
+   const Point tRight(1, 0, 0);
+   const Point tEye = Point(0, -1, .16f).normalized();
+   const Point tUp = Point::crossProduct(tEye, tRight);
+   const Camera tCamera{tRight, tUp, tEye, mCenter, tScale, tHalf, tHalf};
+   mReferenceCamera = {tRight, tUp, tEye, mCenter, mExtent, tScale, tHalf, tHalf, 1};
+   mReference.fill(0, ReferenceSize * ReferenceSize);
+   QVector<float> tDepth(mReference.size(), -std::numeric_limits<float>::infinity());
+   rasterRows(mScene.mFaces, tCamera, tEye, ReferenceSize, ReferenceSize, 0, ReferenceSize,
+              tDepth.data(), mReference.data());
+}
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Estimate the visible error for one candidate stack direction.
+ * @details Compare deposited colors with the intended mapped blend. Penalize
+ *    changes in that error between adjacent pixels so intended label edges
+ *    are preserved while extra stripes and lost detail count against the axis.
+ * @param aAxis Candidate coordinate index.
+ * @param aWeights Optical weights for the current display thickness.
+ * @param aTable Undimmed shade table shared with the mapped view.
+ * @return Summed squared RGB error plus horizontal and vertical differences.
+ */
+//------------------------------------------------------------------------------
+double Comparison::axisError(int aAxis, const OpticalWeights &aWeights, const QVector<QRgb> &aTable) const
+{
+   LayerPreview tPreview;
+   tPreview.configure(mLayers.mode(), mLayers.height(), aAxis);
+   tPreview.prepare(mReferenceCamera, mRack.size(), mMixes, aWeights);
+   QVector<Point> tErrors(mReference.size());
+   double tScore = 0;
+   for (int tI = 0; tI < mReference.size(); ++tI)
+   {
+      const int tId = mReference.at(tI) >> 8;
+      if (!tId)
+      {
+         continue;
+      }
+      const int tTarget = destination(tId - 1);
+      // Solid spools have no blend error. Their surface ridges should not bias the axis.
+      if (tTarget <= mRack.size() || tTarget >= aTable.size() / 256)
+      {
+         continue;
+      }
+      const int tX = tI % ReferenceSize;
+      const int tShade = mReference.at(tI) & 255;
+      const QRgb tGoal = aTable.at(tTarget * 256 + tShade);
+      const QRgb tActual = tPreview.sample(mScene.mFaces.at(tId - 1), tId, tX, tI / ReferenceSize,
+                                          tTarget, tShade, aTable.constData());
+      const Point tError(qRed(tActual) - qRed(tGoal), qGreen(tActual) - qGreen(tGoal),
+                         qBlue(tActual) - qBlue(tGoal));
+      tErrors[tI] = tError;
+      tScore += tError.lengthSquared();
+      if (tX && mReference.at(tI - 1))
+      {
+         tScore += (tError - tErrors.at(tI - 1)).lengthSquared();
+      }
+      if (tI >= ReferenceSize && mReference.at(tI - ReferenceSize))
+      {
+         tScore += (tError - tErrors.at(tI - ReferenceSize)).lengthSquared();
+      }
+   }
+   return tScore;
+}
+
+//------------------------------------------------------------------------------
+/**
+ * @brief Choose the least distorted preview without rotating the mesh.
+ * @details Prefer printer Z on ties and skip scoring for a solid rack.
+ * @param aWeights Current optical correction factors.
+ * @param aTable Mapped colors at each brightness.
+ * @return None.
+ */
+//------------------------------------------------------------------------------
+void Comparison::chooseAxis(const OpticalWeights &aWeights, const QVector<QRgb> &aTable)
+{
+   mPreferredAxis = 2;
+   if (!mMixes.isEmpty() && !mScene.mFaces.isEmpty())
+   {
+      if (mReference.isEmpty())
+      {
+         buildReference();
+      }
+      double tBest = std::numeric_limits<double>::infinity();
+      for (int tAxis : {2, 1, 0})
+      {
+         const double tError = axisError(tAxis, aWeights, aTable);
+         if (tError < tBest)
+         {
+            tBest = tError;
+            mPreferredAxis = tAxis;
+         }
+      }
+   }
+   mScoreDirty = false;
+   mLayers.configure(mLayers.mode(), mLayers.height(), mPreferredAxis);
+   emit appearanceAxisChanged(mPreferredAxis);
+}
+
 //------------------------------------------------------------------------------
 /**
  * @brief Apply palette and selection changes to visible faces.
@@ -914,10 +1036,6 @@ void Comparison::recolor()
    const OpticalWeights tWeights = previewWeights();
    const Palette tTargets = ColorMix::destinations(mRack, mMixes, tWeights);
    const bool tLayers = mLayers.enabled();
-   if (tLayers)
-   {
-      mLayers.prepare(mLayerCamera, mRack.size(), mMixes, tWeights);
-   }
    FaceStyle *tStyles = mStyles.data();
    for (int tId : static_cast<const QVector<int> &>(mVisibleFaces))
    {
@@ -932,6 +1050,14 @@ void Comparison::recolor()
    // Build the shade tables outside the per-pixel loop.
    QVector<QRgb> tLut[2][2];
    buildShades(tLut, tTargets, tPalette);
+   if (tLayers)
+   {
+      if (mAutomatic && mScoreDirty)
+      {
+         chooseAxis(tWeights, tLut[1][0]);
+      }
+      mLayers.prepare(mLayerCamera, mRack.size(), mMixes, tWeights);
+   }
    QRgb *tLeft = reinterpret_cast<QRgb *>(mLeft.bits()), *tRight = reinterpret_cast<QRgb *>(mRight.bits());
    const int tW = mLeft.width();
    for (int tI = 0; tI < mPixels.size(); ++tI)
@@ -1511,6 +1637,7 @@ void Comparison::zoomBy(double aSteps)
 void Comparison::initializeProfiles(const PrinterProfiles &aProfiles)
 {
    mProfiles = aProfiles;
+   mScoreDirty = true;
 }
 
 //------------------------------------------------------------------------------
@@ -1575,6 +1702,7 @@ const QJsonArray &Comparison::mixes() const
 void Comparison::initializeMixes(const QJsonArray &aMixes)
 {
    mMixes = aMixes;
+   mScoreDirty = true;
 }
 
 //------------------------------------------------------------------------------

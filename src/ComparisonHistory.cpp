@@ -520,6 +520,7 @@ class Comparison::ColorCommand : public QUndoCommand
       {
          mView.mProfiles.mPrinters[mView.mProfiles.mActive].mColors[mTool] = aColor;
       }
+      mView.mScoreDirty = true;
       mView.mColorsDirty = true;
       mView.update();
       emit mView.swatchChanged(mTool, mPrinter, aColor);
@@ -674,6 +675,7 @@ class Comparison::MappingCommand : public QUndoCommand
    void apply(const Mapping &aMap)
    {
       mView.mMap = aMap;
+      mView.mScoreDirty = true;
       mView.mColorsDirty = true;
       mView.update();
       emit mView.mappingChanged();

@@ -64,6 +64,7 @@ class Comparison : public QWidget
 {
    Q_OBJECT
 public:
+   static constexpr int BestAppearance = -1;
    //------------------------------------------------------------------------------
    /**
     * @brief Change only the mapped preview, leaving assignments and export untouched.
@@ -72,7 +73,7 @@ public:
     *
     * @param aMode Blended, physical layers or realistic.
     * @param aHeight Preview layer height in millimeters.
-    * @param aAxis Build direction, 0 for X, 1 for Y or 2 for Z.
+    * @param aAxis BestAppearance or a build direction (0 for X, 1 for Y or 2 for Z).
     *
     * @return None.
     */
@@ -640,6 +641,9 @@ public:
    bool printerSelection() const;
 
 signals:
+   /// Report the stable axis selected from the reference view.
+   void appearanceAxisChanged(int aAxis);
+
    //------------------------------------------------------------------------------
    /**
     * @brief Emitted once per scene after drawing both panes, including warning text.
@@ -990,6 +994,14 @@ private:
    Palette mSource, mRack;
    LayerCamera mLayerCamera;
    LayerPreview mLayers;
+   // Keep the reference visibility buffer across camera and palette changes.
+   QVector<quint32> mReference;
+   LayerCamera mReferenceCamera;
+   bool mAutomatic = false, mScoreDirty = true;
+   int mPreferredAxis = 2;
+   void buildReference();
+   double axisError(int aAxis, const OpticalWeights &aWeights, const QVector<QRgb> &aTable) const;
+   void chooseAxis(const OpticalWeights &aWeights, const QVector<QRgb> &aTable);
    FilamentOptics mOptics;
 
    //------------------------------------------------------------------------------

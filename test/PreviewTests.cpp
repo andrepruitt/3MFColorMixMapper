@@ -484,6 +484,8 @@ void click(Comparison &aView, QPoint aPoint)
 void checkLayerSamples()
 {
    LayerPreview tPreview;
+   tPreview.configure(LayerPreview::Physical, 10.0, 2);
+   check(tPreview.height() == 10.0, "Renderer clamped the exaggerated preview");
    LayerCamera tCamera;
    tCamera.mRight = QVector3D(1, 0, 0);
    tCamera.mEye = QVector3D(0, -1, 0);
@@ -584,6 +586,26 @@ void checkLayerPanes()
    tView.setLayerPreview(LayerPreview::Physical, .15, 2);
    const QImage tBands = pane(tView, 1);
    check(tBands != tBlend && pane(tView, 0) == tOriginal, "Physical layers changed wrong pane");
+   // A flat panel can avoid transverse stripes by stacking along its normal.
+   int tChoice = -1;
+   int tRuns = 0;
+   QObject::connect(&tView, &Comparison::appearanceAxisChanged, &tView, [&](int aAxis) {
+      tChoice = aAxis;
+      ++tRuns;
+   });
+   tView.setLayerPreview(LayerPreview::Physical, 1., Comparison::BestAppearance);
+   const QImage tAuto = pane(tView, 1);
+   check(tChoice == 1 && tRuns == 1, "Automatic preview missed the unstriped axis");
+   tView.resetView();
+   check(pane(tView, 1) == tAuto && tRuns == 1, "Camera change rescored the mesh");
+   tView.setLayerPreview(LayerPreview::Physical, 1., 1);
+   check(pane(tView, 1) == tAuto, "Automatic and manual choices disagree");
+   tView.setLayerPreview(LayerPreview::Physical, 1., Comparison::BestAppearance);
+   tView.setColors({{1, Qt::yellow}}, {{1, Qt::red}, {2, Qt::blue}}, {{1, 1}});
+   pane(tView, 1);
+   check(tChoice == 2, "Identical candidates must prefer printer Z");
+   tView.setColors({{1, Qt::yellow}}, {{1, Qt::red}, {2, Qt::blue}}, {{1, 3}});
+   check(pane(tView, 1) == tAuto && tChoice == 1, "Reassignment did not refresh automatic axis");
    tView.setLayerPreview(LayerPreview::Physical, .30, 2);
    check(pane(tView, 1) != tBands, "Layer height did not update");
    tView.setLayerPreview(LayerPreview::Realistic, .15, 2);

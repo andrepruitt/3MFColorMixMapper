@@ -54,6 +54,8 @@ struct LayerCamera
 class LayerPreview
 {
 public:
+   // A deliberately exaggerated display thickness, independent of the nozzle.
+   static constexpr double DefaultHeight = 10.0;
    enum Mode
    {
       Blended,
@@ -241,7 +243,7 @@ private:
    LayerCamera mCamera;
    Mode mMode = Blended;
    int mAxis = 2, mCount = 0;
-   double mHeight = .15, mCachedHeight = 0, mSpan = 0, mLayers = 0;
+   double mHeight = DefaultHeight, mCachedHeight = 0, mSpan = 0, mLayers = 0;
    QJsonArray mRecipes;
    QVector<QVector<Band>> mBands;
    QVector<float> mContrast;

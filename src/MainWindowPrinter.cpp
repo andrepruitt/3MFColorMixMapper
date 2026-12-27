@@ -33,14 +33,15 @@ namespace ColorMapper
 void MainWindow::updatePrompt()
 {
    QString tText =
-       mPartOnly->isChecked() ? "Pick a part in Original" : "Pick a color on the model, then choose a spool.";
+       mPartOnly->isChecked() ? "Click Original, then a spool. Only the outlined area changes."
+                              : "Click Original, then a spool. All parts using that source tool change.";
    if (mPendingSource)
    {
       const QColor tColor = mComparison->sourceColors().value(mPendingSource);
       tText = QString("<font color='%1'>●</font> &nbsp;%2")
                   .arg(tColor.isValid() ? tColor.name() : "#aaa",
-                       mComparison->hasPart() ? QString("Choose a spool for this part")
-                                              : QString("Choose a spool for %1").arg(Studio::colorName(tColor)));
+                       mComparison->hasPart() ? QString("Choose a spool for this area only")
+                                              : QString("Choose a spool for all parts using source %1").arg(mPendingSource));
    }
    else if (mComparison->printerSelection())
    {

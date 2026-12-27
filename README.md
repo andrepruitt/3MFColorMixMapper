@@ -25,8 +25,8 @@ Use the step buttons to move between screens. Navigation preserves your edits an
 The repository includes [Rocket.3mf](test/data/Rocket.3mf). Open it with **Open** or drag it onto the window. You can try the entire workflow without connecting a printer.
 
 1. Open **Colors & tools**. Choose your printer’s filament slot count and set each loaded spool color. Click **Apply**.
-2. Choose **Whole tool**. Click the red nose in **Original**, then click a spool. Watch the nose and fins change together in **Mapped**. The dropdown in the red row shows the new assignment.
-3. Switch to **Part only**. Click the nose again, then choose a different spool. The fins keep their previous color. Use **Undo** and **Redo** to compare.
+2. Choose **All matching parts**. Click the red nose in **Original**, then click a spool. Watch the nose and fins change together in **Mapped**. The dropdown in the red row shows the new assignment.
+3. Switch to **Clicked area only**. Click the nose again, then choose a different spool. The fins keep their previous color. Use **Undo** and **Redo** to compare.
 4. Drag either model to rotate both. Scroll to zoom, Shift-drag to pan, and double-click to reset the view.
 5. Choose **Review & save**, then **Save mapped 3MF**. The suggested filename is `Rocket_mapped.3mf`. Open the result **as a project** in PrusaSlicer and review the printer, nozzle, materials and sliced preview before printing.
 
@@ -78,11 +78,11 @@ Click a source swatch to correct it. **Use author colors** restores recorded col
 
 ### Change one region and keep the rest
 
-![Part only mode with the rocket nose highlighted in both views. The fins and body are dimmed.](docs/screenshots/part.png)
+![Clicked area only mode with the rocket nose highlighted in both views. The fins and body are dimmed.](docs/screenshots/part.png)
 
 Click a row to highlight its surfaces in both views. Click the model to identify the corresponding tool. Start an assignment in **Original** and finish it by clicking a physical or virtual spool.
 
-**Part only** follows connected triangles of the same source color within one mesh volume. Check the highlighted boundary before assigning a spool. Linked copies that share a mesh may need to be separated in the slicer first. **Reset parts** removes local overrides and keeps the whole-tool mappings.
+**Clicked area only** follows connected triangles of the same source color within one mesh volume. Check the highlighted boundary before assigning a spool. Linked copies that share a mesh may need to be separated in the slicer first. **Reset parts** removes local overrides and keeps the whole-tool mappings.
 
 ### Create Prusa ColorMix virtual tools
 
@@ -90,7 +90,7 @@ Click a row to highlight its surfaces in both views. Click the model to identify
 
 Click **+ ColorMix** or **Edit ColorMix**. Choose two or three spools and set their relative weights, or create a height gradient. Here the weights 2 and 1 give **66.7% red and 33.3% blue**. On an eight-slot printer, V1 is destination T9. Hover over a virtual color to inspect its ingredients.
 
-Under the previews, choose **Blended**, **Physical layers** or **Realistic** for the mapped model. Set **Layer** in millimeters and **Up** to the build axis. Scroll over a detail to inspect the filament sequence. Blended uses one swatch for a gradient. The other views follow its color stops. [See preview controls and limits](docs/UserGuide.md#inspect-colormix-layers). Check the layers in a ColorMix-capable PrusaSlicer before printing. A project can have up to 255 physical and virtual destinations combined.
+Under the previews, choose **Blended**, **Physical layers** or **Realistic** for the mapped model. The default **Auto – Print simulation** uses Z at the project layer height or an editable 0.15 mm estimate. Choose **Auto – Best appearance** to compare three layer directions, or select X, Y or Z manually. These controls affect only the preview. Scroll over a detail to inspect the filament sequence. Blended uses one swatch for a gradient. The other views follow its color stops. [See preview controls and limits](docs/UserGuide.md#inspect-colormix-layers). Check the layers in a ColorMix-capable PrusaSlicer before printing. A project can have up to 255 physical and virtual destinations combined.
 
 ### Import projects and work by plate
 
@@ -135,7 +135,7 @@ The included [Rocket.3mf](test/data/Rocket.3mf) has a single volume assigned to 
 ; filament_colour = #F4F4F4;#F5C315;#C82528;#173A5D
 ```
 
-Tool 1 is white. The third entry, `#C82528`, is red. Triangle paint assigns the nose and fins to tool 3, so the rocket has red details even though its volume defaults to white. In **Map colors**, open **••• → File colors** to inspect the source palette. Map source 3 to a yellow spool in **Whole tool** mode to change both details, or use **Part only** to change just the nose.
+Tool 1 is white. The third entry, `#C82528`, is red. Triangle paint assigns the nose and fins to tool 3, so the rocket has red details even though its volume defaults to white. In **Map colors**, open **••• → File colors** to inspect the source palette. Map source 3 to a yellow spool in **All matching parts** mode to change both details, or use **Clicked area only** to change just the nose.
 
 To inspect the example without modifying it, run these commands from the repository root on macOS or Linux.
 

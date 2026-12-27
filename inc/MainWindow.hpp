@@ -116,6 +116,11 @@ class MainWindow : public QWidget
    QComboBox *mRenderMode = nullptr;
    QDoubleSpinBox *mLayerHeight = nullptr;
    QComboBox *mBuildAxis = nullptr;
+   QLabel *mAxisNote = nullptr;
+   double mDisplayHeight = LayerPreview::DefaultHeight;
+   double mSimulationHeight = .15;
+   bool mSimulating = false;
+   void showAppearanceAxis(int aAxis);
 
    //------------------------------------------------------------------------------
    /**

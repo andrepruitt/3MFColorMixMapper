@@ -442,7 +442,7 @@ QString theme()
     #more::menu-indicator {image:none; width:0;}
     #mix {color:#ff811f; font-size:16px; padding:2px 5px;}
     #mix:disabled {color:#727378;}
-    #mapping QComboBox {padding:3px; background:#25262a; border:1px solid #646569; min-height:28px;}
+    #mapping QComboBox {padding:3px; background:#25262a; border:1px solid #646569; min-height:36px;}
     #card QComboBox {padding:0 4px; background:transparent; border:1px solid transparent;}
     #card QComboBox:hover, #card QComboBox:focus {border:1px solid #fc7523;}
     QMenu {background:#202125; color:white; border:1px solid #65666a;}
