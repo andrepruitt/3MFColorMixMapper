@@ -343,3 +343,25 @@ name or slot count alone does not select a printer. For example, choose the
 CORE One INDX 8T nozzle preset to override an XL project's tower automatically.
 With no target and no original tower setting, Automatic leaves the choice
 to the slicer. PrusaSlicer determines whether a particular slice needs the tower.
+
+## Matching the print orientation and reducing stripes
+
+On OBJ import, **Y is up** rotates the model a quarter turn around X and puts
+its lowest point on the bed. Both previews and the exported mesh use this
+orientation. The checkbox is suggested for solids more than 1.5 times as
+long in Y as either other dimension. Clear it for a long part already on its
+base. The input dimensions stay in OBJ order. The summary shows print height.
+
+Choose **Reduce banding** in the Auto-match list. Changing modes resets the
+plate and rematches it. Undo restores the previous assignments. This mode
+compares the closest spool with two-spool recipes, charging extra for visible
+contrast between layers. A solid can win even when a blend is a closer
+average color. Imported recipes and intentional gradients can still be reused.
+Expect some loss of color accuracy with widely separated filament colors.
+
+For an upright bottle use **Physical layers**, **Up Z** and the regular layer
+height from the slicer. Zoom in to inspect individual bands. At low zoom
+several layers can contribute to one pixel. This is a surface estimate.
+First-layer offsets, variable layer heights, seam paths and the slicer's
+exact tool scheduling can differ. The preview height never changes print
+settings. Check the sliced tool view before printing.

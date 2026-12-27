@@ -312,11 +312,12 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    mMatchMode->addItem("Physical colors only", int(ColorMix::Mode::Physical));
    mMatchMode->addItem("Virtual only when needed", int(ColorMix::Mode::Needed));
    mMatchMode->addItem("All virtual colors", int(ColorMix::Mode::All));
+   mMatchMode->addItem("Reduce banding", int(ColorMix::Mode::Smooth));
    mMatchMode->setCurrentIndex(1);
    mMatchMode->setEnabled(false);
    mMatchMode->setToolTip("Physical uses the closest loaded spool and removes virtual tools.\n"
                           "When needed adds a blend if it improves a missing color.\n"
-                          "All uses blends even for exact matches.\nChanging modes resets this plate and matches "
+                          "All uses blends even for exact matches.\nReduce banding favors solid spools or low-contrast pairs.\nChanging modes resets this plate and matches "
                           "immediately. Undo restores your edits.");
 
    mAutoMatchBtn = Studio::action(tMatchRow, Studio::Match, "Auto-match colors", "Auto-match");

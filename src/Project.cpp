@@ -96,7 +96,7 @@ public:
     * @return Uniform coordinate multiplier.
     */
    //------------------------------------------------------------------------------
-   double objScale(const ObjSize &aSize) override
+   double objScale(ObjSize &aSize) override
    {
       return mParent ? mParent->objScale(aSize) : 1;
    }

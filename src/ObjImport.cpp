@@ -842,18 +842,28 @@ class Reader
       require(!mSize.mExtent.isNull(), "OBJ has no measurable dimensions.");
       const double tScale = aProgress ? aProgress->objScale(mSize) : 1;
       require(std::isfinite(tScale) && tScale > 0, "Invalid OBJ scale.");
-      if (tScale != 1)
+      if (tScale != 1 || mSize.mYUp)
       {
          for (ObjMesh &tMesh : mMeshes)
          {
             for (QVector3D &tPoint : tMesh.mObject.mPoints)
             {
+               // A right-handed quarter turn preserves face winding. Move the
+               // common lowest Y to the bed without shifting parts independently.
+               if (mSize.mYUp)
+               {
+                  tPoint = QVector3D(tPoint.x(), -tPoint.z(), tPoint.y() - tLow.y());
+               }
                tPoint *= float(tScale);
                require(tPoint.lengthSquared() < 1e18f, "Scaled OBJ coordinates exceed the preview range.");
             }
          }
       }
-      const QVector3D tMm = mSize.mExtent * float(tScale);
+      QVector3D tMm = mSize.mExtent * float(tScale);
+      if (mSize.mYUp)
+      {
+         tMm = QVector3D(tMm.x(), tMm.z(), tMm.y());
+      }
       return QString("OBJ %1 × %2 × %3 mm.").arg(tMm.x(), 0, 'g', 7).arg(tMm.y(), 0, 'g', 7).arg(tMm.z(), 0, 'g', 7);
    }
 

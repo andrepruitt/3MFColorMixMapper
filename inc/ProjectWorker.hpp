@@ -106,12 +106,13 @@ public:
     *
     * @details Store the scale before waking the worker so it cannot observe the previous answer.
     *
+    * @param aYUp Rotate the original Y axis onto positive Z.
     * @param aScale Uniform multiplier, or zero to cancel.
     *
     * @return None.
     */
    //------------------------------------------------------------------------------
-   void answerObjSize(double aScale);
+   void answerObjSize(double aScale, bool aYUp);
 
 signals:
    //------------------------------------------------------------------------------
@@ -160,6 +161,7 @@ private:
    };
    QSemaphore mSizeReady;
    double mObjScale = 1;
+   bool mObjYUp = false;
 
    //------------------------------------------------------------------------------
    /**
@@ -174,7 +176,7 @@ private:
     * @throws Canceled If the user declines or interrupts the import.
     */
    //------------------------------------------------------------------------------
-   double objScale(const ObjSize &aSize) override;
+   double objScale(ObjSize &aSize) override;
    QString mPath, mError;
    Project mResult;
    int mPlate = -1;

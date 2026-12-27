@@ -314,6 +314,16 @@ void checkFishBlends()
    const ColorMix::Plan tNew = ColorMix::match(Project(), tPlain, tRack, {}, {}, ColorMix::Mode::Needed);
    check(tNew.mMixes.size() == 1 && tNew.mMap.value(1) == 9 && tNew.mMap.value(2) == 9 && tNew.mMap.value(3) == 1,
          "create and reuse a missing blend, keep near-black physical");
+   // The bottle's blue label can use a solid spool. Its amber trim benefits from a pair.
+   const Palette tLoaded{{1, Qt::black}, {2, QColor("#0433FF")}, {3, QColor("#FFFB00")},
+                         {4, QColor("#FF2600")}, {5, QColor("#73FDFF")}, {6, QColor("#FADA3D")},
+                         {7, QColor("#D1BA7F")}, {8, Qt::white}};
+   const Palette tBottle{{1, QColor("#0b5188")}, {2, QColor("#ca9267")}, {3, Qt::white}};
+   const ColorMix::Plan tSmooth = ColorMix::match(Project(), tBottle, tLoaded, {}, {}, ColorMix::Mode::Smooth);
+   check(tSmooth.mMap.value(1) == 2 && tSmooth.mMap.value(3) == 8 && tSmooth.mMap.value(2) == 9 &&
+             tSmooth.mMixes.size() == 1 &&
+             tSmooth.mMixes.first().toObject().value("components").toArray().size() == 2,
+         "Reduced banding should retain useful pairs and reject distracting stripes");
    const PartEdits tParts{{47, 13}, {48, 2}};
    const ColorMix::Plan tPinned = ColorMix::match(tFish, tFish.mColors, tRack, tFitted, tParts, ColorMix::Mode::All);
    check(tPinned.mEdits.value(48) == 2 && tPinned.mMixes.at(tPinned.mEdits.value(47) - 9) == tFitted.at(4),
@@ -507,6 +517,13 @@ void checkLayerSamples()
          "Physical spool ratios");
    // A sloped face has changing height along a single screen row when
    // looking down on it. Screen-space stripes would fail this check.
+   // At two layers per pixel the first red and blue bands share one sample.
+   tCamera.mScale = 5;
+   tPreview.prepare(tCamera, 3, tMixes, {});
+   const QRgb tCovered = tPreview.sample(tWall, 1, 5, 74, 4, 255, tData);
+   check(qAbs(qRed(tCovered) - 128) <= 1 && qAbs(qBlue(tCovered) - 128) <= 1,
+         "Physical view undersampled adjacent layers");
+   tCamera.mScale = 10;
    LayerCamera tTop = tCamera;
    tTop.mUp = QVector3D(0, 1, 0);
    tTop.mEye = QVector3D(0, 0, 1);

@@ -90,7 +90,8 @@ enum class Mode
 {
    Physical, // Assign only loaded spools.
    Needed,   // Consider blends when the best spool is outside the color tolerance.
-   All       // Require a virtual destination even for an exact physical match.
+   All,      // Require a virtual destination even for an exact physical match.
+   Smooth    // Favor physical spools and low-contrast pairs to reduce banding.
 };
 
 //------------------------------------------------------------------------------

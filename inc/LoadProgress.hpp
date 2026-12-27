@@ -77,7 +77,7 @@ public:
     * @return Millimeters per coordinate unit. Headless callers retain the original scale.
     */
    //------------------------------------------------------------------------------
-   virtual double objScale(const ObjSize &)
+   virtual double objScale(ObjSize &)
    {
       return 1;
    }

@@ -71,7 +71,7 @@ void MainWindow::chooseObjSize(QVector3D aExtent, const QString &aDeclared)
    {
       mCanceled = true;
    }
-   mWorker.answerObjSize(mCanceled ? 0 : tDialog.scale());
+   mWorker.answerObjSize(mCanceled ? 0 : tDialog.scale(), tDialog.yUp());
 }
 
 //------------------------------------------------------------------------------

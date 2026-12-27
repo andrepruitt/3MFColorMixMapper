@@ -16,6 +16,7 @@
 //------------------------------------------------------------------------------
 #include "ObjSizeDialog.hpp"
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QGridLayout>
@@ -47,7 +48,7 @@ ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget
    setMinimumWidth(540);
    setStyleSheet(R"(
       QDialog {background:#14161a;}
-      QLabel {color:#c7cbd3; font-size:13px;}
+      QLabel, QCheckBox {color:#c7cbd3; font-size:13px;}
       QLabel#title {color:white; font-size:23px; font-weight:bold;}
       QLabel#badge {color:#ff873c; font-weight:bold; letter-spacing:1px;}
       QLabel#summary {background:#20242a; padding:12px; border-radius:6px; color:#f1f3f5;}
@@ -86,7 +87,7 @@ ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget
    tHint->setWordWrap(true);
    tLayout->addWidget(tHint);
    tLayout->addSpacing(6);
-   QLabel *tBadge = new QLabel("PRINT SIZE    /    PROPORTIONS LOCKED");
+   QLabel *tBadge = new QLabel("SOURCE AXES    /    PROPORTIONS LOCKED");
    tBadge->setObjectName("badge");
    tLayout->addWidget(tBadge);
    QGridLayout *tGrid = new QGridLayout;
@@ -115,6 +116,11 @@ ObjSizeDialog::ObjSizeDialog(const ObjSize &aSize, const QString &aName, QWidget
    }
    tLayout->addLayout(tGrid);
    tLayout->addWidget(new QLabel("Edit any axis to resize the whole model. Changing units resets the size."));
+   mYUp = new QCheckBox("Y is up • rotate to Z for preview and 3MF export");
+   mYUp->setObjectName("objYUp");
+   mYUp->setToolTip("Suggested for tall Y-axis models. Clear to keep the original orientation.");
+   tLayout->addWidget(mYUp);
+   connect(mYUp, &QCheckBox::toggled, this, &ObjSizeDialog::refresh);
    mSummary = new QLabel;
    mSummary->setObjectName("summary");
    tLayout->addWidget(mSummary);
@@ -149,6 +155,19 @@ double ObjSizeDialog::scale() const
 
 //------------------------------------------------------------------------------
 /**
+ * @brief Read the orientation selected at import.
+ * @details Forward the choice with the scale before the worker resumes.
+ * @param None.
+ * @return True for a quarter turn around the X axis.
+ */
+//------------------------------------------------------------------------------
+bool ObjSizeDialog::yUp() const
+{
+   return mYUp->isChecked();
+}
+
+//------------------------------------------------------------------------------
+/**
  * @brief Restore suggested units and the original physical proportions.
  *
  * @details Restore the initial sizing choice without changing the source geometry.
@@ -161,6 +180,10 @@ double ObjSizeDialog::scale() const
 void ObjSizeDialog::resetSize()
 {
    // Reflect the current state in the controls without recording another user edit.
+   // An OBJ has no required up axis. Suggest a rotation only for tall solids.
+   const QVector3D tSize = mSize.mExtent;
+   mYUp->setChecked(tSize.x() > 0 && tSize.z() > 0 &&
+                    tSize.y() > 1.5f * qMax(tSize.x(), tSize.z()));
    const QSignalBlocker tBlock(mUnits);
    mUnits->setCurrentIndex(mUnits->findData(mSize.suggested()));
    unitChanged();
@@ -231,7 +254,9 @@ void ObjSizeDialog::refresh()
    }
    mImport->setEnabled(tValid);
    const double tPercent = 100 * mScale / ObjSize::factor(mUnits->currentData().toString());
-   mSummary->setText(tValid ? QString("Uniform scale    %1%").arg(tPercent, 0, 'g', 6)
+   mSummary->setText(tValid ? QString("Scale %1%    •    Print height (Z) %2 mm")
+                               .arg(tPercent, 0, 'g', 6)
+                               .arg(mSize.mExtent[yUp() ? 1 : 2] * mScale, 0, 'g', 6)
                             : QString("Choose a size between 0.0001 and 1,000,000 mm on each nonzero axis."));
 }
 }

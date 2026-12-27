@@ -105,6 +105,7 @@ struct Candidate
 {
    Mixer::LAB mLab;
    int mFirst, mSecond, mThird, mA, mB;
+   double mPenalty = 0;
 
    //------------------------------------------------------------------------------
    /**
@@ -139,12 +140,13 @@ struct Candidate
  *    participating spools.
  *
  * @param aRack Physical slot colors indexed from one.
+ * @param aPairsOnly Limit new recipes to two physical spools.
  * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
  *
  * @return Candidate colors and their printable recipe fractions.
  */
 //------------------------------------------------------------------------------
-QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeights)
+QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeights, bool aPairsOnly)
 {
    // Identical RGB values can describe different filaments. Collapse a duplicate
    // only when its optical multiplier is also identical.
@@ -182,6 +184,11 @@ QVector<Candidate> candidates(const Palette &aRack, const OpticalWeights &aWeigh
       }
    }
    // Bound work on large feeder banks. Eight-spool racks use 5% increments.
+   // In low-banding mode avoid introducing a third distinct stripe color.
+   if (aPairsOnly)
+   {
+      return tOptions;
+   }
    const int tStep = tIds.size() <= 10 ? 1 : tIds.size() <= 18 ? 2 : 4;
    for (int tI : tIds)
    {
@@ -232,6 +239,41 @@ Mixer::LAB lab(const QColor &aColor)
 
 //------------------------------------------------------------------------------
 /**
+ * @brief Estimate how conspicuous individual filament stripes will be.
+ * @details Weight each pair of spool colors by the chance of drawing different
+ * layers from their print ratios. A small fixed cost favors a single spool
+ * when the predicted improvement is marginal. This is a visual heuristic.
+ * @param aMix Candidate or retained recipe, with relative layer counts.
+ * @param aRack Physical spool colors.
+ * @return Extra cost in the same scoring scale as the color difference.
+ */
+//------------------------------------------------------------------------------
+double stripeCost(const QJsonObject &aMix, const Palette &aRack)
+{
+   if (gradient(aMix))
+   {
+      return 0; // Preserve intentional transitions along the build axis.
+   }
+   const QJsonArray tParts = aMix.value("components").toArray();
+   double tTotal = 0, tContrast = 0;
+   for (int tI = 0; tI < tParts.size(); ++tI)
+   {
+      const QJsonObject tA = tParts.at(tI).toObject();
+      const double tShare = tA.value("ratio").toDouble();
+      tTotal += tShare;
+      const Mixer::LAB tColor = lab(aRack.value(tA.value("extruder").toInt()));
+      for (int tJ = 0; tJ < tI; ++tJ)
+      {
+         const QJsonObject tB = tParts.at(tJ).toObject();
+         const Mixer::LAB tOther = lab(aRack.value(tB.value("extruder").toInt()));
+         tContrast += 2 * tShare * tB.value("ratio").toDouble() * Mixer::delta_e_2000(tColor, tOther);
+      }
+   }
+   return tTotal > 0 ? 1.5 + .48 * tContrast / (tTotal * tTotal) : 0;
+}
+
+//------------------------------------------------------------------------------
+/**
  * @brief Calculate candidate colors just once per Auto-match.
  *
  * @details The best permissible error is updated as candidates are visited, allowing a close imported
@@ -257,29 +299,43 @@ public:
     * @param aTMix Recipe updated only on improvement.
     * @param aTLab Desired source color in CIELAB.
     * @param aRack Physical slot colors indexed from one.
+    * @param aSmooth Include layer contrast when ranking recipes.
     * @param aWeights Relative visibility by physical slot. Missing entries have unit weight.
     *
-    * @return Best Delta E 2000 found, or the maximum double without a usable blend.
+    * @return Best color and stripe score found, or the maximum double without a usable blend.
     */
    //------------------------------------------------------------------------------
-   double improve(QJsonObject &aTMix, const Mixer::LAB &aTLab, const Palette &aRack, const OpticalWeights &aWeights)
+   double improve(QJsonObject &aTMix, const Mixer::LAB &aTLab, const Palette &aRack, const OpticalWeights &aWeights,
+                  bool aSmooth = false)
    {
 
       const QColor tPrior = preview(aTMix, aRack, aWeights);
       double tBest = tPrior.isValid() ? Mixer::delta_e_2000(aTLab, lab(tPrior)) : std::numeric_limits<double>::max();
+      if (aSmooth && tPrior.isValid())
+      {
+         tBest += stripeCost(aTMix, aRack);
+      }
       if (tBest < 0.00001)
       {
          return tBest;
       }
       if (!mTSearched)
       {
-         mTOptions = candidates(aRack, aWeights);
+         mTOptions = candidates(aRack, aWeights, aSmooth);
+         if (aSmooth)
+         {
+            // The spool contrast is independent of the source color. Cache it once.
+            for (Candidate &tOption : mTOptions)
+            {
+               tOption.mPenalty = stripeCost(QJsonObject{{"components", tOption.components()}}, aRack);
+            }
+         }
          mTSearched = true;
       }
       const Candidate *tWinner = nullptr;
       for (const Candidate &tOption : mTOptions)
       {
-         const double tError = Mixer::delta_e_2000(aTLab, tOption.mLab);
+         const double tError = Mixer::delta_e_2000(aTLab, tOption.mLab) + tOption.mPenalty;
          if (tError + 1e-8 < tBest)
          {
             tBest = tError;
@@ -500,7 +556,8 @@ static void chooseBlend(Plan &aPlan, int aId, const Mixer::LAB &aLab, const Pale
       {
          continue;
       }
-      const double tDistance = Mixer::delta_e_2000(aLab, lab(preview(tExisting, aRack, aWeights)));
+      const double tDistance = Mixer::delta_e_2000(aLab, lab(preview(tExisting, aRack, aWeights))) +
+                               (aMode == Mode::Smooth ? stripeCost(tExisting, aRack) : 0.);
       if (tDistance + 1e-8 < tBest)
       {
          tBest = tDistance;
@@ -574,7 +631,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
       tPlan.mMap[tId] = nearestSpool(tLab, aRack, tError);
       // The tolerance is in Delta E 2000 units. A close physical match avoids
       // creating a blend in Needed mode. All mode deliberately continues.
-      if (tPhysical || (aMode == Mode::Needed && (tError <= 2.0 || tCount < 2)))
+      if (tPhysical || (aMode != Mode::All && (tError <= 2.0 || tCount < 2)))
       {
          continue;
       }
@@ -587,7 +644,7 @@ Plan match(const Project &aProject, const Palette &aSource, const Palette &aRack
          tMix = QJsonObject{{"kind", "fullspectrum"}, {"id", tId}};
       }
       const double tBlendError = gradient(tMix) ? Mixer::delta_e_2000(tLab, lab(preview(tMix, aRack, aWeights)))
-                                                : tSearch.improve(tMix, tLab, aRack, aWeights);
+                                                : tSearch.improve(tMix, tLab, aRack, aWeights, aMode == Mode::Smooth);
       chooseBlend(tPlan, tId, tLab, aRack, tMix, tBlendError, tError, aMode, aWeights);
    }
    // Validate the completed batch before the caller can publish any of its assignments.

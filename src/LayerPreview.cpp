@@ -360,6 +360,31 @@ QRgb LayerPreview::sample(const Face &aFace, int aId, int aX, int aY, int aTarge
           tGradient ? int(tLayer * tBands.size() / mLayers) : int(std::fmod(tLayer, double(tBands.size())));
       const Band &tBand = tBands.at(tStep);
       tTool = tBand.mTool;
+      // At a distance, one pixel can cover several different physical layers.
+      // Integrate their actual coverage to suppress false, oversized moire bands.
+      if (mMode == Physical && !tGradient)
+      {
+         const double tWidth = std::hypot(tPlane.mDx, tPlane.mDy);
+         if (tWidth > 1.00001)
+         {
+            if (tWidth >= 10)
+            {
+               return tBlend;
+            }
+            const double tStart = qMax(0., tPosition - .5 * tWidth);
+            const double tEnd = qMin(mLayers, tPosition + .5 * tWidth);
+            QRgb tAverage = 0;
+            for (double tAt = tStart; tAt < tEnd; )
+            {
+               const double tNext = qMin(tEnd, std::floor(tAt) + 1.);
+               const int tRow = int(std::fmod(std::floor(tAt), double(tBands.size())));
+               const QRgb tColor = aLut[tBands.at(tRow).mTool * 256 + aShade];
+               tAverage = interpolate(tAverage, tColor, qRound(255 * (tNext - tAt) / (tNext - tStart)));
+               tAt = tNext;
+            }
+            return tAverage;
+         }
+      }
       if (tGradient)
       {
          tBlend = interpolate(aLut[tBand.mLow * 256 + aShade], aLut[tBand.mHigh * 256 + aShade], tBand.mFraction);

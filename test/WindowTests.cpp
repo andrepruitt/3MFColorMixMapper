@@ -330,6 +330,11 @@ class WindowTests
       require(tX->value() == 2.54, "Unit override");
       tDialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Reset)->click();
       require(tDialog.scale() == 1000 && tY->value() == 150, "Reset scale");
+      // Suggest the long Y axis for a solid bottle, with a user override.
+      ObjSizeDialog tTall(ObjSize{QVector3D(.070407f, .15f, .027108f), QString()}, "tall.obj", nullptr);
+      require(tTall.yUp(), "Tall OBJ orientation");
+      tTall.findChild<QCheckBox *>("objYUp")->click();
+      require(!tTall.yUp() && tTall.scale() == 1000, "Orientation changed the scale");
       ObjSizeDialog tFlat(ObjSize{QVector3D(10, 0, 50), "cm"}, "sheet.obj", nullptr);
       require(!tFlat.findChild<QDoubleSpinBox *>("sizeY")->isEnabled() && tFlat.scale() == 10, "Flat axis");
    }
@@ -370,6 +375,7 @@ class WindowTests
       ObjSizeDialog *tDialog = dynamic_cast<ObjSizeDialog *>(QApplication::activeModalWidget());
       if (tDialog)
       {
+         tDialog->findChild<QCheckBox *>("objYUp")->setChecked(true);
          tDialog->findChild<QDoubleSpinBox *>("sizeX")->setValue(120);
          tDialog->findChild<QPushButton *>("import")->click();
       }
@@ -413,7 +419,8 @@ class WindowTests
               "Uniform part spacing or unused vertex bounds");
       tModel.save(tModel.suggestedName(), {{1, 1}}, {{1, Qt::red}});
       const Project tSaved = Project::load(tModel.suggestedName());
-      require(tSaved.mScene.mFaces.last().mB.x() == 120 && tSaved.mScene.mFaces.first().mC.y() == 40,
+      require(tSaved.mScene.mFaces.last().mB.x() == 120 && tSaved.mScene.mFaces.first().mC.z() == 40 &&
+                  tModel.mScene.mFaces.first().mC.z() == 40,
               "Prusa scaled dimensions");
    }
 

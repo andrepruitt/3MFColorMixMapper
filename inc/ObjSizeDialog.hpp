@@ -20,6 +20,7 @@
 #include "ObjSize.hpp"
 #include <QDialog>
 class QComboBox;
+class QCheckBox;
 class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
@@ -69,9 +70,20 @@ public:
    //------------------------------------------------------------------------------
    double scale() const;
 
+   //------------------------------------------------------------------------------
+   /**
+    * @brief Report the chosen OBJ orientation.
+    * @details Source dimensions remain in file order during scaling.
+    * @param None.
+    * @return True when the source Y direction becomes print height.
+    */
+   //------------------------------------------------------------------------------
+   bool yUp() const;
+
 private:
    const ObjSize mSize;
    QComboBox *mUnits;
+   QCheckBox *mYUp;
    QDoubleSpinBox *mAxis[3];
    QLabel *mSummary;
    QPushButton *mImport;

@@ -38,6 +38,7 @@ struct ObjSize
 {
    QVector3D mExtent;
    QString mDeclared;
+   bool mYUp = false; // Rotate about X before constructing both the scene and the export mesh.
 
    //------------------------------------------------------------------------------
    /**

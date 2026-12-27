@@ -145,13 +145,15 @@ void ProjectWorker::report(int aPercent, const QString &aStage)
  *
  * @details Store the scale before waking the worker so it cannot observe the previous answer.
  *
+ * @param aYUp Rotate the original Y axis onto positive Z.
  * @param aScale Uniform multiplier, or zero to cancel.
  *
  * @return None.
  */
 //------------------------------------------------------------------------------
-void ProjectWorker::answerObjSize(double aScale)
+void ProjectWorker::answerObjSize(double aScale, bool aYUp)
 {
+   mObjYUp = aYUp;
    mObjScale = aScale;
    mSizeReady.release();
 }
@@ -168,7 +170,7 @@ void ProjectWorker::answerObjSize(double aScale)
  * @throws Canceled If the user declines or interrupts the import.
  */
 //------------------------------------------------------------------------------
-double ProjectWorker::objScale(const ObjSize &aSize)
+double ProjectWorker::objScale(ObjSize &aSize)
 {
    if (!isSignalConnected(QMetaMethod::fromSignal(&ProjectWorker::objSizeRequested)))
    {
@@ -187,6 +189,7 @@ double ProjectWorker::objScale(const ObjSize &aSize)
    {
       throw Canceled();
    }
+   aSize.mYUp = mObjYUp;
    return mObjScale;
 }
 
