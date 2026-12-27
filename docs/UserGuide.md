@@ -219,7 +219,7 @@ In **Map colors**, click a spool to assign a pending selection or highlight a pr
 
 ## Open a project
 
-Click **Open**, press Command-O on macOS or Ctrl-O on Windows/Linux, or drop one local .3mf file onto the window. The Open and Save As pickers remember their folders separately. Canceling or failing to load a file leaves the current project and history intact.
+Click **Open**, press Command-O on macOS or Ctrl-O on Windows/Linux, or drop one local .3mf file onto the window. The Open and Save As pickers remember their folders separately. Use the macOS sidebar for iCloud Drive or the Windows navigation pane for synced folders. Linux uses the configured Qt platform theme or the session's XDG desktop portal. Install a file chooser backend for your desktop if needed. Qt provides a fallback when native integration is unavailable. Your desktop determines whether unrelated files are hidden or disabled. Canceling or failing to load a file leaves the current project and history intact.
 
 Loading runs in the background. The bar estimates progress through file checks, decompression, mesh parsing and assembly. Click **Cancel loading** or press **Esc** to keep the previous project. Once the new project takes over, cancellation is disabled and the bar stays at 99% while the first full-resolution frame renders. It reaches 100% after both panes have been painted. If the mesh cannot be previewed, both panes display the preview notice instead.
 
@@ -233,7 +233,7 @@ The source rows scroll vertically, independently of the active printer tools. Th
 
 When there are enough eligible tools, **Auto-match** selects distinct tools. Otherwise it assigns each source to its nearest available spool in Oklab space. Several sources can share a tool. Manually adjust the dropdowns to keep important color boundaries distinct. The preview shows the resulting colors. Undo reverses the entire Auto-match in one step.
 
-**Save mapped 3MF** opens the Qt file picker with an editable name ending in _mapped.3mf. When tools are shared, the dialog shows the counts and asks you to **Save and merge**. The original is protected. The active printer colors and supported tool assignments are updated. Select your printer profile and check the sliced preview, since this does not convert the source printer profile or custom G-code.
+**Save mapped 3MF** opens the system file picker with an editable name ending in `_mapped.3mf`. Check shared destinations, plate selection and printer guidance in **Review** before saving. The original is protected. The active printer colors and supported tool assignments are updated. Select your printer profile and check the sliced preview, since this does not convert the source printer profile or custom G-code.
 
 ## Compare before saving
 

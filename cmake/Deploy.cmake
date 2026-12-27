@@ -89,12 +89,16 @@ elseif(WIN32)
 else()
   # Plugins are dynamically loaded, so scan them as additional dependency roots.
   set(_modules)
-  foreach(_group platforms tls imageformats xcbglintegrations wayland-shell-integration
+  foreach(_group platforms platformthemes tls imageformats xcbglintegrations wayland-shell-integration
                  wayland-decoration-client wayland-graphics-integration-client)
     file(GLOB _files "${_plugins}/${_group}/*.so")
     foreach(_file IN LISTS _files)
       get_filename_component(_name "${_file}" NAME)
       if(_group STREQUAL "platforms" AND NOT _name MATCHES "^libq(xcb|wayland[^/]*|offscreen)[.]so$")
+        continue()
+      endif()
+      # Load the host desktop's chooser via the portal without bundling KDE or GTK.
+      if(_group STREQUAL "platformthemes" AND NOT _name STREQUAL "libqxdgdesktopportal.so")
         continue()
       endif()
       list(APPEND _modules "${_file}")

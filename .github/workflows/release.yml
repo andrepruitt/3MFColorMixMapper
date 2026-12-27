@@ -118,7 +118,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils pkg-config qt6-base-dev qt6-qpa-plugins \
+          sudo apt-get install -y binutils pkg-config qt6-base-dev qt6-qpa-plugins qt6-xdgdesktopportal-platformtheme \
             libzip-dev libgl-dev libopengl-dev libegl-dev
           cmake -S . -B build-dist -DCMAKE_BUILD_TYPE=Release \
             -DMAPPER_RELEASE_VERSION="$VERSION" -DINDX_PORTABLE=ON -DBUILD_TESTING=ON
@@ -159,6 +159,7 @@ jobs:
               ;;
             Linux)
               tar -tzf "$PACKAGE" > files.txt
+              grep -F "/plugins/platformthemes/libqxdgdesktopportal.so" files.txt
               grep -Fx "3MFColorMixMapper-$VERSION-Linux-x86_64/3MFColorMixMapper" files.txt
               grep -Fx "3MFColorMixMapper-$VERSION-Linux-x86_64/bin/3MFColorMixMapper" files.txt
               ;;

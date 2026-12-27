@@ -630,7 +630,7 @@ class WindowTests
       aWindow.mSourceTools.first().mColorBtn->click();
       QTimer::singleShot(40, rejectDialog);
       aWindow.mPrinterTools.first().mColorBtn->click();
-      QTimer::singleShot(40, rejectDialog);
+      QTimer::singleShot(40, checkPicker);
       aWindow.transferProfiles(aWindow.mExportAll);
       QTimer::singleShot(40, rejectDialog);
       aWindow.linkedPart();
@@ -642,7 +642,7 @@ class WindowTests
       aWindow.editSetup();
       QTimer::singleShot(40, rejectDialog);
       aWindow.chooseTarget();
-      QTimer::singleShot(120, rejectDialog);
+      QTimer::singleShot(120, checkPicker);
       aWindow.browseInputFile();
       require(tBefore == aWindow.mComparison->mapping(), "Cancel modified assignments");
       QTimer::singleShot(40, rejectDialog);
@@ -693,6 +693,51 @@ class WindowTests
 
    //------------------------------------------------------------------------------
    /**
+    * @brief Inspect the active picker during offscreen tests.
+    *
+    * @details Offscreen Qt supplies widgets. Check that the application still
+    *    permits a native dialog on desktops that provide one.
+    *
+    * @param None.
+    * @return None.
+    */
+   //------------------------------------------------------------------------------
+   static void checkPicker()
+   {
+      QFileDialog *tDialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+      if (!tDialog || tDialog->testOption(QFileDialog::DontUseNativeDialog) || tDialog->proxyModel())
+      {
+         qFatal("Expected a system file picker without a custom proxy");
+      }
+      const QString tFilter = tDialog->selectedNameFilter();
+      if (tDialog->acceptMode() == QFileDialog::AcceptOpen)
+      {
+         if (!tFilter.contains("*.3mf") || !tFilter.contains("*.obj"))
+         {
+            qFatal("Missing model filters");
+         }
+         tDialog->reject();
+      }
+      else if (tDialog->defaultSuffix() == "json")
+      {
+         if (!tFilter.contains("*.json"))
+         {
+            qFatal("Missing profile filter");
+         }
+         tDialog->reject();
+      }
+      else
+      {
+         if (!tFilter.contains("*.3mf") || tFilter.contains("*.obj") || tDialog->defaultSuffix() != "3mf")
+         {
+            qFatal("Incorrect project export filter");
+         }
+         static_cast<QDialog *>(tDialog)->accept();
+      }
+   }
+
+   //------------------------------------------------------------------------------
+   /**
     * @brief Check save, drop cancellation and noncontiguous plate switching.
     *
     * @details Run file operations on isolated paths so the supplied test model stays unchanged.
@@ -712,7 +757,7 @@ class WindowTests
       checkWorkflow(aWindow);
       aWindow.mReviewStep->click();
       require(aWindow.mProcessBtn->isEnabled(), "Save disabled after review");
-      QTimer::singleShot(150, acceptDialog);
+      QTimer::singleShot(150, checkPicker);
       aWindow.mProcessBtn->click();
       waitForIdle(aWindow);
       const QString tOutput = tFolder.filePath("ColorBars_mapped.3mf");

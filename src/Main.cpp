@@ -33,6 +33,16 @@
 //------------------------------------------------------------------------------
 int main(int aArgumentCount, char *aArguments[])
 {
+#ifdef Q_OS_LINUX
+   // Ask the session portal for the desktop's file chooser. Respect explicit
+   // platform themes and leave headless test processes independent of D-Bus.
+   if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME") &&
+       !qEnvironmentVariableIsEmpty("DBUS_SESSION_BUS_ADDRESS") &&
+       qgetenv("QT_QPA_PLATFORM") != "offscreen")
+   {
+      qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+   }
+#endif
    QApplication tApp(aArgumentCount, aArguments);
    QApplication::setApplicationName(QStringLiteral(MAPPER_APP_NAME));
    QApplication::setApplicationDisplayName(QStringLiteral(MAPPER_APP_NAME));

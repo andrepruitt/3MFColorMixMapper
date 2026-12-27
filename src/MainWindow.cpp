@@ -19,92 +19,6 @@
 
 namespace ColorMapper
 {
-namespace
-{
-//------------------------------------------------------------------------------
-/**
- * @brief Exclude unwanted rows even when the platform keeps nonmatching files in the source model as
- *    disabled entries.
- *
- * @details Always allow folder navigation.
- *
- * @param None.
- *
- * @return Not applicable to a type declaration.
- */
-//------------------------------------------------------------------------------
-class ProjectFileFilter final : public QSortFilterProxyModel
-{
-public:
-   //------------------------------------------------------------------------------
-   /**
-    * @brief Keep the project filter alive for the file dialog's lifetime.
-    *
-    * @details Use the surrounding dialog as owner so the filter follows its lifetime.
-    *
-    * @param aParent Owning Qt object.
-    *
-    * @return No value is returned by a constructor.
-    */
-   //------------------------------------------------------------------------------
-   explicit ProjectFileFilter(QFileDialog *aParent)
-       : QSortFilterProxyModel(aParent), mOpen(aParent->acceptMode() == QFileDialog::AcceptOpen)
-   {
-   }
-
-   const bool mOpen;
-
-protected:
-   //------------------------------------------------------------------------------
-   /**
-    * @brief Keep directories navigable while hiding unrelated files.
-    *
-    * @details Directory rows must remain navigable even when file extensions are restricted.
-    *
-    * @param aRow Zero-based model row.
-    * @param aParent Parent directory in the source model.
-    *
-    * @return True for a visible directory or supported file.
-    */
-   //------------------------------------------------------------------------------
-   bool filterAcceptsRow(int aRow, const QModelIndex &aParent) const override
-   {
-      const QFileSystemModel *tFiles = qobject_cast<const QFileSystemModel *>(sourceModel());
-      bool tShow = false;
-      if (tFiles)
-      {
-         const QModelIndex tIndex = tFiles->index(aRow, 0, aParent);
-         tShow = tFiles->isDir(tIndex) || tFiles->fileName(tIndex).endsWith(".3mf", Qt::CaseInsensitive) ||
-                 (mOpen && tFiles->fileName(tIndex).endsWith(".obj", Qt::CaseInsensitive));
-      }
-      return tShow;
-   }
-};
-
-//------------------------------------------------------------------------------
-/**
- * @brief Apply the same row filter to the list and detail views of both dialogs.
- *
- * @details Use a proxy model to remove unrelated rows instead of displaying disabled files.
- *
- * @param aDialog Open or Save As dialog to configure.
- *
- * @return None.
- */
-//------------------------------------------------------------------------------
-void filterProjectFiles(QFileDialog &aDialog)
-{
-   aDialog.setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-   aDialog.setNameFilter(aDialog.acceptMode() == QFileDialog::AcceptOpen
-                             ? "Models (*.3mf *.3MF *.3Mf *.3mF *.obj *.OBJ *.Obj *.oBj *.obJ *.OBj *.ObJ *.oBJ)"
-                             : "3MF projects (*.3mf *.3MF *.3Mf *.3mF)");
-   aDialog.setProxyModel(new ProjectFileFilter(&aDialog));
-}
-} // namespace
-} // namespace ColorMapper
-
-namespace ColorMapper
-{
 //------------------------------------------------------------------------------
 /**
  * @brief Create mapped preview controls shared by mapping and review.
@@ -837,7 +751,7 @@ QPushButton *MainWindow::editButton()
 
 //------------------------------------------------------------------------------
 /**
- * @brief Choose a 3MF archive and start loading it.
+ * @brief Choose a 3MF or OBJ model with the desktop file picker.
  *
  * @details Only an accepted input selection starts a file operation.
  *
@@ -850,11 +764,10 @@ void MainWindow::browseInputFile()
 {
    // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
-   tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setWindowTitle("Open 3MF or OBJ model");
    tDialog.setAcceptMode(QFileDialog::AcceptOpen);
    tDialog.setFileMode(QFileDialog::ExistingFile);
-   filterProjectFiles(tDialog);
+   tDialog.setNameFilter("Models (*.3mf *.3MF *.3Mf *.3mF *.obj *.OBJ *.Obj *.oBj *.obJ *.OBj *.ObJ *.oBJ)");
    tDialog.setDirectory(dialogDirectory("dialogs/openDirectory"));
    if (tDialog.exec() == QDialog::Accepted && !tDialog.selectedFiles().isEmpty())
    {
@@ -902,56 +815,19 @@ void MainWindow::processFile()
                                QString("Select a printer tool for source %1 before saving.").arg(tId));
       return;
    }
-   // Use the same Qt widget picker as Open. Keep the merge notice inside
-   // Save As, so a separate confirmation sheet cannot hide the file picker.
+   // Review already lists merged colors and printer settings. Keep the system picker native.
    const QFileInfo tSuggested(mProject.suggestedName());
    // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
-   tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setAcceptMode(QFileDialog::AcceptSave);
    tDialog.setFileMode(QFileDialog::AnyFile);
    tDialog.setWindowTitle(mProject.needsConversion() ? "Save converted PrusaSlicer 3MF" : "Save mapped 3MF as");
-   filterProjectFiles(tDialog);
+   tDialog.setNameFilter("3MF projects (*.3mf *.3MF *.3Mf *.3mF)");
    tDialog.setDefaultSuffix("3mf");
    tDialog.setDirectory(dialogDirectory("dialogs/saveDirectory"));
    // Suggest a separate file so the source project remains available.
    tDialog.selectFile(tSuggested.fileName());
-   if (tTargets.size() < tMap.size())
-   {
-      tDialog.setLabelText(
-          QFileDialog::FileName,
-          QString("%1 sources share %2 printer tools. File name").arg(tMap.size()).arg(tTargets.size()));
-      tDialog.setLabelText(QFileDialog::Accept, "Save and merge");
-   }
    const QString tTarget = mComparison->profiles().outputTarget();
-   if (mProject.needsConversion() || !tTarget.isEmpty())
-   {
-      const PrinterProfiles &tProfiles = mComparison->profiles();
-      const QString tInfo =
-          !tTarget.isEmpty()
-              ? QString("Target printer • %1. On printer changes, the layout moves to fit the new bed. Verify placement and material settings in PrusaSlicer.").arg(tTarget)
-              : QString("PrusaSlicer 3MF for %1 (%2 slots). Geometry and colors only. "
-                        "Replace the 0.4 mm placeholders with your actual printer profile before slicing.")
-                    .arg(tProfiles.mPrinters.at(tProfiles.mActive).mName)
-                    .arg(mToolCount);
-      tDialog.setLabelText(QFileDialog::FileType, "Output");
-
-      const QString tPlate =
-          mProject.mMultiplePlates ? QString("Exporting plate %1 only. ").arg(mProject.mPlate) : QString();
-      QLabel *tNote = new QLabel(tPlate + tInfo, &tDialog);
-      tNote->setTextFormat(Qt::PlainText);
-      tNote->setWordWrap(true);
-      QGridLayout *tGrid = qobject_cast<QGridLayout *>(tDialog.layout());
-      if (tGrid)
-      {
-         tGrid->addWidget(tNote, tGrid->rowCount(), 0, 1, tGrid->columnCount());
-      }
-      else
-      {
-         tDialog.layout()->addWidget(tNote);
-      }
-   }
-   // Wait for acceptance before changing the remembered output path.
    if (tDialog.exec() != QDialog::Accepted || tDialog.selectedFiles().isEmpty())
    {
       return;

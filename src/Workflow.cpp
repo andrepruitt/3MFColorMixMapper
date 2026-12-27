@@ -380,7 +380,18 @@ void MainWindow::refreshReview()
    {
       tNotes << "Converting to PrusaSlicer. Verify placement and print settings before slicing.";
    }
-   if (mComparison->profiles().outputTarget().isEmpty())
+   // Native save panels cannot host application-specific export notes.
+   const QString tPrinter = tProfiles.outputTarget();
+   if (!tPrinter.isEmpty())
+   {
+      tNotes << QString("Target printer • %1. Printer changes can move the layout. "
+                        "Verify placement and materials in PrusaSlicer.").arg(tPrinter);
+   }
+   else if (mProject.needsConversion())
+   {
+      tNotes << "Geometry and colors only. Replace the 0.4 mm placeholders with your printer profile.";
+   }
+   else
    {
       tNotes << "No printer override. Verify the machine and nozzle in your slicer.";
    }

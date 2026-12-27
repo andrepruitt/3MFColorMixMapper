@@ -30,7 +30,7 @@ The repository includes [Rocket.3mf](test/data/Rocket.3mf). Open it with **Open*
 4. Drag either model to rotate both. Scroll to zoom, Shift-drag to pan, and double-click to reset the view.
 5. Choose **Review & save**, then **Save mapped 3MF**. The suggested filename is `Rocket_mapped.3mf`. Open the result **as a project** in PrusaSlicer and review the printer, nozzle, materials and sliced preview before printing.
 
-For a larger palette, try [TwelveTools.3mf](Samples/TwelveTools.3mf) with an eight-slot printer. Multiple source colors can share a spool. When the save dialog offers **Save and merge**, review which colors will become identical.
+For a larger palette, try [TwelveTools.3mf](Samples/TwelveTools.3mf) with an eight-slot printer. Multiple source colors can share a spool. Check the **Review** step for merged colors before saving.
 
 ## Features
 
@@ -254,7 +254,7 @@ These commands target **Ubuntu 24.04** and work on Debian-based systems with the
 ```bash
 sudo apt update
 sudo apt install -y build-essential git cmake binutils pkg-config \
-  qt6-base-dev qt6-qpa-plugins libzip-dev libgl-dev libopengl-dev libegl-dev
+  qt6-base-dev qt6-qpa-plugins qt6-xdgdesktopportal-platformtheme libzip-dev libgl-dev libopengl-dev libegl-dev
 
 git clone https://github.com/andrepruitt/3MFColorMixMapper.git
 cd 3MFColorMixMapper

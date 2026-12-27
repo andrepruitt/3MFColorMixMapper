@@ -112,7 +112,6 @@ void MainWindow::transferProfiles(QAction *aAction)
    const QString tDirectory = tImport ? "dialogs/importProfiles" : "dialogs/exportProfiles";
    // Keep the dialog local so a canceled selection leaves the document unchanged.
    QFileDialog tDialog(this);
-   tDialog.setOption(QFileDialog::DontUseNativeDialog, true);
    tDialog.setWindowTitle(tImport ? "Import printer profiles"
                           : tAll  ? "Export all printer profiles"
                                   : "Export current printer profile");
