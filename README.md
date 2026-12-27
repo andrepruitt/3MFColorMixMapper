@@ -268,6 +268,20 @@ ctest --test-dir build-linux -L '^(unit|integration)$' --output-on-failure
 
 Find the **tar.gz** archive in `build-linux/dist/`. Extract it and use the top-level `3MFColorMixMapper` launcher inside the extracted directory. It sets the library and Qt plugin paths for the packaged application.
 
+### About version
+
+Local builds use the nearest reachable release tag in the form `v1.7` or `v1.7.0`. About shows `1.7.0` at that tag. Three commits later it shows a value such as `1.7.0-3-gabc1234`. Bundle metadata and package names keep the numeric portion. The installed application does not need Git.
+
+An explicit `MAPPER_RELEASE_VERSION` takes priority, including the version passed by GitHub Actions. To clear a cached override and refresh local tags, run the following from the repository root.
+
+```bash
+git fetch origin --tags
+cmake -S . -B build -U MAPPER_RELEASE_VERSION
+cmake --build build --parallel
+```
+
+Without Git or a reachable release tag, About shows `0.0.0 (unversioned)`. For an archive build you can supply a known version with `-DMAPPER_RELEASE_VERSION=1.7.0`.
+
 ### Testing and troubleshooting
 
 The commands above run eight unit cases and three integration tests. To include the native GPU test, run CTest without the label filter. For example, on macOS run the following command.
