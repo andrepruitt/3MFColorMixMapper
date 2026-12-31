@@ -51,6 +51,10 @@ int main(int aArgumentCount, char *aArguments[])
    QApplication::setDesktopFileName(QStringLiteral(MAPPER_APP_NAME));
 #endif
    QApplication::setOrganizationName("Salt City Software");
+#ifdef MAPPER_STORE
+   // Keep preferences and security bookmarks inside the app container.
+   QSettings::setDefaultFormat(QSettings::IniFormat);
+#endif
    ColorMapper::migrateSettings();
    QApplication::setApplicationVersion(QStringLiteral(MAPPER_VERSION));
    ColorMapper::MainWindow tWindow;

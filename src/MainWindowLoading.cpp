@@ -19,10 +19,28 @@
 //------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
+#ifdef MAPPER_STORE
+#include "StoreAccess.hpp"
+#endif
 #include "ObjSizeDialog.hpp"
 
 namespace ColorMapper
 {
+#ifdef MAPPER_STORE
+//------------------------------------------------------------------------------
+/**
+ * @brief Open the offline sample included in the signed app.
+ * @details Use the normal asynchronous reader and retain the user's Open folder.
+ * @param None.
+ * @return None.
+ */
+//------------------------------------------------------------------------------
+void MainWindow::openReviewSample()
+{
+   openProject(QCoreApplication::applicationDirPath() + "/../Resources/Review.3mf");
+}
+#endif
+
 //------------------------------------------------------------------------------
 /**
  * @brief Start reading a new project without blocking the GUI.
@@ -39,6 +57,13 @@ void MainWindow::openProject(const QString &aName, bool aFromDialog)
 {
    if (!mBusy && !aName.isEmpty())
    {
+#ifdef MAPPER_STORE
+      // Obtain permission on the GUI thread before dispatching the importer.
+      if (!StoreAccess::prepareInput(this, aName))
+      {
+         return;
+      }
+#endif
       mSwitchingPlate = false;
       mExpectedDigest.clear();
       mOpenedFromDialog = aFromDialog;
@@ -466,6 +491,9 @@ void MainWindow::finishOperation()
    QString tError = mWorker.error();
    if (mSaving)
    {
+#ifdef MAPPER_STORE
+      StoreAccess::finishOutput();
+#endif
       finishSave(tError);
       return;
    }

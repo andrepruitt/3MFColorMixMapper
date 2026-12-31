@@ -16,6 +16,9 @@
 //------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
+#ifdef MAPPER_STORE
+#include "StoreAccess.hpp"
+#endif
 #include <QListView>
 
 namespace ColorMapper
@@ -265,6 +268,10 @@ MainWindow::MainWindow(QWidget *aParent) : QWidget(aParent)
    tAbout->setMenuRole(QAction::AboutRole);
    tHelp->addAction(tAbout);
    connect(tAbout, &QAction::triggered, this, &MainWindow::showAbout);
+#ifdef MAPPER_STORE
+   StoreAccess::addHelp(this, tHelp);
+   connect(tHelp->addAction("Open color sample"), &QAction::triggered, this, &MainWindow::openReviewSample);
+#endif
    if (tMenuBar->isNativeMenuBar())
    {
       tRoot->setMenuBar(tMenuBar);
@@ -925,6 +932,18 @@ void MainWindow::processFile()
          return;
       }
    }
+#ifdef MAPPER_STORE
+   // The selected URL must match the name the save panel authorized.
+   if (tName != tDialog.selectedFiles().first())
+   {
+      QMessageBox::warning(this, "Save project", "Please choose a filename ending in .3mf.");
+      return;
+   }
+   if (!StoreAccess::prepareOutput(this, tName))
+   {
+      return;
+   }
+#endif
    // Capture profile and optical settings before handing the snapshot to the worker.
    mOutput = tName;
    startOperation(tName, true);

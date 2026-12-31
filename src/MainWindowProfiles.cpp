@@ -16,6 +16,9 @@
 //------------------------------------------------------------------------------
 
 #include "MainWindow.hpp"
+#ifdef MAPPER_STORE
+#include "StoreAccess.hpp"
+#endif
 
 namespace ColorMapper
 {
@@ -140,7 +143,16 @@ void MainWindow::transferProfiles(QAction *aAction)
             QMessageBox::warning(this, "Export profiles", "Use a filename ending in .json.");
             return;
          }
+#ifdef MAPPER_STORE
+         if (!StoreAccess::prepareOutput(this, tPath))
+         {
+            return;
+         }
+#endif
          ProfileTransfer::write(tPath, tProfiles, tAll);
+#ifdef MAPPER_STORE
+         StoreAccess::finishOutput();
+#endif
          rememberDirectory(tDirectory, tPath);
          mStatusLabel->setText(QString("Exported %1 printer profile(s) to %2.")
                                    .arg(tAll ? tProfiles.mPrinters.size() : 1)
@@ -183,6 +195,12 @@ void MainWindow::transferProfiles(QAction *aAction)
    }
    catch (const std::exception &tAError)
    {
+#ifdef MAPPER_STORE
+      if (!tImport)
+      {
+         StoreAccess::finishOutput();
+      }
+#endif
       QMessageBox::warning(this, tImport ? "Import failed" : "Export failed", QString::fromUtf8(tAError.what()));
    }
 }

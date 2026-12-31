@@ -31,6 +31,9 @@
 # tags. MAPPER_ABOUT_VERSION can include a commit count and hash while the
 # bundle and package version stays numeric.
 cmake_minimum_required(VERSION 3.16)
+# Keep the Store build opt-in. Never sign, change resources or request
+# sandbox privileges in the existing GitHub release configuration.
+option(INDX_APP_STORE "Build a sandboxed Mac App Store variant" OFF)
 include(cmake/MapperVersion.cmake)
 mapper_version()
 project(3MFColorMixMapper VERSION ${MAPPER_VERSION_DEFAULT} LANGUAGES CXX)
@@ -281,9 +284,20 @@ endforeach()
 # Share these resource manifests with the test executables. AUTORCC
 # compiles each .qrc into the executable so Qt can load artwork from
 # resource paths regardless of the working directory.
+if(INDX_APP_STORE)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_VERSION VERSION_LESS 3.24)
+    message(FATAL_ERROR "INDX_APP_STORE requires macOS and CMake 3.24 or newer")
+  endif()
+  include(cmake/AppStore.cmake)
+endif()
 set(MAPPER_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/resources/Studio.qrc"
                      "${CMAKE_CURRENT_SOURCE_DIR}/resources/Targets.qrc")
 
+if(INDX_APP_STORE)
+  # Keep the profile data and grouping keys but replace vendor photography.
+  list(REMOVE_AT MAPPER_RESOURCES 1)
+  list(APPEND MAPPER_RESOURCES "${CMAKE_CURRENT_BINARY_DIR}/StoreTargets.qrc")
+endif()
 # WIN32 selects the graphical subsystem on Windows. MACOSX_BUNDLE creates
 # the .app layout on macOS. Linux produces a regular executable. Keep the
 # bundle identifier stable across releases.
@@ -315,6 +329,9 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24 AND NOT CMAKE_CROSSCOMPILING
   set(_portable_default ON)
 endif()
 option(INDX_PORTABLE "Bundle dependencies and package Release builds" ${_portable_default})
+if(INDX_APP_STORE AND NOT INDX_PORTABLE)
+  message(FATAL_ERROR "Store staging needs -DINDX_PORTABLE=ON for dependency deployment")
+endif()
 if(INDX_PORTABLE)
   # Portable.cmake defines install rules and the Release distribution
   # target. StageRelease.cmake and Deploy.cmake prepare the files for

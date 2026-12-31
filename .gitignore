@@ -24,3 +24,12 @@ _CPack_Packages/
 
 # Qt Creator
 *.user
+
+# Apple signing material and locally generated Store installers
+*.p12
+*.p8
+*.provisionprofile
+*.mobileprovision
+*.keychain-db
+*.pkg
+/store/__pycache__/

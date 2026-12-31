@@ -114,6 +114,7 @@ endif()
 # Resolve configuration-specific executable and Qt library locations at generation time.
 set(_deployment [=[
   set(_root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+  set(_store "@INDX_APP_STORE@")
   set(_app_name "@PROJECT_NAME@")
   set(_built "$<TARGET_FILE:@PROJECT_NAME@>")
   set(_qt "$<TARGET_FILE_DIR:Qt@QT_VERSION_MAJOR@::Core>")
@@ -140,6 +141,12 @@ else()
   endif()
 endif()
 install(CODE "${_deployment}")
+
+# Store staging reuses install rules but never runs the GitHub DMG target.
+if(INDX_APP_STORE)
+  mapper_store_package()
+  return()
+endif()
 
 set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

@@ -311,3 +311,7 @@ For distribution, build on each target operating system. See [packaging and GitH
 | [Samples](Samples/) | Projects for manual evaluation |
 | [cmake](cmake/) | Dependency deployment and packaging |
 | [third_party](third_party/) | Bundled dependencies and [Prusa FDM Mixer license](third_party/prusa_fdm_mixer/LICENSE) |
+
+## Mac App Store distribution
+
+The optional [Store build and signing guide](docs/MacAppStore.md) covers sandbox access, local packaging, TestFlight and the separate manual workflow. Normal GitHub releases continue to use the existing DMG, ZIP and tar.gz packages.
